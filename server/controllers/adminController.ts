@@ -1,7 +1,7 @@
 import { protectedProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb, getJsonDb } from "../models/db";
-import { projects, certificates, blogPosts, contactMessages, skills } from "../../drizzle/schema";
+import { users, projects, certificates, blogPosts, blogComments, contactMessages, profileSettings, skills } from "../../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { upsertProfileSettings } from "../models/ProfileSetting";
@@ -293,4 +293,60 @@ export const adminRouter = router({
       await upsertProfileSettings(input);
       return { success: true };
     }),
+
+  exportDatabase: adminProcedure.query(async () => {
+    const db = await getDb();
+    if (db) {
+      const [
+        usersRows,
+        projectsRows,
+        certificatesRows,
+        blogPostsRows,
+        blogCommentsRows,
+        contactMessagesRows,
+        profileSettingsRows,
+        skillsRows,
+      ] = await Promise.all([
+        db.select().from(users),
+        db.select().from(projects),
+        db.select().from(certificates),
+        db.select().from(blogPosts),
+        db.select().from(blogComments),
+        db.select().from(contactMessages),
+        db.select().from(profileSettings),
+        db.select().from(skills),
+      ]);
+
+      return {
+        exportedAt: new Date().toISOString(),
+        source: "mysql" as const,
+        collections: {
+          users: usersRows,
+          projects: projectsRows,
+          certificates: certificatesRows,
+          blog_posts: blogPostsRows,
+          blog_comments: blogCommentsRows,
+          contact_messages: contactMessagesRows,
+          profile_settings: profileSettingsRows,
+          skills: skillsRows,
+        },
+      };
+    }
+
+    const json = getJsonDb();
+    return {
+      exportedAt: new Date().toISOString(),
+      source: "json" as const,
+      collections: {
+        users: json.select("users"),
+        projects: json.select("projects"),
+        certificates: json.select("certificates"),
+        blog_posts: json.select("blogPosts"),
+        blog_comments: json.select("blogComments"),
+        contact_messages: json.select("contactMessages"),
+        profile_settings: json.select("profileSettings"),
+        skills: json.select("skills"),
+      },
+    };
+  }),
 });
