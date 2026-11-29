@@ -1,11 +1,13 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build:client",
+  "buildCommand": "npm run build:server && npm run build:client",
   "outputDirectory": "client/dist",
+  "crons": [
+    { "path": "/api/cron/db-keepalive", "schedule": "0 * * * *" }
+  ],
   "rewrites": [
-    {
-      "source": "/((?!api|uploads).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/api/blob", "destination": "/api/index" },
+    { "source": "/api/trpc/(.*)", "destination": "/api/index" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

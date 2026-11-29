@@ -119,6 +119,16 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
       )
     `));
 
+    // Keep existing deployments compatible when new profile fields are added.
+    try {
+      await db.execute(sql.raw(`ALTER TABLE profile_settings ADD COLUMN cvUrl TEXT NULL`));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.toLowerCase().includes("duplicate column")) {
+        console.warn("[Database] cvUrl migration skipped:", message);
+      }
+    }
+
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS skills (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -146,7 +156,11 @@ export async function getDb() {
   _dbAttempted = true;
 
   if (!process.env.DATABASE_URL) {
-    console.warn("[Database] DATABASE_URL not set. Using JSON file storage fallback.");
+    const message = "DATABASE_URL is required in production; JSON file storage is not supported on Vercel.";
+    if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+      throw new Error(message);
+    }
+    console.warn(`[Database] ${message} Using JSON storage for local development.`);
     _usingJsonFallback = true;
     return null;
   }
@@ -164,7 +178,10 @@ export async function getDb() {
     const err = error as Error;
     console.error("[Database] Failed to connect to MySQL:");
     console.error("[Database] Error:", err.message);
-    console.warn("[Database] Falling back to JSON file storage.");
+    if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+      throw new Error(`Database connection failed: ${err.message}`);
+    }
+    console.warn("[Database] Falling back to JSON file storage for local development.");
     _usingJsonFallback = true;
     _db = null;
     return null;

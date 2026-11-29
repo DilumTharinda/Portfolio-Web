@@ -14,16 +14,28 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { 
-  Terminal, Server, Cpu, Cloud, Database, Shield, Layers, 
-  ExternalLink, Github, ArrowRight, Award, Calendar, Clock, 
+import {
+  Terminal, Server, Cpu, Cloud, Database, Shield, Layers,
+  ExternalLink, Github, ArrowRight, Award, Calendar, Clock,
   CheckCircle2, Mail, Send, Sparkles, FileText, Code2, Network,
   Radio, CpuIcon, Webhook
 } from "lucide-react";
+import { Profile } from "@/types/profile";
 
 export default function Home() {
   // Data queries
-  const { data: profile } = trpc.portfolio.getProfile.useQuery();
+  const { data: profile } = trpc.portfolio.getProfile.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const typedProfile = profile as Profile | undefined;
+  const mediaUrl = (url?: string | null) => {
+    if (!url) return undefined;
+    if (url.startsWith('/api/blob?')) return url;
+    if (url.includes('/api/blob?pathname=')) return url;
+    if (url.startsWith('https://') || url.startsWith('http://')) return url;
+    return `/api/blob?pathname=${encodeURIComponent(url)}`;
+  };
   const { data: skills = [] } = trpc.portfolio.getSkills.useQuery();
   const { data: projects = [] } = trpc.portfolio.getProjects.useQuery();
   const { data: certificates = [] } = trpc.portfolio.getCertificates.useQuery();
@@ -67,7 +79,7 @@ export default function Home() {
     },
   });
 
-  const filteredProjects = projectCategoryFilter === "All" 
+  const filteredProjects = projectCategoryFilter === "All"
     ? projects 
     : projects.filter((p: any) => p.category === projectCategoryFilter);
 
@@ -127,9 +139,9 @@ export default function Home() {
       <Navbar />
 
       {/* --- HERO SECTION BASED ON ACTIVE THEME --- */}
-      {activeTheme === "devops" && <DevOpsHero profile={profile} />}
-      {activeTheme === "iot" && <IoTHero profile={profile} />}
-      {activeTheme === "fullstack" && <FullStackHero profile={profile} />}
+  {activeTheme === "devops" && <DevOpsHero profile={{ ...profile, avatarUrl: mediaUrl(profile?.avatarUrl) }} />}
+  {activeTheme === "iot" && <IoTHero profile={{ ...profile, avatarUrl: mediaUrl(profile?.avatarUrl) }} />}
+  {activeTheme === "fullstack" && <FullStackHero profile={{ ...profile, avatarUrl: mediaUrl(profile?.avatarUrl) }} />}
 
       {/* --- 2. ABOUT & BIO SECTION WITH VECTOR SHAPES --- */}
       <motion.section 
@@ -152,8 +164,27 @@ export default function Home() {
             <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Professional Profile</span>
             <h2 className="text-3xl md:text-4xl font-serif font-bold">Engineering at Scale</h2>
             <p className="text-muted-foreground">
-              {profile?.bio || "Bridging low-level hardware telemetry with cloud-native reliability and polished user experiences."}
+              {typedProfile?.bio || "Bridging low-level hardware telemetry with cloud-native reliability and polished user experiences."}
             </p>
+            {mediaUrl(typedProfile?.cvUrl) && (
+              <div className="flex justify-center pt-8">
+                <motion.div
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  <Button
+                    variant="default"
+                    className="gap-2 font-mono text-xs px-6 py-5 rounded-full shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all duration-300 group"
+                    asChild
+                  >
+                    <a href={mediaUrl(typedProfile.cvUrl)} target="_blank" rel="noopener noreferrer">
+                      <FileText className="w-4 h-4 transition-transform group-hover:-translate-y-0.5" />
+                      Download Professional CV <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-all translate-x-[-4px] group-hover:translate-x-0" />
+                    </a>
+                  </Button>
+                </motion.div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -487,12 +518,12 @@ export default function Home() {
               <div className="space-y-4 pt-4 font-mono text-sm">
                 <div className="flex items-center gap-3 text-muted-foreground">
                   <Mail className="w-5 h-5 text-primary" />
-                  <span>{profile?.email || "alex.chen@executive-tech.io"}</span>
+                  <span>{typedProfile?.email || "alex.chen@executive-tech.io"}</span>
                 </div>
-                {profile?.githubUrl && (
+                {typedProfile?.githubUrl && (
                   <div className="flex items-center gap-3 text-muted-foreground">
                     <Github className="w-5 h-5 text-primary" />
-                    <a href={profile.githubUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">GitHub Profile</a>
+                    <a href={typedProfile.githubUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">GitHub Profile</a>
                   </div>
                 )}
               </div>
@@ -566,7 +597,7 @@ export default function Home() {
       <footer className="border-t border-border py-12 bg-card/50">
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-muted-foreground font-mono">
           <div>
-            © {new Date().getFullYear()} {profile?.name || "Alex Chen"}. All rights reserved. Built with Executive Tech Architecture.
+            © {new Date().getFullYear()} {typedProfile?.name || "Alex Chen"}. All rights reserved. Built with Executive Tech Architecture.
           </div>
           <div className="flex items-center gap-6">
             <a href="#about" className="hover:text-foreground">About</a>
