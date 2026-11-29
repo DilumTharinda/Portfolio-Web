@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Shield, Plus, Trash2, ArrowLeft, FileText, FolderGit2, Award, Mail, User, Settings, Code2, Upload } from "lucide-react";
+import { Shield, Plus, Trash2, ArrowLeft, FileText, FolderGit2, Award, Mail, User, Settings, Code2, Upload, Download } from "lucide-react";
 import { Link } from "wouter";
 
 const ImageUploadInput = ({ 
@@ -278,6 +278,30 @@ export default function Admin() {
     return null;
   }
 
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportDatabase = async () => {
+    setIsExporting(true);
+    try {
+      const data = await utils.portfolio.exportDatabase.fetch();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateStr = new Date().toISOString().split("T")[0];
+      a.href = url;
+      a.download = `portfolio-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Database exported (${data.source.toUpperCase()})`);
+    } catch (error: any) {
+      toast.error(`Export failed: ${error.message}`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground pb-24">
       {/* Admin Header */}
@@ -294,8 +318,21 @@ export default function Admin() {
               <Shield className="w-5 h-5 text-primary" /> Admin Management Dashboard
             </div>
           </div>
-          <div className="text-xs font-mono text-muted-foreground">
-            Authenticated Owner Mode
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportDatabase}
+              disabled={isExporting}
+              className="gap-2 font-mono text-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {isExporting ? "Exporting..." : "Download DB Backup (JSON)"}
+            </Button>
+            <div className="text-xs font-mono text-muted-foreground hidden sm:block">
+              Authenticated Owner Mode
+            </div>
           </div>
         </div>
       </header>
