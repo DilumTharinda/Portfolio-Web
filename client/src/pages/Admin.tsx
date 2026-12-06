@@ -197,7 +197,7 @@ export default function Admin() {
       const backup = {
         exportedAt: data.exportedAt || new Date().toISOString(),
         version: data.version || "1.0.0",
-        source: data.source || "mysql",
+        source: data.source || "supabase-postgresql",
         users: data.users || [],
         projects: data.projects || [],
         certificates: data.certificates || [],
@@ -1038,7 +1038,7 @@ export default function Admin() {
                       <Label>Restore from Backup File</Label>
                       <p className="text-xs text-muted-foreground">
                         Upload a previously exported backup JSON file to restore data. Useful when
-                        moving between Aiven MySQL and Supabase PostgreSQL.
+                        restoring Supabase PostgreSQL data.
                       </p>
                     </div>
                     <div className="flex items-center gap-2 p-3 rounded-lg border-2 border-dashed border-border rounded-xl">
