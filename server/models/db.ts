@@ -162,8 +162,6 @@ export async function getDb() {
       max: 2,
       // How long a connection can be idle before being released
       idleTimeoutMillis: 10000,
-      // Connection acquisition timeout
-      waitForConnections: true,
       // Queue for connections (how many connection requests can wait)
       connectionLimit: 2,
     });
