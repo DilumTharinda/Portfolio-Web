@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Shield, Plus, Trash2, ArrowLeft, FileText, FolderGit2, Award, Mail, User, Settings, Code2, Upload } from "lucide-react";
+import { Shield, Plus, Trash2, ArrowLeft, FileText, FolderGit2, Award, Mail, User, Settings, Code2, Upload, Download, Database } from "lucide-react";
 import { Link } from "wouter";
 
 const ImageUploadInput = ({
@@ -169,16 +169,17 @@ export default function Admin() {
 
   useEffect(() => {
     if (profile) {
-      setProfileName(profile.name || "");
-      setProfileTitle(profile.title || "");
-      setProfileBio(profile.bio || "");
-      setProfileAvatarUrl(profile.avatarUrl || "");
-      setProfileCvUrl((profile as any).cvUrl || "");
-      setProfileGithubUrl(profile.githubUrl || "");
-      setProfileLinkedinUrl(profile.linkedinUrl || "");
-      setProfileTwitterUrl(profile.twitterUrl || "");
-      setProfileEmail(profile.email || "");
-      setActiveTheme(profile.activeTheme || "devops");
+      const p = profile as any;
+      setProfileName(p.name ?? "");
+      setProfileTitle(p.title ?? "");
+      setProfileBio(p.bio ?? "");
+      setProfileAvatarUrl(p.avatarUrl ?? "");
+      setProfileCvUrl(p.cvUrl ?? "");
+      setProfileGithubUrl(p.githubUrl ?? "");
+      setProfileLinkedinUrl(p.linkedinUrl ?? "");
+      setProfileTwitterUrl(p.twitterUrl ?? "");
+      setProfileEmail(p.email ?? "");
+      setActiveTheme((p.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
     }
   }, [profile]);
 
@@ -188,6 +189,52 @@ export default function Admin() {
       refetchProfile();
     },
     onError: (err: any) => toast.error(`Error: ${err.message}`),
+  });
+
+  // Backup download mutation
+  const downloadBackup = trpc.portfolio.downloadBackup.useMutation({
+    onSuccess: (data: any) => {
+      const backup = {
+        exportedAt: data.exportedAt || new Date().toISOString(),
+        version: data.version || "1.0.0",
+        source: data.source || "mysql",
+        users: data.users || [],
+        projects: data.projects || [],
+        certificates: data.certificates || [],
+        blogPosts: data.blogPosts || [],
+        blogComments: data.blogComments || [],
+        contactMessages: data.contactMessages || [],
+        profileSettings: data.profileSettings || [],
+        skills: data.skills || [],
+      };
+
+      const jsonString = JSON.stringify(backup, null, 2);
+      const blob = new Blob([jsonString], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+
+      const fileName = `portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      const totalRecords =
+        backup.users.length +
+        backup.projects.length +
+        backup.certificates.length +
+        backup.blogPosts.length +
+        backup.blogComments.length +
+        backup.contactMessages.length +
+        backup.profileSettings.length +
+        backup.skills.length;
+
+      toast.success(`Backup downloaded: ${fileName} (${totalRecords} records)`);
+    },
+    onError: (err: any) => toast.error(`Backup failed: ${err.message}`),
   });
 
   // Project form state
@@ -377,6 +424,7 @@ export default function Admin() {
             <TabsTrigger value="certificates" className="gap-2 font-mono text-xs"><Award className="w-3.5 h-3.5" /> Certificates</TabsTrigger>
             <TabsTrigger value="blog" className="gap-2 font-mono text-xs"><FileText className="w-3.5 h-3.5" /> Blog Posts</TabsTrigger>
             <TabsTrigger value="messages" className="gap-2 font-mono text-xs"><Mail className="w-3.5 h-3.5" /> Messages ({messages.length})</TabsTrigger>
+            <TabsTrigger value="database" className="gap-2 font-mono text-xs"><Database className="w-3.5 h-3.5" /> Database Backup</TabsTrigger>
           </TabsList>
 
           {/* --- SKILLS TAB --- */}
@@ -939,6 +987,69 @@ export default function Admin() {
                       </div>
                     ))
                   )}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* --- DATABASE BACKUP TAB --- */}
+          <TabsContent value="database" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Database Backup & Restore</CardTitle>
+                <CardDescription>
+                  Download a complete JSON backup of all portfolio data before migrating databases.
+                  Includes users, projects, certificates, blog posts, comments, contact messages,
+                  profile settings, and skills.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <Button
+                      onClick={() => downloadBackup.mutate()}
+                      disabled={downloadBackup.isPending}
+                      className="w-full flex items-center justify-center gap-2"
+                      variant="default"
+                    >
+                      <Download className="w-4 h-4" />
+                      {downloadBackup.isPending ? "Preparing Backup..." : "Download Full Backup (JSON)"}
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      Exports all database tables to a single .json file. Use this before migrating
+                      to Supabase or any other database provider.
+                    </p>
+                    <div className="mt-4 p-3 rounded bg-muted border border-border/50">
+                      <div className="text-xs font-mono text-muted-foreground mb-1">Backup contents:</div>
+                      <div className="text-xs text-muted-foreground space-y-1">
+                        <div>• Users</div>
+                        <div>• Projects</div>
+                        <div>• Certificates</div>
+                        <div>• Blog Posts</div>
+                        <div>• Blog Comments</div>
+                        <div>• Contact Messages</div>
+                        <div>• Profile Settings</div>
+                        <div>• Skills</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label>Restore from Backup File</Label>
+                      <p className="text-xs text-muted-foreground">
+                        Upload a previously exported backup JSON file to restore data. Useful when
+                        moving between Aiven MySQL and Supabase PostgreSQL.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 p-3 rounded-lg border-2 border-dashed border-border rounded-xl">
+                      <Upload className="w-5 h-5 text-muted-foreground" />
+                      <span className="text-sm text-muted-foreground">No file selected</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Restore will overwrite existing data. Only use with backups created from this
+                      admin panel.
+                    </p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
