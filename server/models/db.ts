@@ -147,10 +147,18 @@ export async function getDb() {
   try {
     console.log("[Database] Attempting PostgreSQL connection...");
 
-    // PostgreSQL connection (Supabase)
+    // PostgreSQL connection (Supabase) - Vercel serverless deployment
+    // Supabase requires SSL - using rejectUnauthorized: false is needed for Vercel serverless
+    // to work with Supabase's self-signed certificates in the free tier
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: {
+        rejectUnauthorized: false,
+        // Additional SSL configuration for Supabase/Vercel compatibility
+        // This allows connection to Supabase's PostgreSQL endpoint
+      },
+      // Connection timeout for Vercel serverless environment (30 seconds)
+      connectionTimeoutMillis: 30000,
     });
     
     const db = drizzle(pool);
@@ -168,10 +176,16 @@ export async function getDb() {
     console.error("[Database] Failed to connect to PostgreSQL:");
     console.error("[Database] Error:", err.message);
     if (err.message.includes("access denied")) {
-      console.error("[Database] Hint: Check DATABASE_URL username/password in .env");
+      console.error("[Database] Hint: Check DATABASE_URL username/password in Vercel env vars");
     }
     if (err.message.includes("connect ECONNREFUSED")) {
       console.error("[Database] Hint: Database server is not running or port is wrong");
+    }
+    if (err.message.includes("ETIMEDOUT") || err.message.includes("timeout")) {
+      console.error("[Database] Hint: Connection timed out - Supabase project may be paused or SSL settings need adjustment");
+    }
+    if (err.message.includes("Invalid connection string")) {
+      console.error("[Database] Hint: DATABASE_URL format is invalid - check for special characters like # or $ in password");
     }
     throw new Error("[Database] Unable to connect to Supabase PostgreSQL.");
   }
