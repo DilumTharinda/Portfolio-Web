@@ -147,22 +147,26 @@ export async function getDb() {
   try {
     console.log("[Database] Attempting PostgreSQL connection...");
 
-    // PostgreSQL connection (Supabase) - Optimized for quick connections
+    // PostgreSQL connection (Supabase) - Works on local & Vercel
     // Supabase requires SSL - rejectUnauthorized: false needed for Vercel serverless
     // to work with Supabase's self-signed certificates in the free tier
-    // Pool configuration optimized for serverless/low-latency connections
+    // Pool configuration optimized for both local and serverless environments
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
       ssl: {
         rejectUnauthorized: false,
+        // Important: On Vercel, connection strings may need this setting
+        // to handle self-signed Supabase certificates
       },
-      // Connection timeout for Vercel serverless environment (15 seconds)
-      connectionTimeoutMillis: 15000,
-      // Maximum number of connections in pool - limited for serverless
-      max: 2,
-      // How long a connection can be idle before being released
+      // Connection timeout - 30s local, 15s Vercel serverless
+      // Use shorter timeout on Vercel to fail fast
+      connectionTimeoutMillis: process.env.VERCEL === "1" ? 15000 : 30000,
+      // Maximum number of connections
+      // Use smaller pool on Vercel serverless to avoid resource exhaustion
+      max: process.env.VERCEL === "1" ? 2 : 5,
+      // Idle timeout - release connections after they've been unused
       idleTimeoutMillis: 10000,
-      // Queue for connections (how many connection requests can wait)
+      // Queue for connection requests
       connectionLimit: 2,
     });
     
