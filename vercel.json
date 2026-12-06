@@ -1,0 +1,11 @@
+{
+  "buildCommand": "npm run build:client",
+  "outputDirectory": "client/dist",
+  "framework": "vite",
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "installCommand": "npm ci --include=dev && cd client && npm ci --include=dev",
+  "devCommand": "npm run dev:client"
+}

@@ -1,7 +1,7 @@
 import { protectedProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb, getJsonDb } from "../models/db";
-import { projects, certificates, blogPosts, contactMessages, skills } from "../../drizzle/schema";
+import { users, projects, certificates, blogPosts, blogComments, contactMessages, profileSettings, skills } from "../../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { upsertProfileSettings } from "../models/ProfileSetting";
@@ -282,6 +282,7 @@ export const adminRouter = router({
       title: z.string().min(2),
       bio: z.string().min(5),
       avatarUrl: z.string(),
+      cvUrl: z.string().optional().nullable(),
       githubUrl: z.string().optional().nullable(),
       linkedinUrl: z.string().optional().nullable(),
       twitterUrl: z.string().optional().nullable(),
@@ -292,4 +293,36 @@ export const adminRouter = router({
       await upsertProfileSettings(input);
       return { success: true };
     }),
+
+  downloadBackup: adminProcedure.mutation(async () => {
+    const db = await getDb();
+    const backup: Record<string, any> = {
+      exportedAt: new Date().toISOString(),
+      version: "1.0.0",
+      source: "mysql",
+    };
+
+    if (db) {
+      backup.users = await db.select().from(users);
+      backup.projects = await db.select().from(projects);
+      backup.certificates = await db.select().from(certificates);
+      backup.blogPosts = await db.select().from(blogPosts);
+      backup.blogComments = await db.select().from(blogComments);
+      backup.contactMessages = await db.select().from(contactMessages);
+      backup.profileSettings = await db.select().from(profileSettings);
+      backup.skills = await db.select().from(skills);
+    } else {
+      const json = getJsonDb();
+      backup.users = json.select("users");
+      backup.projects = json.select("projects");
+      backup.certificates = json.select("certificates");
+      backup.blogPosts = json.select("blogPosts");
+      backup.blogComments = json.select("blogComments");
+      backup.contactMessages = json.select("contactMessages");
+      backup.profileSettings = json.select("profileSettings");
+      backup.skills = json.select("skills");
+    }
+
+    return backup;
+  }),
 });
