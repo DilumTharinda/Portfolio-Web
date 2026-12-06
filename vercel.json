@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build:client",
+  "buildCommand": "npm run build:client && npm run build:server",
   "outputDirectory": "client/dist",
   "framework": "vite",
   "rewrites": [
