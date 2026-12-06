@@ -1,6 +1,6 @@
 import { protectedProcedure, router } from "../middleware/auth";
 import { z } from "zod";
-import { getDb, getJsonDb } from "../models/db";
+import { getDb } from "../models/db";
 import { users, projects, certificates, blogPosts, blogComments, contactMessages, profileSettings, skills } from "../../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -17,13 +17,7 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
 export const adminRouter = router({
   getContactMessages: adminProcedure.query(async () => {
     const db = await getDb();
-    if (db) {
-      return await db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt));
-    }
-    const json = getJsonDb();
-    return json.select("contactMessages").sort((a: any, b: any) =>
-      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-    );
+    return await db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt));
   }),
 
   upsertSkill: adminProcedure
@@ -37,59 +31,31 @@ export const adminRouter = router({
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
-      if (db) {
-        if (input.id) {
-          await db.update(skills).set({
-            name: input.name,
-            level: input.level,
-            description: input.description,
-            category: input.category,
-            orderIndex: input.orderIndex,
-          }).where(eq(skills.id, input.id));
-          return { success: true, id: input.id };
-        } else {
-          const res = await db.insert(skills).values({
-            name: input.name,
-            level: input.level,
-            description: input.description,
-            category: input.category,
-            orderIndex: input.orderIndex,
-          });
-          return { success: true, id: Number(res[0].insertId) };
-        }
-      }
-      // JSON fallback
-      const json = getJsonDb();
       if (input.id) {
-        json.update("skills", input.id, {
+        await db.update(skills).set({
           name: input.name,
           level: input.level,
           description: input.description,
           category: input.category,
           orderIndex: input.orderIndex,
-        });
+        }).where(eq(skills.id, input.id));
         return { success: true, id: input.id };
-      } else {
-        const row = json.insert("skills", {
+      }
+      const [row] = await db.insert(skills).values({
           name: input.name,
           level: input.level,
           description: input.description,
           category: input.category,
           orderIndex: input.orderIndex,
-        });
-        return { success: true, id: (row as any).id };
-      }
+        }).returning({ id: skills.id });
+      return { success: true, id: row.id };
     }),
 
   deleteSkill: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
-      if (db) {
-        await db.delete(skills).where(eq(skills.id, input.id));
-        return { success: true };
-      }
-      getJsonDb().delete("skills", input.id);
+      await db.delete(skills).where(eq(skills.id, input.id));
       return { success: true };
     }),
 
@@ -128,35 +94,19 @@ export const adminRouter = router({
       };
 
       const db = await getDb();
-      if (db) {
-        if (input.id) {
-          await db.update(projects).set(values).where(eq(projects.id, input.id));
-          return { success: true, id: input.id };
-        } else {
-          const res = await db.insert(projects).values(values);
-          return { success: true, id: Number(res[0].insertId) };
-        }
-      }
-      // JSON fallback
-      const json = getJsonDb();
       if (input.id) {
-        json.update("projects", input.id, values);
+        await db.update(projects).set(values).where(eq(projects.id, input.id));
         return { success: true, id: input.id };
-      } else {
-        const row = json.insert("projects", values);
-        return { success: true, id: (row as any).id };
       }
+      const [row] = await db.insert(projects).values(values).returning({ id: projects.id });
+      return { success: true, id: row.id };
     }),
 
   deleteProject: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
-      if (db) {
-        await db.delete(projects).where(eq(projects.id, input.id));
-        return { success: true };
-      }
-      getJsonDb().delete("projects", input.id);
+      await db.delete(projects).where(eq(projects.id, input.id));
       return { success: true };
     }),
 
@@ -187,34 +137,19 @@ export const adminRouter = router({
       };
 
       const db = await getDb();
-      if (db) {
-        if (input.id) {
-          await db.update(certificates).set(values).where(eq(certificates.id, input.id));
-          return { success: true, id: input.id };
-        } else {
-          const res = await db.insert(certificates).values(values);
-          return { success: true, id: Number(res[0].insertId) };
-        }
-      }
-      const json = getJsonDb();
       if (input.id) {
-        json.update("certificates", input.id, values);
+        await db.update(certificates).set(values).where(eq(certificates.id, input.id));
         return { success: true, id: input.id };
-      } else {
-        const row = json.insert("certificates", values);
-        return { success: true, id: (row as any).id };
       }
+      const [row] = await db.insert(certificates).values(values).returning({ id: certificates.id });
+      return { success: true, id: row.id };
     }),
 
   deleteCertificate: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
-      if (db) {
-        await db.delete(certificates).where(eq(certificates.id, input.id));
-        return { success: true };
-      }
-      getJsonDb().delete("certificates", input.id);
+      await db.delete(certificates).where(eq(certificates.id, input.id));
       return { success: true };
     }),
 
@@ -245,34 +180,19 @@ export const adminRouter = router({
       };
 
       const db = await getDb();
-      if (db) {
-        if (input.id) {
-          await db.update(blogPosts).set(values).where(eq(blogPosts.id, input.id));
-          return { success: true, id: input.id };
-        } else {
-          const res = await db.insert(blogPosts).values(values);
-          return { success: true, id: Number(res[0].insertId) };
-        }
-      }
-      const json = getJsonDb();
       if (input.id) {
-        json.update("blogPosts", input.id, values);
+        await db.update(blogPosts).set(values).where(eq(blogPosts.id, input.id));
         return { success: true, id: input.id };
-      } else {
-        const row = json.insert("blogPosts", values);
-        return { success: true, id: (row as any).id };
       }
+      const [row] = await db.insert(blogPosts).values(values).returning({ id: blogPosts.id });
+      return { success: true, id: row.id };
     }),
 
   deleteBlogPost: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
-      if (db) {
-        await db.delete(blogPosts).where(eq(blogPosts.id, input.id));
-        return { success: true };
-      }
-      getJsonDb().delete("blogPosts", input.id);
+      await db.delete(blogPosts).where(eq(blogPosts.id, input.id));
       return { success: true };
     }),
 
@@ -299,29 +219,17 @@ export const adminRouter = router({
     const backup: Record<string, any> = {
       exportedAt: new Date().toISOString(),
       version: "1.0.0",
-      source: "mysql",
+      source: "supabase-postgresql",
     };
 
-    if (db) {
-      backup.users = await db.select().from(users);
-      backup.projects = await db.select().from(projects);
-      backup.certificates = await db.select().from(certificates);
-      backup.blogPosts = await db.select().from(blogPosts);
-      backup.blogComments = await db.select().from(blogComments);
-      backup.contactMessages = await db.select().from(contactMessages);
-      backup.profileSettings = await db.select().from(profileSettings);
-      backup.skills = await db.select().from(skills);
-    } else {
-      const json = getJsonDb();
-      backup.users = json.select("users");
-      backup.projects = json.select("projects");
-      backup.certificates = json.select("certificates");
-      backup.blogPosts = json.select("blogPosts");
-      backup.blogComments = json.select("blogComments");
-      backup.contactMessages = json.select("contactMessages");
-      backup.profileSettings = json.select("profileSettings");
-      backup.skills = json.select("skills");
-    }
+    backup.users = await db.select().from(users);
+    backup.projects = await db.select().from(projects);
+    backup.certificates = await db.select().from(certificates);
+    backup.blogPosts = await db.select().from(blogPosts);
+    backup.blogComments = await db.select().from(blogComments);
+    backup.contactMessages = await db.select().from(contactMessages);
+    backup.profileSettings = await db.select().from(profileSettings);
+    backup.skills = await db.select().from(skills);
 
     return backup;
   }),

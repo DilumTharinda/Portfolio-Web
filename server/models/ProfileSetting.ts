@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { profileSettings } from "../../drizzle/schema";
-import { getDb, getJsonDb } from "./db";
+import { getDb } from "./db";
 
 const DEFAULT_PROFILE = {
   name: "Alex Chen",
@@ -16,16 +16,9 @@ const DEFAULT_PROFILE = {
 
 export async function getProfileSettings() {
   const db = await getDb();
-  if (db) {
-    const res = await db.select().from(profileSettings).limit(1);
-    if (res.length === 0) return DEFAULT_PROFILE;
-    return res[0];
-  }
-  // JSON fallback
-  const json = getJsonDb();
-  const all = json.select("profileSettings");
-  if (all.length === 0) return DEFAULT_PROFILE;
-  return all[0];
+  const res = await db.select().from(profileSettings).limit(1);
+  if (res.length === 0) return DEFAULT_PROFILE;
+  return res[0];
 }
 
 export async function upsertProfileSettings(input: {
@@ -41,21 +34,10 @@ export async function upsertProfileSettings(input: {
   activeTheme: "devops" | "iot" | "fullstack";
 }) {
   const db = await getDb();
-  if (db) {
-    const existing = await db.select().from(profileSettings).limit(1);
-    if (existing.length === 0) {
-      await db.insert(profileSettings).values(input);
-    } else {
-      await db.update(profileSettings).set(input).where(eq(profileSettings.id, existing[0].id));
-    }
-    return;
-  }
-  // JSON fallback
-  const json = getJsonDb();
-  const all = json.select("profileSettings");
-  if (all.length === 0) {
-    json.insert("profileSettings", input);
+  const existing = await db.select().from(profileSettings).limit(1);
+  if (existing.length === 0) {
+    await db.insert(profileSettings).values(input);
   } else {
-    json.update("profileSettings", (all[0] as any).id, input);
+    await db.update(profileSettings).set(input).where(eq(profileSettings.id, existing[0].id));
   }
 }

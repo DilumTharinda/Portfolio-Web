@@ -1,10 +1,8 @@
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { sql } from "drizzle-orm";
-import { jsonDb } from "./jsonDb";
 
 let _db: ReturnType<typeof drizzle> | null = null;
-let _dbAttempted = false;
-let _usingJsonFallback = false;
 
 /**
  * Auto-create all tables if they don't exist.
@@ -14,25 +12,25 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
   try {
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS users (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         openId VARCHAR(64) NOT NULL UNIQUE,
         name TEXT,
         email VARCHAR(320),
         loginMethod VARCHAR(64),
-        role ENUM('user','admin') NOT NULL DEFAULT 'user',
+        role VARCHAR(16) NOT NULL DEFAULT 'user',
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         lastSignedIn TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS projects (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
         slug VARCHAR(255) NOT NULL UNIQUE,
         summary TEXT NOT NULL,
-        category ENUM('DevOps','IoT','Full Stack') NOT NULL,
+        category VARCHAR(32) NOT NULL,
         imageUrl TEXT NOT NULL,
         githubUrl TEXT,
         liveUrl TEXT,
@@ -43,13 +41,13 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         featured BOOLEAN NOT NULL DEFAULT FALSE,
         orderIndex INT NOT NULL DEFAULT 0,
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS certificates (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
         issuer VARCHAR(255) NOT NULL,
         credentialId VARCHAR(255),
@@ -57,7 +55,7 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         expiryDate VARCHAR(64),
         verificationUrl TEXT,
         badgeUrl TEXT,
-        category ENUM('DevOps','IoT','Full Stack','General') NOT NULL DEFAULT 'General',
+        category VARCHAR(32) NOT NULL DEFAULT 'General',
         orderIndex INT NOT NULL DEFAULT 0,
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
@@ -65,25 +63,25 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS blog_posts (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
         slug VARCHAR(255) NOT NULL UNIQUE,
         summary TEXT NOT NULL,
         content TEXT NOT NULL,
-        category ENUM('DevOps','IoT','Full Stack','Architecture') NOT NULL,
+        category VARCHAR(32) NOT NULL,
         tags TEXT,
         coverImage TEXT,
         published BOOLEAN NOT NULL DEFAULT TRUE,
         readTime VARCHAR(32) NOT NULL DEFAULT '5 min read',
         likes INT NOT NULL DEFAULT 0,
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS blog_comments (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         blogId INT NOT NULL,
         name VARCHAR(255) NOT NULL,
         content TEXT NOT NULL,
@@ -93,19 +91,19 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS contact_messages (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         email VARCHAR(320) NOT NULL,
         subject VARCHAR(255) NOT NULL,
         message TEXT NOT NULL,
-        \`read\` BOOLEAN NOT NULL DEFAULT FALSE,
+        read BOOLEAN NOT NULL DEFAULT FALSE,
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS profile_settings (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL DEFAULT 'Alex Chen',
         title VARCHAR(255) NOT NULL DEFAULT 'DevOps, IoT & Full Stack Principal Engineer',
         bio TEXT NOT NULL,
@@ -114,21 +112,22 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         linkedinUrl VARCHAR(255),
         twitterUrl VARCHAR(255),
         email VARCHAR(320),
-        activeTheme ENUM('devops','iot','fullstack') NOT NULL DEFAULT 'devops',
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        cvUrl TEXT,
+        activeTheme VARCHAR(16) NOT NULL DEFAULT 'devops',
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS skills (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         level VARCHAR(64) NOT NULL,
         description TEXT NOT NULL,
-        category ENUM('DevOps','IoT','Full Stack') NOT NULL,
+        category VARCHAR(32) NOT NULL,
         orderIndex INT NOT NULL DEFAULT 0,
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 
@@ -141,46 +140,39 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
 export async function getDb() {
   if (_db) return _db;
 
-  // Only attempt connection once to avoid repeated timeout delays
-  if (_dbAttempted) return null;
-  _dbAttempted = true;
-
   if (!process.env.DATABASE_URL) {
-    console.warn("[Database] DATABASE_URL not set. Using JSON file storage fallback.");
-    _usingJsonFallback = true;
-    return null;
+    throw new Error("[Database] DATABASE_URL is required. This application uses Supabase PostgreSQL only.");
   }
 
   try {
-    console.log("[Database] Attempting MySQL connection...");
-    _db = drizzle(process.env.DATABASE_URL);
-    // Test the connection with a simple query
-    await _db.execute(sql`SELECT 1`);
-    console.log("[Database] MySQL connected successfully.");
+    console.log("[Database] Attempting PostgreSQL connection...");
+
+    // PostgreSQL connection (Supabase)
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false },
+    });
+    
+    const db = drizzle(pool);
+    // Test the connection
+    await db.execute(sql`SELECT 1`);
+    console.log("[Database] PostgreSQL connected successfully.");
+    
     // Auto-create tables
-    await autoCreateTables(_db);
-    return _db;
+    await autoCreateTables(db);
+    
+    _db = db;
+    return db;
   } catch (error) {
     const err = error as Error;
-    console.error("[Database] Failed to connect to MySQL:");
+    console.error("[Database] Failed to connect to PostgreSQL:");
     console.error("[Database] Error:", err.message);
-    console.warn("[Database] Falling back to JSON file storage.");
-    _usingJsonFallback = true;
-    _db = null;
-    return null;
+    if (err.message.includes("access denied")) {
+      console.error("[Database] Hint: Check DATABASE_URL username/password in .env");
+    }
+    if (err.message.includes("connect ECONNREFUSED")) {
+      console.error("[Database] Hint: Database server is not running or port is wrong");
+    }
+    throw new Error("[Database] Unable to connect to Supabase PostgreSQL.");
   }
-}
-
-/**
- * Check if we are using JSON file fallback instead of MySQL.
- */
-export function isUsingJsonFallback(): boolean {
-  return _usingJsonFallback;
-}
-
-/**
- * Get the JSON DB instance (always available).
- */
-export function getJsonDb() {
-  return jsonDb;
 }

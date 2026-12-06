@@ -289,6 +289,21 @@ class SDKServer {
     const signedInAt = new Date();
     let user = await getUserByOpenId(sessionUserId);
 
+    // Local development uses /api/dev-login rather than a remote OAuth
+    // provider. Persist that account in Supabase before checking it so no
+    // request is made to the unavailable local OAuth service on port 4000.
+    if (!user && process.env.NODE_ENV === "development" && sessionUserId === "dev-admin-local") {
+      await upsertUser({
+        openId: sessionUserId,
+        name: session.name,
+        email: "admin@localhost",
+        loginMethod: "dev",
+        role: "admin",
+        lastSignedIn: signedInAt,
+      });
+      user = await getUserByOpenId(sessionUserId);
+    }
+
     // If user not in DB, sync from OAuth server automatically
     if (!user) {
       try {

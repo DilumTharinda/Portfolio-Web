@@ -1,19 +1,23 @@
 import { projects, certificates, blogPosts, profileSettings } from "../../drizzle/schema";
-import { getDb, getJsonDb } from "./db";
+import { getDb } from "./db";
 
 // --- Seed Initial Data if empty ---
 export async function seedInitialData() {
+  // Never place demonstration data into a configured database unless this is
+  // explicitly requested. This prevents a real Supabase database from being
+  // polluted before a backup migration is restored.
+  if (process.env.ENABLE_SEED_DATA !== "true") {
+    console.log("[Database] Example-data seeding is disabled.");
+    return;
+  }
+
   const db = await getDb();
 
-  if (db) {
-    await seedMySQL(db);
-  } else {
-    await seedJson();
-  }
+  await seedPostgres(db);
 }
 
-// --- MySQL Seeding ---
-async function seedMySQL(db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
+// --- PostgreSQL Seeding ---
+async function seedPostgres(db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
   try {
     const existingProfile = await db.select().from(profileSettings).limit(1);
     if (existingProfile.length === 0) {
@@ -36,28 +40,6 @@ async function seedMySQL(db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
     }
   } catch (err) {
     console.error("[Database] Seed error:", err);
-  }
-}
-
-// --- JSON File Seeding ---
-async function seedJson() {
-  const json = getJsonDb();
-
-  if (json.isEmpty("profileSettings")) {
-    json.insert("profileSettings", SEED_PROFILE);
-    console.log("[JSON] Seeded profile settings.");
-  }
-  if (json.isEmpty("projects")) {
-    json.insertMany("projects", SEED_PROJECTS);
-    console.log("[JSON] Seeded projects.");
-  }
-  if (json.isEmpty("certificates")) {
-    json.insertMany("certificates", SEED_CERTIFICATES);
-    console.log("[JSON] Seeded certificates.");
-  }
-  if (json.isEmpty("blogPosts")) {
-    json.insertMany("blogPosts", SEED_BLOG_POSTS);
-    console.log("[JSON] Seeded blog posts.");
   }
 }
 
