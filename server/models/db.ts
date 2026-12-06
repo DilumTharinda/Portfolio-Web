@@ -1,20 +1,11 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { drizzle as drizzleMySQL } from "drizzle-orm/mysql2";
-import mysql from "mysql2/promise";
 import { sql } from "drizzle-orm";
 import { jsonDb } from "./jsonDb";
 
-let _db: ReturnType<typeof drizzle> | ReturnType<typeof drizzle> | null = null;
+let _db: ReturnType<typeof drizzle> | null = null;
 let _dbAttempted = false;
 let _usingJsonFallback = false;
-
-// Detect database type from connection string
-function getDbType(url: string): "mysql" | "postgres" {
-  if (url.startsWith("mysql://") || url.startsWith("mysql2://")) return "mysql";
-  if (url.startsWith("postgresql://") || url.startsWith("postgres://")) return "postgres";
-  return "postgres";
-}
 
 /**
  * Auto-create all tables if they don't exist.
@@ -162,49 +153,30 @@ export async function getDb() {
     return null;
   }
 
-  const dbType = getDbType(process.env.DATABASE_URL);
-  console.log(`[Database] Detected database type: ${dbType}`);
-
   try {
-    console.log(`[Database] Attempting ${dbType} connection...`);
+    console.log("[Database] Attempting PostgreSQL connection...");
 
-    let db: any;
-    if (dbType === "mysql") {
-      // MySQL connection with SSL for Aiven
-      const isAiven = process.env.DATABASE_URL.includes("aiven") || 
-                      process.env.DATABASE_URL.includes("aivencloud.com") || 
-                      process.env.DATABASE_URL.includes("avns");
-      
-      const pool = mysql.createPool({
-        uri: process.env.DATABASE_URL,
-        ssl: isAiven ? { rejectUnauthorized: false } : undefined,
-      });
-      
-      db = drizzleMySQL(pool);
-      console.log(`[Database] MySQL connected successfully${isAiven ? " (Aiven SSL)" : ""}.`);
-    } else {
-      // PostgreSQL connection (Supabase)
-      const pool = new Pool({
-        connectionString: process.env.DATABASE_URL,
-        ssl: { rejectUnauthorized: false },
-      });
-      
-      db = drizzle(pool);
-      console.log("[Database] PostgreSQL connected successfully.");
-    }
+    // PostgreSQL connection (Supabase)
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false },
+    });
+    
+    const db = drizzle(pool);
+    console.log("[Database] PostgreSQL connected successfully.");
 
     // Test the connection
     await db.execute(sql`SELECT 1`);
-    console.log(`[Database] ${dbType} connected successfully.`);
+    console.log("[Database] PostgreSQL connected successfully.");
     
     // Auto-create tables
-    await autoCreateTables(db, dbType === "mysql" ? "mysql" : "postgres");
+    await autoCreateTables(db);
     
     _db = db;
     return db;
   } catch (error) {
     const err = error as Error;
-    console.error(`[Database] Failed to connect to ${dbType}:`);
+    console.error("[Database] Failed to connect to PostgreSQL:");
     console.error("[Database] Error:", err.message);
     if (err.message.includes("access denied")) {
       console.error("[Database] Hint: Check DATABASE_URL username/password in .env");
