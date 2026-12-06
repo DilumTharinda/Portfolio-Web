@@ -82,15 +82,16 @@ async function migrate(backupPath) {
         continue;
       }
 
-      // Get column names from first row
-      const columns = Object.keys(rows[0]);
+      // Get column names from first row and convert camelCase JSON keys to snake_case DB columns
+      const keys = Object.keys(rows[0]);
+      const columns = keys.map((k) => k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
       const colList = columns.map((c) => `"${c}"`).join(", ");
       // PostgreSQL uses $1, $2, $3... placeholders
-      const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
+      const placeholders = keys.map((_, i) => `$${i + 1}`).join(", ");
 
       let inserted = 0;
       for (const row of rows) {
-        const values = columns.map((c) => row[c] ?? null);
+        const values = keys.map((k) => row[k] ?? null);
         try {
           await pool.query(
             `INSERT INTO ${tableName} (${colList}) VALUES (${placeholders})`,
@@ -104,7 +105,7 @@ async function migrate(backupPath) {
 
       // Reset sequence so future inserts get correct IDs
       await pool.query(
-        `SELECT setval('${tableName}_id_seq', (SELECT MAX(id) FROM ${tableName}))`
+        `SELECT setval('${tableName}_id_seq', COALESCE((SELECT MAX(id) FROM ${tableName}), 1))`
       );
 
       console.log(`✅ ${tableName}: ${inserted}/${rows.length} rows imported`);
