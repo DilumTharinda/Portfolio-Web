@@ -134,9 +134,6 @@ app.use(
   })
 );
 
-// Seed initial portfolio data on startup
-import("./models/seed").then(({ seedInitialData }) => seedInitialData()).catch(err => console.error("[Database] Seed failed:", err));
-
 // Only listen locally — Vercel provides its own HTTP layer
 if (process.env.VERCEL !== "1") {
   const port = parseInt(process.env.PORT || "3001");

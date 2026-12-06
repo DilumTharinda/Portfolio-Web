@@ -1,24 +1,16 @@
 import { eq } from "drizzle-orm";
 import { profileSettings } from "../../drizzle/schema";
 import { getDb } from "./db";
-
-const DEFAULT_PROFILE = {
-  name: "Alex Chen",
-  title: "DevOps, IoT & Full Stack Principal Engineer",
-  bio: "Senior systems and cloud architect specializing in resilient multi-cloud infrastructure, industrial IoT edge telemetry pipelines, and high-throughput web platforms.",
-  avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop",
-  githubUrl: "https://github.com/executive-chen",
-  linkedinUrl: "https://linkedin.com/in/alex-chen-devops",
-  twitterUrl: "https://twitter.com/alexchen_eng",
-  email: "alex.chen@executive-tech.io",
-  activeTheme: "devops" as const,
-};
+import { getDefaultProfile, withDbOrDefault } from "./defaultData";
 
 export async function getProfileSettings() {
-  const db = await getDb();
-  const res = await db.select().from(profileSettings).limit(1);
-  if (res.length === 0) return DEFAULT_PROFILE;
-  return res[0];
+  return withDbOrDefault(
+    async (db) => {
+      const res = await db.select().from(profileSettings).limit(1);
+      return res[0] ?? null;
+    },
+    getDefaultProfile
+  );
 }
 
 export async function upsertProfileSettings(input: {
