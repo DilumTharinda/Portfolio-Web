@@ -147,18 +147,25 @@ export async function getDb() {
   try {
     console.log("[Database] Attempting PostgreSQL connection...");
 
-    // PostgreSQL connection (Supabase) - Vercel serverless deployment
-    // Supabase requires SSL - using rejectUnauthorized: false is needed for Vercel serverless
+    // PostgreSQL connection (Supabase) - Optimized for quick connections
+    // Supabase requires SSL - rejectUnauthorized: false needed for Vercel serverless
     // to work with Supabase's self-signed certificates in the free tier
+    // Pool configuration optimized for serverless/low-latency connections
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
       ssl: {
         rejectUnauthorized: false,
-        // Additional SSL configuration for Supabase/Vercel compatibility
-        // This allows connection to Supabase's PostgreSQL endpoint
       },
-      // Connection timeout for Vercel serverless environment (30 seconds)
-      connectionTimeoutMillis: 30000,
+      // Connection timeout for Vercel serverless environment (15 seconds)
+      connectionTimeoutMillis: 15000,
+      // Maximum number of connections in pool - limited for serverless
+      max: 2,
+      // How long a connection can be idle before being released
+      idleTimeoutMillis: 10000,
+      // Connection acquisition timeout
+      waitForConnections: true,
+      // Queue for connections (how many connection requests can wait)
+      connectionLimit: 2,
     });
     
     const db = drizzle(pool);
