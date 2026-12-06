@@ -1,11 +1,8 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { sql } from "drizzle-orm";
-import { jsonDb } from "./jsonDb";
 
 let _db: ReturnType<typeof drizzle> | null = null;
-let _dbAttempted = false;
-let _usingJsonFallback = false;
 
 /**
  * Auto-create all tables if they don't exist.
@@ -143,14 +140,8 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
 export async function getDb() {
   if (_db) return _db;
 
-  // Only attempt connection once to avoid repeated timeout delays
-  if (_dbAttempted) return null;
-  _dbAttempted = true;
-
   if (!process.env.DATABASE_URL) {
-    console.warn("[Database] DATABASE_URL not set. Using JSON file storage fallback.");
-    _usingJsonFallback = true;
-    return null;
+    throw new Error("[Database] DATABASE_URL is required. This application uses Supabase PostgreSQL only.");
   }
 
   try {
@@ -163,8 +154,6 @@ export async function getDb() {
     });
     
     const db = drizzle(pool);
-    console.log("[Database] PostgreSQL connected successfully.");
-
     // Test the connection
     await db.execute(sql`SELECT 1`);
     console.log("[Database] PostgreSQL connected successfully.");
@@ -184,23 +173,6 @@ export async function getDb() {
     if (err.message.includes("connect ECONNREFUSED")) {
       console.error("[Database] Hint: Database server is not running or port is wrong");
     }
-    console.warn("[Database] Falling back to JSON file storage.");
-    _usingJsonFallback = true;
-    _db = null;
-    return null;
+    throw new Error("[Database] Unable to connect to Supabase PostgreSQL.");
   }
-}
-
-/**
- * Check if we are using JSON file fallback instead of PostgreSQL.
- */
-export function isUsingJsonFallback(): boolean {
-  return _usingJsonFallback;
-}
-
-/**
- * Get the JSON DB instance (always available).
- */
-export function getJsonDb() {
-  return jsonDb;
 }

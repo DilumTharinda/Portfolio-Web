@@ -39,6 +39,8 @@ const TABLE_NAME_MAP = {
   skills: "skills",
 };
 
+const POSTGRES_TABLES = Object.values(TABLE_NAME_MAP);
+
 async function migrate(backupPath) {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
@@ -54,6 +56,8 @@ async function migrate(backupPath) {
   console.log("📅 Exported at:", backup.exportedAt);
   console.log("🔗 Source:", backup.source);
 
+  const replaceExisting = process.argv.includes("--replace");
+
   const pool = new Pool({
     connectionString: databaseUrl,
     ssl: { rejectUnauthorized: false },
@@ -63,6 +67,11 @@ async function migrate(backupPath) {
     // Test connection
     await pool.query("SELECT 1");
     console.log("✅ Connected to Supabase PostgreSQL");
+
+    if (replaceExisting) {
+      console.log("🗑️  Replacing current portfolio data with the backup data...");
+      await pool.query(`TRUNCATE TABLE ${POSTGRES_TABLES.join(", ")} RESTART IDENTITY CASCADE`);
+    }
 
     for (const key of TABLE_ORDER) {
       const tableName = TABLE_NAME_MAP[key];
@@ -112,7 +121,7 @@ async function migrate(backupPath) {
 
 const backupPath = process.argv[2];
 if (!backupPath) {
-  console.error("Usage: node scripts/migrate-to-supabase.mjs <backup-file.json>");
+  console.error("Usage: node scripts/migrate-to-supabase.mjs <backup-file.json> [--replace]");
   process.exit(1);
 }
 
