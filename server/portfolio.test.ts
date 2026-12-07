@@ -18,10 +18,13 @@ function createTestContext(role: "user" | "admin" = "user"): TrpcContext {
     req: {
       protocol: "https",
       headers: {},
+      get: () => undefined,
+      header: () => undefined,
     } as TrpcContext["req"],
     res: {
       clearCookie: () => {},
     } as TrpcContext["res"],
+    requestId: "test-request",
   };
 }
 
@@ -63,5 +66,15 @@ describe("portfolio tRPC procedures", () => {
         impact: "test",
       })
     ).rejects.toThrow();
+  });
+
+  it("denies audit log reads for non-admin users", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    await expect(caller.portfolio.getAuditLogs({})).rejects.toThrow();
+  });
+
+  it("denies traffic analytics reads for non-admin users", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    await expect(caller.portfolio.getTrafficSources({ days: 7 })).rejects.toThrow();
   });
 });

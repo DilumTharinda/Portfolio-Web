@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { Navbar } from "@/components/Navbar";
@@ -23,6 +23,46 @@ import {
 import { Profile } from "@/types/profile";
 
 export default function Home() {
+  const lastTrackedLocation = useRef<string | null>(null);
+  const recordTrafficVisit = trpc.portfolio.recordTrafficVisit.useMutation({
+    onError: error => console.warn("[Analytics] Could not record portfolio visit:", error.message),
+  });
+
+  useEffect(() => {
+    const trackLocation = () => {
+      if (window.location.pathname !== "/") return;
+      const landingPage = `${window.location.pathname}${window.location.hash}`;
+      if (lastTrackedLocation.current === landingPage) return;
+      lastTrackedLocation.current = landingPage;
+
+      let referrerHost: string | undefined;
+      if (document.referrer) {
+        try {
+          const referrer = new URL(document.referrer);
+          if (referrer.hostname !== window.location.hostname) {
+            referrerHost = referrer.hostname.toLowerCase();
+          }
+        } catch {
+          referrerHost = undefined;
+        }
+      }
+
+      const campaign = new URLSearchParams(window.location.search);
+      recordTrafficVisit.mutate({
+        requestKey: window.crypto.randomUUID(),
+        landingPage,
+        referrerHost,
+        utmSource: campaign.get("utm_source") ?? undefined,
+        utmMedium: campaign.get("utm_medium") ?? undefined,
+        utmCampaign: campaign.get("utm_campaign") ?? undefined,
+      });
+    };
+
+    trackLocation();
+    window.addEventListener("hashchange", trackLocation);
+    return () => window.removeEventListener("hashchange", trackLocation);
+  }, [recordTrafficVisit.mutate]);
+
   // Data queries
   const { data: profile, isLoading: profileLoading } = trpc.portfolio.getProfile.useQuery();
   const typedProfile = profile as Profile | undefined;

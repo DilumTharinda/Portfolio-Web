@@ -41,11 +41,11 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       }
 
       if (!values.lastSignedIn) {
-        values.lastSignedIn = new Date();
+        values.lastSignedIn = new Date().toISOString();
       }
 
       if (Object.keys(updateSet).length === 0) {
-        updateSet.lastSignedIn = new Date();
+        updateSet.lastSignedIn = new Date().toISOString();
       }
 
       await db.insert(users).values(values).onConflictDoUpdate({

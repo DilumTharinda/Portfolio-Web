@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import { profileSettings } from "../../drizzle/schema";
 import { getDb } from "./db";
-import { getDefaultProfile, withDbOrDefault } from "./defaultData";
+import { DEFAULT_PROFILE, getDefaultProfile, withDbOrDefault } from "./defaultData";
 import { deleteFromCloudinaryByUrl } from "../services/cloudinary";
 
 export async function getProfileSettings() {
-  return withDbOrDefault(
+  return withDbOrDefault<typeof profileSettings.$inferSelect | typeof DEFAULT_PROFILE | null>(
     async (db) => {
       const res = await db.select().from(profileSettings).limit(1);
       return res[0] ?? null;

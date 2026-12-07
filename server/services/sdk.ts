@@ -286,7 +286,7 @@ class SDKServer {
     }
 
     const sessionUserId = session.openId;
-    const signedInAt = new Date();
+    const signedInAt = new Date().toISOString();
     let user = await getUserByOpenId(sessionUserId);
 
     // Local development uses /api/dev-login rather than a remote OAuth
@@ -346,7 +346,7 @@ export type AuthenticatedUser = User & {
 function buildCronUser(
   userInfo: GetUserInfoWithJwtResponse
 ): AuthenticatedUser {
-  const now = new Date();
+  const now = new Date().toISOString();
   return {
     id: -1,
     openId: userInfo.openId,

@@ -21,15 +21,32 @@ import {
 } from "@/components/ui/sidebar";
 import { startLogin } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users } from "lucide-react";
+import {
+  LayoutDashboard,
+  LogOut,
+  PanelLeft,
+  Users,
+  Code2,
+  FolderGit2,
+  Award,
+  FileText,
+  Mail,
+  Database,
+} from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 
-const menuItems = [
-  { icon: LayoutDashboard, label: "Page 1", path: "/" },
-  { icon: Users, label: "Page 2", path: "/some-path" },
+const sidebarItems = [
+  { key: "dashboard", icon: LayoutDashboard, label: "Dashboard", path: "/" },
+  { key: "profile", icon: Users, label: "Profile & Theme", path: "/profile" },
+  { key: "skills", icon: Code2, label: "Skills", path: "/skills" },
+  { key: "projects", icon: FolderGit2, label: "Projects", path: "/projects" },
+  { key: "certificates", icon: Award, label: "Certificates", path: "/certificates" },
+  { key: "blog", icon: FileText, label: "Blog Posts", path: "/blog" },
+  { key: "messages", icon: Mail, label: "Messages", path: "/contact/messages" },
+  { key: "database", icon: Database, label: "Database Backup", path: "/database" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
@@ -110,8 +127,8 @@ function DashboardLayoutContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
+  const activeSidebarItem = sidebarItems.find(item => item.path === location);
 
   useEffect(() => {
     if (isCollapsed) {
@@ -178,14 +195,13 @@ function DashboardLayoutContent({
 
           <SidebarContent className="gap-0">
             <SidebarMenu className="px-2 py-1">
-              {menuItems.map(item => {
-                const isActive = location === item.path;
+              {sidebarItems.map(item => {
+                const isActive = item.path === location;
                 return (
-                  <SidebarMenuItem key={item.path}>
+                  <SidebarMenuItem key={item.key}>
                     <SidebarMenuButton
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
-                      tooltip={item.label}
                       className={`h-10 transition-all font-normal`}
                     >
                       <item.icon
@@ -248,7 +264,7 @@ function DashboardLayoutContent({
               <div className="flex items-center gap-3">
                 <div className="flex flex-col gap-1">
                   <span className="tracking-tight text-foreground">
-                    {activeMenuItem?.label ?? "Menu"}
+                    {activeSidebarItem?.label ?? "Menu"}
                   </span>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, varchar, timestamp, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, timestamp, boolean, integer, jsonb, index } from "drizzle-orm/pg-core";
 
 // Users table (for authentication)
 export const users = pgTable("users", {
@@ -113,6 +113,54 @@ export const contactMessages = pgTable("contact_messages", {
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
 });
 
+// Append-only activity history. Updates and deletes are not exposed by the app.
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
+  occurredAt: timestamp("occurred_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+  actorUserId: integer("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  actorIdentifier: varchar("actor_identifier", { length: 255 }),
+  actorName: varchar("actor_name", { length: 255 }),
+  actorRole: varchar("actor_role", { length: 32 }),
+  actorType: varchar("actor_type", { length: 24 }).notNull(),
+  action: varchar("action", { length: 128 }).notNull(),
+  category: varchar("category", { length: 32 }).notNull(),
+  severity: varchar("severity", { length: 16 }).notNull(),
+  outcome: varchar("outcome", { length: 16 }).notNull(),
+  resourceType: varchar("resource_type", { length: 64 }),
+  resourceId: varchar("resource_id", { length: 128 }),
+  changedFields: jsonb("changed_fields").$type<string[]>(),
+  beforeData: jsonb("before_data").$type<Record<string, unknown> | null>(),
+  afterData: jsonb("after_data").$type<Record<string, unknown> | null>(),
+  ipAddress: varchar("ip_address", { length: 64 }),
+  geoCountry: varchar("geo_country", { length: 128 }),
+  geoRegion: varchar("geo_region", { length: 128 }),
+  geoCity: varchar("geo_city", { length: 128 }),
+  userAgent: text("user_agent"),
+  requestId: varchar("request_id", { length: 128 }),
+  details: jsonb("details").$type<Record<string, unknown>>(),
+}, table => [
+  index("audit_logs_occurred_at_idx").on(table.occurredAt),
+  index("audit_logs_actor_user_id_idx").on(table.actorUserId),
+  index("audit_logs_category_severity_idx").on(table.category, table.severity),
+  index("audit_logs_resource_idx").on(table.resourceType, table.resourceId),
+]);
+
+// Short-lived, privacy-conscious visit attribution; never stores visitor IPs or user agents.
+export const trafficVisits = pgTable("traffic_visits", {
+  id: serial("id").primaryKey(),
+  occurredAt: timestamp("occurred_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+  requestKey: varchar("request_key", { length: 64 }).notNull().unique(),
+  sourceCategory: varchar("source_category", { length: 16 }).notNull(),
+  sourceName: varchar("source_name", { length: 128 }).notNull(),
+  campaignSource: varchar("campaign_source", { length: 100 }),
+  campaignMedium: varchar("campaign_medium", { length: 100 }),
+  campaignName: varchar("campaign_name", { length: 100 }),
+  landingPage: varchar("landing_page", { length: 128 }).notNull(),
+}, table => [
+  index("traffic_visits_occurred_at_idx").on(table.occurredAt),
+  index("traffic_visits_source_idx").on(table.sourceCategory, table.sourceName),
+]);
+
 // Types
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -123,3 +171,5 @@ export type Certificate = typeof certificates.$inferSelect;
 export type BlogPost = typeof blogPosts.$inferSelect;
 export type BlogComment = typeof blogComments.$inferSelect;
 export type ContactMessage = typeof contactMessages.$inferSelect;
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type TrafficVisit = typeof trafficVisits.$inferSelect;
