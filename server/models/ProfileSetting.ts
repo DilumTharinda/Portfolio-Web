@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { profileSettings } from "../../drizzle/schema";
 import { getDb } from "./db";
 import { getDefaultProfile, withDbOrDefault } from "./defaultData";
+import { deleteFromCloudinaryByUrl } from "../services/cloudinary";
 
 export async function getProfileSettings() {
   return withDbOrDefault(
@@ -30,6 +31,14 @@ export async function upsertProfileSettings(input: {
   if (existing.length === 0) {
     await db.insert(profileSettings).values(input);
   } else {
-    await db.update(profileSettings).set(input).where(eq(profileSettings.id, existing[0].id));
+    const prev = existing[0];
+    await db.update(profileSettings).set(input).where(eq(profileSettings.id, prev.id));
+
+    if (prev.avatarUrl && prev.avatarUrl !== input.avatarUrl) {
+      await deleteFromCloudinaryByUrl(prev.avatarUrl);
+    }
+    if (prev.cvUrl && prev.cvUrl !== (input.cvUrl ?? null)) {
+      await deleteFromCloudinaryByUrl(prev.cvUrl);
+    }
   }
 }
