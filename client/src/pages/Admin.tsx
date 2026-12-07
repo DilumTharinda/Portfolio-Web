@@ -12,105 +12,96 @@ import { toast } from "sonner";
 import { Shield, Plus, Trash2, ArrowLeft, FileText, FolderGit2, Award, Mail, User, Settings, Code2, Upload, Download, Database } from "lucide-react";
 import { Link } from "wouter";
 
-const ImageUploadInput = ({
+type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog";
+
+const MediaUploadInput = ({
   value,
   onChange,
-  placeholder
+  folder,
+  accept = "image/*",
+  buttonLabel = "Upload File",
+  placeholder,
+  requirePdf = false,
 }: {
   value: string;
   onChange: (url: string) => void;
+  folder: MediaFolder;
+  accept?: string;
+  buttonLabel?: string;
   placeholder?: string;
+  requirePdf?: boolean;
 }) => {
   const [isUploading, setIsUploading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const getSignature = trpc.portfolio.getMediaUploadSignature.useMutation();
+  const deleteMedia = trpc.portfolio.deleteMediaByUrl.useMutation();
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const formData = new FormData();
-    formData.append("image", file);
-
-    setIsUploading(true);
-    try {
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) throw new Error("Upload failed");
-      const data = await res.json();
-      onChange(data.url);
-      toast.success("Image uploaded successfully");
-    } catch (error: any) {
-      toast.error(`Error uploading image: ${error.message}`);
-    } finally {
-      setIsUploading(false);
-      e.target.value = ""; // Reset file input
-    }
-  };
-
-  return (
-    <div className="flex gap-2">
-      <Input
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="flex-1"
-      />
-      <div className="relative">
-        <Button type="button" variant="outline" disabled={isUploading} className="gap-2 shrink-0">
-          <Upload className="w-4 h-4" />
-          {isUploading ? "Uploading..." : "Upload File"}
-        </Button>
-        <input
-          type="file"
-          accept="image/*"
-          onChange={handleFileChange}
-          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full disabled:cursor-not-allowed"
-          disabled={isUploading}
-          title="Upload image file"
-        />
-      </div>
-    </div>
-  );
-};
-
-const CVUploadInput = ({
-  value,
-  onChange,
-  placeholder
-}: {
-  value: string;
-  onChange: (url: string) => void;
-  placeholder?: string;
-}) => {
-  const [isUploading, setIsUploading] = useState(false);
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type !== "application/pdf") {
+    if (requirePdf && file.type !== "application/pdf") {
       toast.error("Please upload a PDF file");
+      e.target.value = "";
       return;
     }
 
-    const formData = new FormData();
-    formData.append("cv", file);
-
     setIsUploading(true);
     try {
-      const res = await fetch("/api/upload-cv", {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) throw new Error("Upload failed");
+      const sig = await getSignature.mutateAsync({ folder });
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("api_key", sig.apiKey);
+      formData.append("timestamp", String(sig.timestamp));
+      formData.append("signature", sig.signature);
+      formData.append("folder", sig.folder);
+
+      const res = await fetch(
+        `https://api.cloudinary.com/v1_1/${sig.cloudName}/auto/upload`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.error?.message || "Cloudinary upload failed");
+      }
+
       const data = await res.json();
-      onChange(data.url);
-      toast.success("CV uploaded successfully");
+      const prefix = `${sig.folder}/`;
+      const rawId = typeof data.public_id === "string" && data.public_id.startsWith(prefix)
+        ? data.public_id.slice(prefix.length)
+        : (data.public_id || "").split("/").pop();
+      const filename = data.format && rawId && !rawId.endsWith(`.${data.format}`)
+        ? `${rawId}.${data.format}`
+        : rawId;
+      const rtQuery = data.resource_type && data.resource_type !== "image"
+        ? `?rt=${data.resource_type}`
+        : "";
+      const cleanUrl = filename ? `/media/${folder}/${filename}${rtQuery}` : data.secure_url;
+      onChange(cleanUrl);
+      toast.success("File uploaded to Cloudinary");
     } catch (error: any) {
-      toast.error(`Error uploading CV: ${error.message}`);
+      toast.error(`Error uploading file: ${error.message}`);
     } finally {
       setIsUploading(false);
-      e.target.value = ""; // Reset file input
+      e.target.value = "";
+    }
+  };
+
+  const handleClear = async () => {
+    if (!value) return;
+    setIsDeleting(true);
+    try {
+      await deleteMedia.mutateAsync({ url: value });
+      onChange("");
+      toast.success("Media removed");
+    } catch (error: any) {
+      toast.error(`Error removing media: ${error.message}`);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -123,19 +114,32 @@ const CVUploadInput = ({
         className="flex-1"
       />
       <div className="relative">
-        <Button type="button" variant="outline" disabled={isUploading} className="gap-2 shrink-0">
+        <Button type="button" variant="outline" disabled={isUploading || isDeleting} className="gap-2 shrink-0">
           <Upload className="w-4 h-4" />
-          {isUploading ? "Uploading..." : "Upload CV"}
+          {isUploading ? "Uploading..." : buttonLabel}
         </Button>
         <input
           type="file"
-          accept=".pdf"
+          accept={accept}
           onChange={handleFileChange}
           className="absolute inset-0 opacity-0 cursor-pointer w-full h-full disabled:cursor-not-allowed"
-          disabled={isUploading}
-          title="Upload CV PDF file"
+          disabled={isUploading || isDeleting}
+          title={buttonLabel}
         />
       </div>
+      {value && (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={handleClear}
+          disabled={isUploading || isDeleting}
+          title="Delete media"
+          className="shrink-0 text-destructive hover:text-destructive"
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
+      )}
     </div>
   );
 };
@@ -590,12 +594,12 @@ export default function Admin() {
 
                   <div className="space-y-2">
                     <Label>Profile Picture URL (Top-Left Avatar)</Label>
-                    <ImageUploadInput value={profileAvatarUrl} onChange={setProfileAvatarUrl} placeholder="https://images.unsplash.com/..." />
+                    <MediaUploadInput value={profileAvatarUrl} onChange={setProfileAvatarUrl} folder="profile" accept="image/*" placeholder="https://images.unsplash.com/..." />
                     <p className="text-xs text-muted-foreground">Provide an image URL for your profile picture. It will be displayed in the navbar and hero section.</p>
                   </div>
                   <div className="space-y-2">
                     <Label>Professional CV (PDF)</Label>
-                    <CVUploadInput value={profileCvUrl} onChange={setProfileCvUrl} placeholder="https://..." />
+                    <MediaUploadInput value={profileCvUrl} onChange={setProfileCvUrl} folder="cv" accept=".pdf,application/pdf" buttonLabel="Upload CV" requirePdf placeholder="https://..." />
                     <p className="text-xs text-muted-foreground">Upload your professional CV in PDF format. It will be available for download on the homepage.</p>
                   </div>
 
@@ -678,7 +682,7 @@ export default function Admin() {
                     </div>
                     <div className="space-y-2">
                       <Label>Cover Image URL</Label>
-                      <ImageUploadInput value={projectImageUrl} onChange={setProjectImageUrl} />
+                      <MediaUploadInput value={projectImageUrl} onChange={setProjectImageUrl} folder="projects" accept="image/*" />
                     </div>
                     <div className="space-y-2">
                       <Label>Technologies (Comma separated)</Label>
@@ -810,8 +814,8 @@ export default function Admin() {
                       <Input value={certVerificationUrl} onChange={e => setCertVerificationUrl(e.target.value)} placeholder="https://aws.amazon.com/verify..." />
                     </div>
                     <div className="space-y-2">
-                      <Label>Badge Image URL (Optional)</Label>
-                      <ImageUploadInput value={certBadgeUrl} onChange={setCertBadgeUrl} placeholder="https://..." />
+                      <Label>Certificate Image or PDF (Optional)</Label>
+                      <MediaUploadInput value={certBadgeUrl} onChange={setCertBadgeUrl} folder="certificates" accept="image/*,application/pdf" placeholder="https://..." />
                     </div>
 
                     <div className="flex gap-2 pt-2">
@@ -901,7 +905,7 @@ export default function Admin() {
                     </div>
                     <div className="space-y-2">
                       <Label>Cover Image URL</Label>
-                      <ImageUploadInput value={blogCoverImage} onChange={setBlogCoverImage} placeholder="https://images.unsplash.com/..." />
+                      <MediaUploadInput value={blogCoverImage} onChange={setBlogCoverImage} folder="blog" accept="image/*" placeholder="https://images.unsplash.com/..." />
                     </div>
                     <div className="space-y-2">
                       <Label>Read Time</Label>

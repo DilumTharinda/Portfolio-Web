@@ -1,49 +1,12 @@
 import "dotenv/config";
-import express, { Request, Response, NextFunction } from "express";
+import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./services/oauth";
-import { registerStorageProxy } from "./services/storageProxy";
 import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
 import { sdk } from "./services/sdk";
+import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
 import cors from "cors";
-import path from "path";
-import { fileURLToPath } from "url";
-import fs from "fs";
-import multer, { MulterRequest } from "multer";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const storage = multer.diskStorage({
-  destination: (req: Request, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
-    const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: (req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + path.extname(file.originalname));
-  }
-});
-const upload = multer({ storage: storage });
-
-const cvStorage = multer.diskStorage({
-  destination: (req: Request, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
-    const uploadDir = (process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads')) + '/CV';
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: (req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + path.extname(file.originalname));
-  }
-});
-const uploadCV = multer({ storage: cvStorage });
 
 const app = express();
 
@@ -60,27 +23,39 @@ app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
-registerStorageProxy(app);
 registerOAuthRoutes(app);
 
-app.use('/uploads', express.static(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads')));
+// Clean media route: /media/<folder>/<file> -> stream from Cloudinary CDN
+app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
+  const folder = req.params[0] as MediaFolder;
+  const filePath = req.params[1];
 
-app.post('/api/upload', upload.single('image'), (req: MulterRequest, res: Response) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'No file uploaded' });
+  if (!MEDIA_FOLDERS.includes(folder) || !filePath) {
+    return res.status(404).send("Media not found");
   }
-  const baseUrl = process.env.API_BASE_URL || "";
-  const imageUrl = `${baseUrl}/uploads/${req.file.filename}`;
-  res.json({ url: imageUrl });
-});
 
-app.post('/api/upload-cv', uploadCV.single('cv'), (req: MulterRequest, res: Response) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'No CV file uploaded' });
+  const rtParam = req.query.rt;
+  const resourceType =
+    rtParam === "raw" || rtParam === "video" || rtParam === "image" ? rtParam : "image";
+
+  try {
+    const targetUrl = buildCloudinaryDeliveryUrl(folder, filePath, resourceType);
+    const upstream = await fetch(targetUrl);
+    if (!upstream.ok) {
+      return res.status(upstream.status).send("Media not found");
+    }
+
+    const contentType = upstream.headers.get("content-type");
+    if (contentType) res.setHeader("Content-Type", contentType);
+    res.setHeader("Content-Disposition", "inline");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    return res.status(200).send(buffer);
+  } catch (err) {
+    console.error("[Media] Proxy failed:", err);
+    return res.status(502).send("Media fetch failed");
   }
-  const baseUrl = process.env.API_BASE_URL || "";
-  const cvUrl = `${baseUrl}/uploads/CV/${req.file.filename}`;
-  res.json({ url: cvUrl });
 });
 
 // --- Local Dev Admin Login (bypasses Manus OAuth) ---

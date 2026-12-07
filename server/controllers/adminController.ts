@@ -5,6 +5,11 @@ import { users, projects, certificates, blogPosts, blogComments, contactMessages
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { upsertProfileSettings } from "../models/ProfileSetting";
+import {
+  createUploadSignature,
+  deleteFromCloudinaryByUrl,
+  MEDIA_FOLDERS,
+} from "../services/cloudinary";
 
 // Admin check middleware
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
@@ -15,6 +20,18 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
 });
 
 export const adminRouter = router({
+  getMediaUploadSignature: adminProcedure
+    .input(z.object({ folder: z.enum(MEDIA_FOLDERS) }))
+    .mutation(({ input }) => {
+      return createUploadSignature(input.folder);
+    }),
+
+  deleteMediaByUrl: adminProcedure
+    .input(z.object({ url: z.string().min(1) }))
+    .mutation(async ({ input }) => {
+      return await deleteFromCloudinaryByUrl(input.url);
+    }),
+
   getContactMessages: adminProcedure.query(async () => {
     const db = await getDb();
     return await db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt));
@@ -95,7 +112,15 @@ export const adminRouter = router({
 
       const db = await getDb();
       if (input.id) {
+        const [existing] = await db
+          .select({ imageUrl: projects.imageUrl })
+          .from(projects)
+          .where(eq(projects.id, input.id))
+          .limit(1);
         await db.update(projects).set(values).where(eq(projects.id, input.id));
+        if (existing?.imageUrl && existing.imageUrl !== values.imageUrl) {
+          await deleteFromCloudinaryByUrl(existing.imageUrl);
+        }
         return { success: true, id: input.id };
       }
       const [row] = await db.insert(projects).values(values).returning({ id: projects.id });
@@ -106,7 +131,13 @@ export const adminRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
+      const [existing] = await db
+        .select({ imageUrl: projects.imageUrl })
+        .from(projects)
+        .where(eq(projects.id, input.id))
+        .limit(1);
       await db.delete(projects).where(eq(projects.id, input.id));
+      await deleteFromCloudinaryByUrl(existing?.imageUrl);
       return { success: true };
     }),
 
@@ -138,7 +169,15 @@ export const adminRouter = router({
 
       const db = await getDb();
       if (input.id) {
+        const [existing] = await db
+          .select({ badgeUrl: certificates.badgeUrl })
+          .from(certificates)
+          .where(eq(certificates.id, input.id))
+          .limit(1);
         await db.update(certificates).set(values).where(eq(certificates.id, input.id));
+        if (existing?.badgeUrl && existing.badgeUrl !== values.badgeUrl) {
+          await deleteFromCloudinaryByUrl(existing.badgeUrl);
+        }
         return { success: true, id: input.id };
       }
       const [row] = await db.insert(certificates).values(values).returning({ id: certificates.id });
@@ -149,7 +188,13 @@ export const adminRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
+      const [existing] = await db
+        .select({ badgeUrl: certificates.badgeUrl })
+        .from(certificates)
+        .where(eq(certificates.id, input.id))
+        .limit(1);
       await db.delete(certificates).where(eq(certificates.id, input.id));
+      await deleteFromCloudinaryByUrl(existing?.badgeUrl);
       return { success: true };
     }),
 
@@ -181,7 +226,15 @@ export const adminRouter = router({
 
       const db = await getDb();
       if (input.id) {
+        const [existing] = await db
+          .select({ coverImage: blogPosts.coverImage })
+          .from(blogPosts)
+          .where(eq(blogPosts.id, input.id))
+          .limit(1);
         await db.update(blogPosts).set(values).where(eq(blogPosts.id, input.id));
+        if (existing?.coverImage && existing.coverImage !== values.coverImage) {
+          await deleteFromCloudinaryByUrl(existing.coverImage);
+        }
         return { success: true, id: input.id };
       }
       const [row] = await db.insert(blogPosts).values(values).returning({ id: blogPosts.id });
@@ -192,7 +245,13 @@ export const adminRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
+      const [existing] = await db
+        .select({ coverImage: blogPosts.coverImage })
+        .from(blogPosts)
+        .where(eq(blogPosts.id, input.id))
+        .limit(1);
       await db.delete(blogPosts).where(eq(blogPosts.id, input.id));
+      await deleteFromCloudinaryByUrl(existing?.coverImage);
       return { success: true };
     }),
 
