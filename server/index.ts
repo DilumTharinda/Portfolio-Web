@@ -72,7 +72,7 @@ if (process.env.NODE_ENV === "development") {
         email: "admin@localhost",
         loginMethod: "dev",
         role: "admin",
-        lastSignedIn: new Date(),
+        lastSignedIn: new Date().toISOString(),
       });
 
       // Create a session token
