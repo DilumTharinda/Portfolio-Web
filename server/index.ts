@@ -6,9 +6,11 @@ import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
 import { sdk } from "./services/sdk";
 import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
+import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
 
 const app = express();
+app.set("trust proxy", 1);
 
 // Enable CORS for client
 app.use(cors({
@@ -61,8 +63,9 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
 // --- Local Dev Admin Login (bypasses Manus OAuth) ---
 if (process.env.NODE_ENV === "development") {
   app.get("/api/dev-login", async (req, res) => {
+    const requestId = getAuditRequestId(req);
     try {
-      const { upsertUser } = await import("./models/User");
+      const { getUserByOpenId, upsertUser } = await import("./models/User");
       const devOpenId = "dev-admin-local";
 
       // Ensure the dev admin user exists in the database
@@ -74,6 +77,7 @@ if (process.env.NODE_ENV === "development") {
         role: "admin",
         lastSignedIn: new Date().toISOString(),
       });
+      const actor = await getUserByOpenId(devOpenId);
 
       // Create a session token
       const sessionToken = await sdk.createSessionToken(devOpenId, {
@@ -90,9 +94,28 @@ if (process.env.NODE_ENV === "development") {
         maxAge: 1000 * 60 * 60 * 24 * 365,
       });
 
+      await writeAuditLog({
+        req,
+        requestId,
+        user: actor,
+        action: "authentication.dev_login_succeeded",
+        category: "authentication",
+        outcome: "success",
+        resourceType: "session",
+      });
       console.log("[Dev] Admin session created for dev-admin-local");
       res.redirect(302, "/admin");
     } catch (error) {
+      await writeAuditLog({
+        req,
+        requestId,
+        action: "authentication.dev_login_failed",
+        category: "authentication",
+        severity: "warning",
+        outcome: "failure",
+        resourceType: "session",
+        details: { reason: "dev_login_error" },
+      });
       console.error("[Dev] Dev login failed:", error);
       res.status(500).json({ error: "Dev login failed", details: String(error) });
     }
@@ -106,6 +129,23 @@ app.use(
   createExpressMiddleware({
     router: appRouter,
     createContext,
+    onError: async ({ ctx, path, type, input, error }) => {
+      if (!path || !shouldAuditTrpcRequest(path, type)) return;
+      await recordTrpcAuditEvent({
+        path,
+        input,
+        outcome: "failure",
+        isRead: type === "query",
+        errorCode: error.code,
+        context: {
+          req: ctx?.req,
+          requestId: ctx?.requestId,
+          user: ctx?.user,
+        },
+      }).catch(auditError => {
+        console.error("[Audit] Failed to record tRPC error", { path, error: auditError });
+      });
+    },
   })
 );
 
