@@ -2,7 +2,7 @@ import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../models/db";
 import { projects, certificates, blogPosts, contactMessages, skills, blogComments } from "../../drizzle/schema";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
@@ -33,18 +33,18 @@ export const portfolioRouter = router({
   // Public getters
   getProjects: publicProcedure.query(async () => {
     return withDbOrDefault(
-      (db) => db.select().from(projects).orderBy(projects.orderIndex),
-      getDefaultProjects
+      (db) => db.select().from(projects).where(eq(projects.status, "Published")).orderBy(projects.orderIndex),
+      () => getDefaultProjects().filter((project) => !project.status || project.status === "Published")
     );
   }),
 
   getProjectBySlug: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ input }) => {
     return withDbOrDefault(
       async (db) => {
-        const res = await db.select().from(projects).where(eq(projects.slug, input.slug)).limit(1);
+        const res = await db.select().from(projects).where(and(eq(projects.slug, input.slug), eq(projects.status, "Published"))).limit(1);
         return res[0] || null;
       },
-      () => getDefaultProjects().find((p) => p.slug === input.slug) ?? null
+      () => getDefaultProjects().find((project) => project.slug === input.slug && (!project.status || project.status === "Published")) ?? null
     );
   }),
 

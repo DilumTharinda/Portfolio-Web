@@ -55,6 +55,7 @@ export const projects = pgTable("projects", {
   problem: text("problem"),
   architecture: text("architecture"),
   impact: text("impact"),
+  status: varchar("status", { length: 16 }).notNull().default("Published"),
   featured: boolean("featured").notNull().default(false),
   orderIndex: integer("order_index").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
