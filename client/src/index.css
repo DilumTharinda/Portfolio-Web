@@ -80,6 +80,54 @@ html, body {
   --ring: oklch(0.85 0.015 250);
 }
 
+.admin-shell {
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+
+.admin-dark {
+  --background: oklch(0.11 0.012 250);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0.015 250);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0.015 250);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.19 0.015 250);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.19 0.015 250);
+  --muted-foreground: oklch(0.70 0.015 250);
+  --accent: oklch(0.19 0.015 250);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.396 0.141 25.723);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.23 0.02 250);
+  --input: oklch(0.23 0.02 250);
+  --ring: oklch(0.85 0.015 250);
+}
+
+.admin-panel {
+  font-size: 1.125rem;
+}
+
+.admin-panel .text-xs,
+.admin-panel [class*="text-[10px]"],
+.admin-panel [class*="text-[11px]"] {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.admin-panel .text-sm {
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+}
+
+.admin-panel label {
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+}
+
 .font-serif {
   font-family: 'Playfair Display', serif;
 }

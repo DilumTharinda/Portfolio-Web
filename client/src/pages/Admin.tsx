@@ -3,13 +3,19 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Shield, Plus, Trash2, ArrowLeft, FileText, FolderGit2, Award, Mail, User, Settings, Code2, Upload, Download, Database } from "lucide-react";
+import { useTheme } from "@/contexts/ThemeContext";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Activity, ArrowLeft, Award, Code2, Database, Download, FileText, FolderGit2,
+  LayoutDashboard, Mail, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search,
+  Shield, Sun, Trash2, Upload, UserRound, X,
+} from "lucide-react";
 import { Link } from "wouter";
 
 type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog";
@@ -106,15 +112,15 @@ const MediaUploadInput = ({
   };
 
   return (
-    <div className="flex gap-2">
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
       <Input
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        className="flex-1"
+        className="min-w-0 flex-1"
       />
-      <div className="relative">
-        <Button type="button" variant="outline" disabled={isUploading || isDeleting} className="gap-2 shrink-0">
+      <div className="relative w-full sm:w-auto">
+        <Button type="button" variant="outline" disabled={isUploading || isDeleting} className="w-full shrink-0 gap-2 sm:w-auto">
           <Upload className="w-4 h-4" />
           {isUploading ? "Uploading..." : buttonLabel}
         </Button>
@@ -135,7 +141,7 @@ const MediaUploadInput = ({
           onClick={handleClear}
           disabled={isUploading || isDeleting}
           title="Delete media"
-          className="shrink-0 text-destructive hover:text-destructive"
+          className="shrink-0 self-start text-destructive hover:text-destructive sm:self-auto"
         >
           <Trash2 className="w-4 h-4" />
         </Button>
@@ -144,12 +150,222 @@ const MediaUploadInput = ({
   );
 };
 
+type StatCardProps = {
+  label: string;
+  value: number;
+  icon: React.ComponentType<{ className?: string }>;
+  accent: string;
+};
+
+function StatCard({ label, value, icon: Icon, accent }: StatCardProps) {
+  return (
+    <Card className="border-border/80 bg-card/80 shadow-none">
+      <CardContent className="flex items-center justify-between gap-4 p-5">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-muted-foreground">{label}</p>
+          <p className="mt-2 text-3xl font-semibold tracking-tight">{value.toLocaleString()}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Current portfolio total</p>
+        </div>
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${accent}`}>
+          <Icon className="h-5 w-5" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+type ActivityRecord = {
+  id: string | number;
+  type: string;
+  item: string;
+  timestamp?: number;
+};
+
+function getRecordTimestamp(record: Record<string, any>) {
+  const value = record.updatedAt ?? record.createdAt ?? record.issueDate;
+  if (!value) return undefined;
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? undefined : timestamp;
+}
+
+const navigationItems = [
+  { value: "overview", label: "Dashboard Overview", icon: LayoutDashboard },
+  { value: "profile", label: "Profile & Theme", icon: UserRound },
+  { value: "skills", label: "Skills", icon: Code2 },
+  { value: "projects", label: "Projects", icon: FolderGit2 },
+  { value: "certificates", label: "Certificates", icon: Award },
+  { value: "blog", label: "Blog Posts", icon: FileText },
+  { value: "messages", label: "Messages", icon: Mail },
+  { value: "database", label: "Database Backup", icon: Database },
+];
+
+function DashboardOverview({
+  projects,
+  blogPosts,
+  certificates,
+  messages,
+  skills,
+  onNavigate,
+}: {
+  projects: any[];
+  blogPosts: any[];
+  certificates: any[];
+  messages: any[];
+  skills: any[];
+  onNavigate: (section: string) => void;
+}) {
+  const stats = [
+    { label: "Total Projects", value: projects.length, icon: FolderGit2, accent: "bg-sky-500/10 text-sky-400" },
+    { label: "Published Blogs", value: blogPosts.length, icon: FileText, accent: "bg-violet-500/10 text-violet-400" },
+    { label: "Certificates", value: certificates.length, icon: Award, accent: "bg-amber-500/10 text-amber-400" },
+    { label: "Inbox Messages", value: messages.length, icon: Mail, accent: "bg-emerald-500/10 text-emerald-400" },
+  ];
+  const records: ActivityRecord[] = [
+    ...projects.map((record: any) => ({ id: `project-${record.id}`, type: "Project", item: record.title, timestamp: getRecordTimestamp(record) })),
+    ...blogPosts.map((record: any) => ({ id: `blog-${record.id}`, type: "Blog post", item: record.title, timestamp: getRecordTimestamp(record) })),
+    ...certificates.map((record: any) => ({ id: `certificate-${record.id}`, type: "Certificate", item: record.title, timestamp: getRecordTimestamp(record) })),
+    ...messages.map((record: any) => ({ id: `message-${record.id}`, type: "Message", item: record.subject || `Message from ${record.name}`, timestamp: getRecordTimestamp(record) })),
+    ...skills.map((record: any) => ({ id: `skill-${record.id}`, type: "Skill", item: record.name, timestamp: getRecordTimestamp(record) })),
+  ];
+  const datedRecords = records.filter(record => record.timestamp !== undefined);
+  const chartData = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    const start = date.getTime();
+    const end = start + 24 * 60 * 60 * 1000;
+    return {
+      day: date.toLocaleDateString(undefined, { weekday: "short" }),
+      updates: datedRecords.filter(record => record.timestamp! >= start && record.timestamp! < end).length,
+    };
+  });
+  const latestActivity = [...datedRecords]
+    .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
+    .slice(0, 6);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-sm font-medium text-sky-400">Your portfolio, at a glance</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Dashboard Overview</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Manage your content and keep your portfolio up to date.</p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        {stats.map(stat => (
+          <StatCard key={stat.label} {...stat} />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,1fr)]">
+        <Card className="border-border/80 bg-card/80 shadow-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold">Portfolio Activity</CardTitle>
+            <CardDescription>Content updates recorded over the last seven days</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[260px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.01} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+                  <Tooltip
+                    contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)" }}
+                    labelStyle={{ color: "var(--muted-foreground)" }}
+                  />
+                  <Area type="monotone" dataKey="updates" name="Content updates" stroke="#38bdf8" strokeWidth={2} fill="url(#activityFill)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+            {datedRecords.length === 0 && (
+              <p className="mt-2 text-center text-xs text-muted-foreground">Activity appears here when your content includes a recorded date.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/80 bg-card/80 shadow-none">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold">Traffic Sources</CardTitle>
+            <CardDescription>Visitor attribution for your portfolio</CardDescription>
+          </CardHeader>
+          <CardContent className="flex min-h-[245px] flex-col items-center justify-center rounded-lg border border-dashed border-border/80 mx-6 mb-6 px-5 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-sky-500/10 text-sky-400">
+              <Activity className="h-5 w-5" />
+            </div>
+            <p className="mt-3 text-sm font-medium">Analytics not connected</p>
+            <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
+              Traffic-source reporting will appear here when visitor analytics are configured. No estimated figures are shown.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="border-border/80 bg-card/80 shadow-none">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-semibold">Latest Activity</CardTitle>
+          <CardDescription>Recent items currently stored in your portfolio</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          {latestActivity.length === 0 ? (
+            <div className="px-6 pb-6 text-sm text-muted-foreground">No dated portfolio activity to show yet.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead>
+                  <tr className="border-y border-border/70 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="px-6 py-3 font-medium">Type</th>
+                    <th className="px-6 py-3 font-medium">Item</th>
+                    <th className="px-6 py-3 font-medium">Updated</th>
+                    <th className="px-6 py-3 text-right font-medium">Manage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {latestActivity.map(item => (
+                    <tr key={item.id} className="border-b border-border/50 last:border-0">
+                      <td className="px-6 py-3 text-muted-foreground">{item.type}</td>
+                      <td className="max-w-[360px] truncate px-6 py-3 font-medium">{item.item}</td>
+                      <td className="whitespace-nowrap px-6 py-3 text-muted-foreground">
+                        {item.timestamp !== undefined ? new Date(item.timestamp).toLocaleDateString() : "Date unavailable"}
+                      </td>
+                      <td className="px-6 py-3 text-right">
+                        <Button variant="ghost" size="sm" onClick={() => onNavigate(
+                          item.type === "Project" ? "projects" :
+                            item.type === "Blog post" ? "blog" :
+                              item.type === "Certificate" ? "certificates" :
+                                item.type === "Message" ? "messages" : "skills"
+                        )}>
+                          Open
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user, isAuthenticated, loading } = useAuth({
     redirectOnUnauthenticated: true,
     redirectPath: "/login"
   });
-  const utils = trpc.useUtils();
+  const { theme, toggleTheme } = useTheme();
+  const [activeSection, setActiveSection] = useState("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Queries
   const { data: profile, refetch: refetchProfile } = trpc.portfolio.getProfile.useQuery();
@@ -158,6 +374,23 @@ export default function Admin() {
   const { data: blogPosts = [], refetch: refetchBlog } = trpc.portfolio.getBlogPosts.useQuery();
   const { data: messages = [] } = trpc.portfolio.getContactMessages.useQuery();
   const { data: skills = [], refetch: refetchSkills } = trpc.portfolio.getSkills.useQuery();
+
+  const searchTerm = searchQuery.trim().toLowerCase();
+  const searchMatches = searchTerm
+    ? [
+        ...navigationItems
+          .filter(item => item.label.toLowerCase().includes(searchTerm))
+          .map(item => ({ id: `section-${item.value}`, label: item.label, detail: "Section", section: item.value })),
+        ...[
+          ...projects.map((item: any) => ({ id: `project-${item.id}`, label: item.title, detail: "Project", section: "projects" })),
+          ...blogPosts.map((item: any) => ({ id: `blog-${item.id}`, label: item.title, detail: "Blog post", section: "blog" })),
+          ...certificates.map((item: any) => ({ id: `certificate-${item.id}`, label: item.title, detail: "Certificate", section: "certificates" })),
+          ...messages.map((item: any) => ({ id: `message-${item.id}`, label: item.subject || item.name, detail: "Message", section: "messages" })),
+          ...skills.map((item: any) => ({ id: `skill-${item.id}`, label: item.name, detail: "Skill", section: "skills" })),
+        ].filter(item => item.label?.toLowerCase().includes(searchTerm)),
+      ].slice(0, 7)
+    : [];
+  const activeSectionLabel = navigationItems.find(item => item.value === activeSection)?.label ?? "Dashboard Overview";
 
   // Profile form state
   const [profileName, setProfileName] = useState("");
@@ -398,38 +631,198 @@ export default function Admin() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground pb-24">
-      {/* Admin Header */}
-      <header className="border-b border-border bg-card/50 py-4 px-6 sticky top-0 z-40 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" asChild className="gap-1.5">
-              <Link href="/">
-                <ArrowLeft className="w-4 h-4" /> Back to Portfolio
-              </Link>
-            </Button>
-            <div className="h-4 w-px bg-border" />
-            <div className="flex items-center gap-2 font-serif font-bold text-lg">
-              <Shield className="w-5 h-5 text-primary" /> Admin Management Dashboard
+    <div className="admin-panel min-h-screen overflow-x-hidden bg-background text-foreground">
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border/80 bg-card transition-transform duration-200 lg:w-64 ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full"} ${sidebarCollapsed ? "lg:-translate-x-full" : "lg:translate-x-0"}`}>
+        <div className={`flex h-16 shrink-0 items-center border-b border-border/70 px-4 ${sidebarCollapsed ? "lg:justify-center lg:px-2" : "justify-between"}`}>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-500/10 text-sky-400">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div className={sidebarCollapsed ? "lg:hidden" : ""}>
+              <p className="truncate text-sm font-semibold tracking-wide">PORTFOLIO</p>
+              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Control panel</p>
             </div>
           </div>
-          <div className="text-xs font-mono text-muted-foreground">
-            Authenticated Owner Mode
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 lg:hidden"
+            aria-label="Close navigation"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Admin sections">
+          <p className={`mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`}>Workspace</p>
+          {navigationItems.map(item => {
+            const Icon = item.icon;
+            const isActive = activeSection === item.value;
+            return (
+              <Button
+                key={item.value}
+                type="button"
+                variant="ghost"
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => {
+                  setActiveSection(item.value);
+                  setMobileMenuOpen(false);
+                }}
+                className={`h-10 w-full justify-start gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${sidebarCollapsed ? "lg:justify-center lg:px-0" : ""} ${isActive ? "bg-sky-500/10 text-sky-400 hover:bg-sky-500/15 hover:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className={sidebarCollapsed ? "lg:hidden" : ""}>{item.label}</span>
+                {item.value === "messages" && messages.length > 0 && (
+                  <span className={`ml-auto rounded-full bg-secondary px-2 py-0.5 text-[10px] tabular-nums text-secondary-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+                    {messages.length}
+                  </span>
+                )}
+              </Button>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-border/70 p-3">
+          <Button type="button" variant="ghost" asChild className={`w-full justify-start gap-3 text-muted-foreground ${sidebarCollapsed ? "lg:justify-center lg:px-0" : ""}`}>
+            <Link href="/">
+              <ArrowLeft className="h-4 w-4 shrink-0" />
+              <span className={sidebarCollapsed ? "lg:hidden" : ""}>Back to portfolio</span>
+            </Link>
+          </Button>
+          <div className={`mt-3 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${sidebarCollapsed ? "lg:justify-center lg:bg-transparent lg:p-0" : ""}`}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary text-xs font-semibold">
+              {(profile as any)?.avatarUrl ? (
+                <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                (profileName || user?.name || "O").charAt(0).toUpperCase()
+              )}
+            </div>
+            <div className={`min-w-0 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+              <p className="truncate text-xs font-medium">{profileName || user?.name || "Portfolio owner"}</p>
+              <p className="truncate text-[11px] text-muted-foreground">Administrator</p>
+            </div>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main className="max-w-7xl mx-auto px-6 pt-8">
-        <Tabs defaultValue="profile" className="space-y-8">
-          <TabsList className="grid grid-cols-2 md:grid-cols-6 w-full max-w-5xl mx-auto">
-            <TabsTrigger value="profile" className="gap-2 font-mono text-xs"><User className="w-3.5 h-3.5" /> Profile & Theme</TabsTrigger>
-            <TabsTrigger value="skills" className="gap-2 font-mono text-xs"><Code2 className="w-3.5 h-3.5" /> Skills</TabsTrigger>
-            <TabsTrigger value="projects" className="gap-2 font-mono text-xs"><FolderGit2 className="w-3.5 h-3.5" /> Projects</TabsTrigger>
-            <TabsTrigger value="certificates" className="gap-2 font-mono text-xs"><Award className="w-3.5 h-3.5" /> Certificates</TabsTrigger>
-            <TabsTrigger value="blog" className="gap-2 font-mono text-xs"><FileText className="w-3.5 h-3.5" /> Blog Posts</TabsTrigger>
-            <TabsTrigger value="messages" className="gap-2 font-mono text-xs"><Mail className="w-3.5 h-3.5" /> Messages ({messages.length})</TabsTrigger>
-            <TabsTrigger value="database" className="gap-2 font-mono text-xs"><Database className="w-3.5 h-3.5" /> Database Backup</TabsTrigger>
-          </TabsList>
+      <div className={`min-h-screen transition-[padding] duration-200 ${sidebarCollapsed ? "lg:pl-0" : "lg:pl-64"}`}>
+        <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-xl">
+          <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-2 md:px-7">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-10 shrink-0 gap-2 border-border bg-card px-3 text-base shadow-sm hover:border-sky-500/40 hover:bg-sky-500/5"
+              aria-label="Toggle navigation menu"
+              aria-expanded={window.matchMedia("(min-width: 1024px)").matches ? !sidebarCollapsed : mobileMenuOpen}
+              title="Toggle navigation menu"
+              onClick={() => {
+                if (window.matchMedia("(min-width: 1024px)").matches) {
+                  setSidebarCollapsed(value => !value);
+                } else {
+                  setMobileMenuOpen(value => !value);
+                }
+              }}
+            >
+              <Menu className="h-5 w-5" />
+              <span>Menu</span>
+            </Button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{activeSectionLabel}</p>
+              <p className="hidden text-xs text-muted-foreground sm:block">Portfolio administration</p>
+            </div>
+            <div className="relative order-last w-full pb-1 sm:order-none sm:w-52 sm:pb-0 lg:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={event => setSearchQuery(event.target.value)}
+                placeholder="Search content..."
+                aria-label="Search portfolio content"
+                className="h-9 border-border/80 bg-card/70 pl-9 text-sm"
+              />
+              {searchTerm && (
+                <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl">
+                  {searchMatches.length ? searchMatches.map(match => (
+                    <button
+                      key={match.id}
+                      type="button"
+                      className="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent"
+                      onClick={() => {
+                        setActiveSection(match.section);
+                        setSearchQuery("");
+                      }}
+                    >
+                      <span className="min-w-0 truncate text-sm">{match.label}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{match.detail}</span>
+                    </button>
+                  )) : (
+                    <p className="px-3 py-3 text-sm text-muted-foreground">No matching sections or content.</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="hidden items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 sm:flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span className="text-[11px] font-medium text-emerald-400">Owner mode</span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => toggleTheme?.()}
+              className="h-9 w-9 shrink-0"
+              title="Toggle theme"
+              aria-label="Toggle theme"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <div className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary text-xs font-semibold sm:flex">
+              {(profile as any)?.avatarUrl ? (
+                <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                (profileName || user?.name || "O").charAt(0).toUpperCase()
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main
+          className="mx-auto w-full max-w-[1600px] px-4 py-6 text-lg md:px-7 md:py-8 [&_input]:text-lg [&_label]:text-base [&_select]:text-lg [&_td]:text-base [&_textarea]:text-lg [&_th]:text-base"
+          onClick={() => {
+            if (mobileMenuOpen) setMobileMenuOpen(false);
+            if (!window.matchMedia("(min-width: 1024px)").matches) return;
+            setSidebarCollapsed(true);
+          }}
+        >
+          {activeSection !== "overview" && (
+            <div className="mb-6">
+              <p className="text-sm font-medium text-sky-400">Workspace</p>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight">{activeSectionLabel}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">Manage and update your portfolio {activeSection === "database" ? "data" : activeSection}.</p>
+            </div>
+          )}
+          <Tabs value={activeSection} onValueChange={setActiveSection} className="w-full">
+            <TabsContent value="overview" className="mt-0">
+              <DashboardOverview
+                projects={projects}
+                blogPosts={blogPosts}
+                certificates={certificates}
+                messages={messages}
+                skills={skills}
+                onNavigate={setActiveSection}
+              />
+            </TabsContent>
 
           {/* --- SKILLS TAB --- */}
           <TabsContent value="skills" className="space-y-6">
@@ -1058,8 +1451,9 @@ export default function Admin() {
               </CardContent>
             </Card>
           </TabsContent>
-        </Tabs>
-      </main>
+          </Tabs>
+        </main>
+      </div>
     </div>
   );
 }

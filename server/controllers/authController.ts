@@ -29,7 +29,7 @@ export const authRouter = router({
           email: "admin@local",
           loginMethod: "password",
           role: "admin",
-          lastSignedIn: new Date()
+          lastSignedIn: new Date().toISOString()
         });
         user = await getUserByOpenId("dev-admin-local");
       }
