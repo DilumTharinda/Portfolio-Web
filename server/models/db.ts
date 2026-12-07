@@ -132,6 +132,54 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
       )
     `));
 
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id SERIAL PRIMARY KEY,
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        actor_user_id INT REFERENCES users(id) ON DELETE SET NULL,
+        actor_identifier VARCHAR(255),
+        actor_name VARCHAR(255),
+        actor_role VARCHAR(32),
+        actor_type VARCHAR(24) NOT NULL,
+        action VARCHAR(128) NOT NULL,
+        category VARCHAR(32) NOT NULL,
+        severity VARCHAR(16) NOT NULL,
+        outcome VARCHAR(16) NOT NULL,
+        resource_type VARCHAR(64),
+        resource_id VARCHAR(128),
+        changed_fields JSONB,
+        before_data JSONB,
+        after_data JSONB,
+        ip_address VARCHAR(64),
+        geo_country VARCHAR(128),
+        geo_region VARCHAR(128),
+        geo_city VARCHAR(128),
+        user_agent TEXT,
+        request_id VARCHAR(128),
+        details JSONB
+      )
+    `));
+    await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS audit_logs_occurred_at_idx ON audit_logs (occurred_at DESC)"));
+    await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS audit_logs_actor_user_id_idx ON audit_logs (actor_user_id)"));
+    await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS audit_logs_category_severity_idx ON audit_logs (category, severity)"));
+    await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS audit_logs_resource_idx ON audit_logs (resource_type, resource_id)"));
+
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS traffic_visits (
+        id SERIAL PRIMARY KEY,
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        request_key VARCHAR(64) NOT NULL UNIQUE,
+        source_category VARCHAR(16) NOT NULL,
+        source_name VARCHAR(128) NOT NULL,
+        campaign_source VARCHAR(100),
+        campaign_medium VARCHAR(100),
+        campaign_name VARCHAR(100),
+        landing_page VARCHAR(128) NOT NULL
+      )
+    `));
+    await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS traffic_visits_occurred_at_idx ON traffic_visits (occurred_at DESC)"));
+    await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS traffic_visits_source_idx ON traffic_visits (source_category, source_name)"));
+
     console.log("[Database] Auto-created tables (if not existing).");
   } catch (error) {
     console.error("[Database] Auto table creation failed:", error);

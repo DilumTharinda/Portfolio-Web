@@ -13,10 +13,11 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   Activity, ArrowLeft, Award, Code2, Database, Download, FileText, FolderGit2,
-  LayoutDashboard, Mail, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search,
+  Bell, History, LayoutDashboard, Mail, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search,
   Shield, Sun, Trash2, Upload, UserRound, X,
 } from "lucide-react";
 import { Link } from "wouter";
+import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
 
 type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog";
 
@@ -196,6 +197,7 @@ const navigationItems = [
   { value: "certificates", label: "Certificates", icon: Award },
   { value: "blog", label: "Blog Posts", icon: FileText },
   { value: "messages", label: "Messages", icon: Mail },
+  { value: "audit", label: "Audit Log", icon: History },
   { value: "database", label: "Database Backup", icon: Database },
 ];
 
@@ -214,6 +216,11 @@ function DashboardOverview({
   skills: any[];
   onNavigate: (section: string) => void;
 }) {
+  const [trafficDays, setTrafficDays] = useState<7 | 30 | 90>(7);
+  const trafficSources = trpc.portfolio.getTrafficSources.useQuery(
+    { days: trafficDays },
+    { staleTime: 60_000 },
+  );
   const stats = [
     { label: "Total Projects", value: projects.length, icon: FolderGit2, accent: "bg-sky-500/10 text-sky-400" },
     { label: "Published Blogs", value: blogPosts.length, icon: FileText, accent: "bg-violet-500/10 text-violet-400" },
@@ -242,6 +249,20 @@ function DashboardOverview({
   const latestActivity = [...datedRecords]
     .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
     .slice(0, 6);
+  const trafficByDay = new Map((trafficSources.data?.daily ?? []).map(item => [item.day, item.visits]));
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const trafficChartData = Array.from({ length: trafficDays }, (_, index) => {
+    const date = new Date(today);
+    date.setUTCDate(today.getUTCDate() - (trafficDays - index - 1));
+    const dateKey = date.toISOString().slice(0, 10);
+    return {
+      day: trafficDays === 7
+        ? date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })
+        : date.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }),
+      visits: trafficByDay.get(dateKey) ?? 0,
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -274,8 +295,8 @@ function DashboardOverview({
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
-                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 16 }} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 16 }} />
                   <Tooltip
                     contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)" }}
                     labelStyle={{ color: "var(--muted-foreground)" }}
@@ -291,18 +312,106 @@ function DashboardOverview({
         </Card>
 
         <Card className="border-border/80 bg-card/80 shadow-none">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-semibold">Traffic Sources</CardTitle>
-            <CardDescription>Visitor attribution for your portfolio</CardDescription>
-          </CardHeader>
-          <CardContent className="flex min-h-[245px] flex-col items-center justify-center rounded-lg border border-dashed border-border/80 mx-6 mb-6 px-5 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-sky-500/10 text-sky-400">
-              <Activity className="h-5 w-5" />
+          <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
+            <div>
+              <CardTitle className="text-base font-semibold">Traffic Sources</CardTitle>
+              <CardDescription>Visit and source totals only; data is retained for 90 days. No IP or user-agent is stored.</CardDescription>
             </div>
-            <p className="mt-3 text-sm font-medium">Analytics not connected</p>
-            <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-              Traffic-source reporting will appear here when visitor analytics are configured. No estimated figures are shown.
-            </p>
+            <select
+              aria-label="Traffic sources date range"
+              value={trafficDays}
+              onChange={event => {
+                const nextDays = Number(event.target.value);
+                if (nextDays === 7 || nextDays === 30 || nextDays === 90) setTrafficDays(nextDays);
+              }}
+              className="h-9 shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+            >
+              <option value={7}>7 days</option>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days</option>
+            </select>
+          </CardHeader>
+          <CardContent>
+            {trafficSources.isError ? (
+              <div className="flex h-[280px] flex-col items-center justify-center gap-3 text-center">
+                <p className="text-sm text-destructive">Could not load traffic analytics.</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void trafficSources.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            ) : !trafficSources.data ? (
+              <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">
+                Loading traffic analytics…
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">Visits in the last {trafficDays} days</span>
+                  <span className="text-2xl font-semibold tabular-nums">{trafficSources.data.total.toLocaleString()}</span>
+                </div>
+                {trafficSources.data.total === 0 ? (
+                  <div className="flex h-[190px] flex-col items-center justify-center rounded-lg border border-dashed border-border/80 px-4 text-center">
+                    <Activity className="h-8 w-8 text-muted-foreground/60" />
+                    <p className="mt-2 text-sm font-medium">No visits recorded yet</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Traffic sources will appear here as visitors browse the portfolio.</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="h-[180px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={trafficChartData} margin={{ top: 8, right: 4, left: -24, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="trafficFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.28} />
+                              <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.01} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                          <XAxis
+                            dataKey="day"
+                            axisLine={false}
+                            tickLine={false}
+                            interval={trafficDays === 7 ? 0 : trafficDays === 30 ? 4 : 13}
+                            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                          />
+                          <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
+                          <Tooltip
+                            contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)" }}
+                            labelStyle={{ color: "var(--muted-foreground)" }}
+                          />
+                          <Area type="monotone" dataKey="visits" name="Visits" stroke="#38bdf8" strokeWidth={2} fill="url(#trafficFill)" />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="space-y-2 border-t border-border/70 pt-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Top sources</p>
+                      {trafficSources.data.sources.length ? trafficSources.data.sources.slice(0, 5).map(source => (
+                        <div key={`${source.category}-${source.source}`} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="min-w-0 truncate">
+                            {source.source}
+                            <span className="ml-2 text-xs capitalize text-muted-foreground">{source.category}</span>
+                          </span>
+                          <span className="shrink-0 font-medium tabular-nums">{source.visits.toLocaleString()}</span>
+                        </div>
+                      )) : (
+                        <p className="text-sm text-muted-foreground">No source attribution available yet.</p>
+                      )}
+                    </div>
+                    {trafficSources.data.campaigns.length > 0 && (
+                      <div className="space-y-2 border-t border-border/70 pt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Top campaigns</p>
+                        {trafficSources.data.campaigns.slice(0, 3).map((campaign, index) => (
+                          <div key={`${campaign.campaign}-${campaign.source}-${index}`} className="flex items-center justify-between gap-3 text-sm">
+                            <span className="min-w-0 truncate">{campaign.campaign}</span>
+                            <span className="shrink-0 font-medium tabular-nums">{campaign.visits.toLocaleString()}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -640,15 +749,15 @@ export default function Admin() {
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border/80 bg-card transition-transform duration-200 lg:w-64 ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full"} ${sidebarCollapsed ? "lg:-translate-x-full" : "lg:translate-x-0"}`}>
+      <aside className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border/80 bg-card transition-transform duration-200 lg:w-72 ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full"} ${sidebarCollapsed ? "lg:-translate-x-full" : "lg:translate-x-0"}`}>
         <div className={`flex h-16 shrink-0 items-center border-b border-border/70 px-4 ${sidebarCollapsed ? "lg:justify-center lg:px-2" : "justify-between"}`}>
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-500/10 text-sky-400">
               <Shield className="h-5 w-5" />
             </div>
             <div className={sidebarCollapsed ? "lg:hidden" : ""}>
-              <p className="truncate text-sm font-semibold tracking-wide">PORTFOLIO</p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Control panel</p>
+              <p className="whitespace-nowrap text-base font-semibold tracking-wide">PORTFOLIO</p>
+              <p className="whitespace-nowrap text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Admin dashboard</p>
             </div>
           </div>
           <Button
@@ -664,7 +773,6 @@ export default function Admin() {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Admin sections">
-          <p className={`mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`}>Workspace</p>
           {navigationItems.map(item => {
             const Icon = item.icon;
             const isActive = activeSection === item.value;
@@ -716,14 +824,14 @@ export default function Admin() {
         </div>
       </aside>
 
-      <div className={`min-h-screen transition-[padding] duration-200 ${sidebarCollapsed ? "lg:pl-0" : "lg:pl-64"}`}>
-        <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-xl">
-          <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-2 md:px-7">
+      <div className={`min-h-screen transition-[padding] duration-200 ${sidebarCollapsed ? "lg:pl-0" : "lg:pl-72"}`}>
+        <header className={`admin-topbar fixed inset-x-0 top-0 z-30 border-b border-border/80 bg-background/95 shadow-sm backdrop-blur-xl transition-[left] duration-200 ${sidebarCollapsed ? "lg:left-0" : "lg:left-72"}`}>
+          <div className="flex min-h-[76px] flex-wrap items-center gap-3 px-4 py-3 md:gap-4 md:px-7">
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              className="h-10 shrink-0 gap-2 border-border bg-card px-3 text-base shadow-sm hover:border-sky-500/40 hover:bg-sky-500/5"
+              size="icon"
+              className="h-12 w-12 shrink-0 rounded-xl border-border bg-card text-foreground shadow-sm transition-colors hover:border-sky-500/50 hover:bg-sky-500/10 focus-visible:ring-2 focus-visible:ring-sky-500/50"
               aria-label="Toggle navigation menu"
               aria-expanded={window.matchMedia("(min-width: 1024px)").matches ? !sidebarCollapsed : mobileMenuOpen}
               title="Toggle navigation menu"
@@ -735,29 +843,34 @@ export default function Admin() {
                 }
               }}
             >
-              <Menu className="h-5 w-5" />
-              <span>Menu</span>
+              {window.matchMedia("(min-width: 1024px)").matches
+                ? sidebarCollapsed
+                  ? <Menu className="h-6 w-6" />
+                  : <PanelLeftClose className="h-6 w-6" />
+                : mobileMenuOpen
+                  ? <X className="h-6 w-6" />
+                  : <Menu className="h-6 w-6" />}
             </Button>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{activeSectionLabel}</p>
-              <p className="hidden text-xs text-muted-foreground sm:block">Portfolio administration</p>
+            <div className="min-w-0 flex-1 pl-1">
+              <p className="truncate text-sm font-semibold tracking-tight text-foreground">Admin panel</p>
+              <p className="hidden text-xs text-muted-foreground sm:block">Manage your portfolio content</p>
             </div>
-            <div className="relative order-last w-full pb-1 sm:order-none sm:w-52 sm:pb-0 lg:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <div className="relative order-last w-full pb-1 sm:order-none sm:w-56 sm:pb-0 lg:w-72">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchQuery}
                 onChange={event => setSearchQuery(event.target.value)}
                 placeholder="Search content..."
                 aria-label="Search portfolio content"
-                className="h-9 border-border/80 bg-card/70 pl-9 text-sm"
+                className="h-12 rounded-xl border-border bg-card pl-11 pr-4 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:border-sky-500/60 focus-visible:ring-2 focus-visible:ring-sky-500/20"
               />
               {searchTerm && (
-                <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl">
+                <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl">
                   {searchMatches.length ? searchMatches.map(match => (
                     <button
                       key={match.id}
                       type="button"
-                      className="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent"
+                      className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                       onClick={() => {
                         setActiveSection(match.section);
                         setSearchQuery("");
@@ -772,22 +885,30 @@ export default function Admin() {
                 </div>
               )}
             </div>
-            <div className="hidden items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 sm:flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <span className="text-[11px] font-medium text-emerald-400">Owner mode</span>
+            <div className="hidden h-11 items-center gap-2 rounded-xl border border-emerald-600/20 bg-emerald-500/10 px-3.5 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300 sm:flex">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+              <span className="text-xs font-semibold">Owner mode</span>
             </div>
+            <span
+              role="img"
+              aria-label="Notifications"
+              title="Notifications"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm"
+            >
+              <Bell className="h-6 w-6" />
+            </span>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="icon"
               onClick={() => toggleTheme?.()}
-              className="h-9 w-9 shrink-0"
-              title="Toggle theme"
-              aria-label="Toggle theme"
+              className="h-12 w-12 shrink-0 rounded-xl border-border bg-card text-foreground shadow-sm transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-amber-500/40"
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             >
-              {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+              {theme === "dark" ? <Sun className="h-6 w-6 text-amber-400" /> : <Moon className="h-6 w-6 text-slate-700 dark:text-slate-200" />}
             </Button>
-            <div className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary text-xs font-semibold sm:flex">
+            <div className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-border sm:flex">
               {(profile as any)?.avatarUrl ? (
                 <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (
@@ -798,17 +919,16 @@ export default function Admin() {
         </header>
 
         <main
-          className="mx-auto w-full max-w-[1600px] px-4 py-6 text-lg md:px-7 md:py-8 [&_input]:text-lg [&_label]:text-base [&_select]:text-lg [&_td]:text-base [&_textarea]:text-lg [&_th]:text-base"
+          className={`mx-auto w-full px-4 pb-6 pt-36 text-lg md:px-7 md:pb-8 md:pt-28 [&_input]:text-lg [&_label]:text-base [&_select]:text-lg [&_td]:text-base [&_textarea]:text-lg [&_th]:text-base ${activeSection === "audit" || activeSection === "overview" ? "max-w-none" : "max-w-[1600px]"}`}
           onClick={() => {
             if (mobileMenuOpen) setMobileMenuOpen(false);
-            if (!window.matchMedia("(min-width: 1024px)").matches) return;
+            if (activeSection === "audit" || !window.matchMedia("(min-width: 1024px)").matches) return;
             setSidebarCollapsed(true);
           }}
         >
           {activeSection !== "overview" && (
             <div className="mb-6">
-              <p className="text-sm font-medium text-sky-400">Workspace</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight">{activeSectionLabel}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">{activeSectionLabel}</h1>
               <p className="mt-1 text-sm text-muted-foreground">Manage and update your portfolio {activeSection === "database" ? "data" : activeSection}.</p>
             </div>
           )}
@@ -1387,6 +1507,10 @@ export default function Admin() {
                 </div>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="audit" className="space-y-6">
+            <AuditLogPanel />
           </TabsContent>
 
           {/* --- DATABASE BACKUP TAB --- */}

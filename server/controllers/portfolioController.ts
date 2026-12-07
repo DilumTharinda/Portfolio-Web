@@ -5,6 +5,7 @@ import { projects, certificates, blogPosts, contactMessages, skills, blogComment
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
+import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
 import {
   getDefaultBlogPosts,
   getDefaultCertificates,
@@ -13,6 +14,22 @@ import {
 } from "../models/defaultData";
 
 export const portfolioRouter = router({
+  recordTrafficVisit: publicProcedure
+    .input(z.object({
+      requestKey: z.string().uuid(),
+      landingPage: z.string().max(128).regex(/^\/(?:#[A-Za-z0-9_-]{1,64})?$/),
+      referrerHost: z.string().max(253).regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i).optional(),
+      utmSource: z.string().max(100).optional(),
+      utmMedium: z.string().max(100).optional(),
+      utmCampaign: z.string().max(100).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user?.role === "admin") return { recorded: false };
+      assertTrafficRateLimit(ctx.req);
+      await recordTrafficVisit(input);
+      return { recorded: true };
+    }),
+
   // Public getters
   getProjects: publicProcedure.query(async () => {
     return withDbOrDefault(
