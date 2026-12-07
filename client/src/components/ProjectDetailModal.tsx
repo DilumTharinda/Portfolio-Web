@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ExternalLink, Github, Layers, ShieldCheck, Zap } from "lucide-react";
+import { ExternalLink, Github, Image as ImageIcon, Layers, ShieldCheck, Zap } from "lucide-react";
 
 export type ProjectItem = {
   id: number;
@@ -53,11 +53,17 @@ export function ProjectDetailModal({ project, isOpen, onClose }: ProjectDetailMo
         <div className="mt-4 space-y-6">
           {/* Cover image */}
           <div className="rounded-lg overflow-hidden border border-border shadow-md aspect-video relative">
-            <img
-              src={project.imageUrl}
-              alt={project.title}
-              className="w-full h-full object-cover"
-            />
+            {project.imageUrl ? (
+              <img
+                src={project.imageUrl}
+                alt={project.title}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground" aria-label="No project image">
+                <ImageIcon className="h-12 w-12" aria-hidden="true" />
+              </div>
+            )}
           </div>
 
           {/* Tech stack */}

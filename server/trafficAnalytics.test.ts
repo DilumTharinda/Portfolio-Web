@@ -66,7 +66,14 @@ describe("traffic visit rate limiting", () => {
 });
 
 describe("analytics audit handling", () => {
-  it("does not write routine page-view events into the audit log", () => {
+  it("does not audit automated page-view or audit-log read queries", () => {
     expect(shouldAuditTrpcRequest("portfolio.recordTrafficVisit", "mutation")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.getAuditLogs", "query")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.getAuditLogEntry", "query")).toBe(false);
+  });
+
+  it("continues auditing explicit audit exports and other admin activity", () => {
+    expect(shouldAuditTrpcRequest("portfolio.exportAuditReport", "mutation")).toBe(true);
+    expect(shouldAuditTrpcRequest("portfolio.getProjects", "query")).toBe(true);
   });
 });

@@ -78,6 +78,11 @@ function formatCsvValue(value: unknown) {
 }
 
 export const adminRouter = router({
+  getAdminProjects: adminProcedure.query(async () => {
+    const db = await getDb();
+    return db.select().from(projects).orderBy(projects.orderIndex, desc(projects.updatedAt));
+  }),
+
   getTrafficSources: adminProcedure
     .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(7) }))
     .query(async ({ input }) => {
@@ -160,7 +165,7 @@ export const adminRouter = router({
     .query(async ({ input }) => {
       const db = await getDb();
       const where = getAuditWhere(input);
-      const [rows, [totalRow]] = await Promise.all([
+      const [rows, [totalRow], [summary]] = await Promise.all([
         db.select({
           id: auditLogs.id,
           occurredAt: auditLogs.occurredAt,
@@ -184,10 +189,20 @@ export const adminRouter = router({
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
         db.select({ total: count() }).from(auditLogs).where(where),
+        db.select({
+          activeActors: sql<number>`count(distinct coalesce(${auditLogs.actorUserId}::text, ${auditLogs.actorIdentifier}, ${auditLogs.actorType}))`,
+          eventTypes: sql<number>`count(distinct ${auditLogs.category})`,
+          uniqueLocations: sql<number>`count(distinct coalesce(nullif(concat_ws(', ', ${auditLogs.geoCity}, ${auditLogs.geoRegion}, ${auditLogs.geoCountry}), ''), ${auditLogs.ipAddress}))`,
+        }).from(auditLogs).where(where),
       ]);
       return {
         items: rows,
         total: Number(totalRow?.total ?? 0),
+        summary: {
+          activeActors: Number(summary?.activeActors ?? 0),
+          eventTypes: Number(summary?.eventTypes ?? 0),
+          uniqueLocations: Number(summary?.uniqueLocations ?? 0),
+        },
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -281,6 +296,7 @@ export const adminRouter = router({
       problem: z.string().optional().nullable(),
       architecture: z.string().optional().nullable(),
       impact: z.string().optional().nullable(),
+      status: z.enum(["Draft", "Published", "Archived"]).optional(),
       featured: z.boolean().default(false),
       orderIndex: z.number().default(0),
     }))
@@ -297,8 +313,10 @@ export const adminRouter = router({
         problem: input.problem || null,
         architecture: input.architecture || null,
         impact: input.impact || null,
+        status: input.status,
         featured: input.featured,
         orderIndex: input.orderIndex,
+        updatedAt: new Date().toISOString(),
       };
 
       const db = await getDb();
@@ -309,13 +327,15 @@ export const adminRouter = router({
           .where(eq(projects.id, input.id))
           .limit(1);
         await db.update(projects).set(values).where(eq(projects.id, input.id));
+        let oldImageDeleteFailed = false;
         if (existing?.imageUrl && existing.imageUrl !== values.imageUrl) {
-          await deleteFromCloudinaryByUrl(existing.imageUrl);
+          const result = await deleteFromCloudinaryByUrl(existing.imageUrl);
+          oldImageDeleteFailed = "reason" in result && result.reason === "error";
         }
-        return { success: true, id: input.id };
+        return { success: true, id: input.id, oldImageDeleteFailed };
       }
       const [row] = await db.insert(projects).values(values).returning({ id: projects.id });
-      return { success: true, id: row.id };
+      return { success: true, id: row.id, oldImageDeleteFailed: false };
     }),
 
   deleteProject: adminProcedure

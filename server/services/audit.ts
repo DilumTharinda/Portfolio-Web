@@ -54,7 +54,11 @@ export function getAuditRequestId(req?: Request) {
 }
 
 export function shouldAuditTrpcRequest(path: string, type: string) {
-  if (path === "portfolio.recordTrafficVisit") return false;
+  if (
+    path === "portfolio.recordTrafficVisit" ||
+    path === "portfolio.getAuditLogs" ||
+    path === "portfolio.getAuditLogEntry"
+  ) return false;
   if (type === "mutation") return true;
   return type === "query" && path !== "auth.me" && path !== "system.health";
 }
