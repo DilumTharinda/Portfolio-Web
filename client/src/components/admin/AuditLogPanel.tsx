@@ -6,7 +6,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, FileDown, RefreshCw, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import {
+  Activity, Award, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink,
+  FileDown, FileText, Folder, Layers, MapPin, RefreshCw, ShieldCheck, SlidersHorizontal, UserRound,
+} from "lucide-react";
 
 const categories = ["authentication", "content", "media", "messages", "backups", "access", "system"] as const;
 const severities = ["normal", "warning", "dangerous"] as const;
@@ -95,6 +98,12 @@ export function AuditLogPanel() {
   };
 
   const totalPages = Math.max(1, Math.ceil((logs.data?.total ?? 0) / pageSize));
+  const totalEvents = logs.data?.total ?? 0;
+  const firstEvent = totalEvents === 0 ? 0 : (page - 1) * pageSize + 1;
+  const lastEvent = Math.min(page * pageSize, totalEvents);
+  const pageNumbers = Array.from(
+    new Set([1, page - 1, page, page + 1, totalPages].filter(value => value >= 1 && value <= totalPages)),
+  ).sort((a, b) => a - b);
   const activeFilterCount = [
     search.trim(),
     fromDate || toDate,
@@ -114,62 +123,75 @@ export function AuditLogPanel() {
   };
 
   return (
-    <div className="w-full min-w-0 space-y-6">
-      <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
-        <div className="flex flex-col gap-4 border-b border-border/70 bg-gradient-to-r from-sky-500/[0.08] via-transparent to-violet-500/[0.06] p-5 md:flex-row md:items-center md:justify-between md:p-6">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 rounded-xl bg-sky-500/10 p-2.5 text-sky-500">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
+    <div className="admin-audit-page w-full min-w-0">
+      {selectedId === null && (
+        <div className="audit-summary-header">
+          <div className="audit-title-group">
+            <span className="audit-title-icon"><ShieldCheck /></span>
             <div>
-              <h2 className="text-xl font-semibold tracking-tight">Audit Log</h2>
-              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                Read-only activity history. IP-based location is approximate and may be unavailable for private addresses.
-              </p>
+              <h2>Audit Log</h2>
+              <p>Read-only activity history. IP-based location is approximate and may be unavailable for private addresses.</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="audit-header-actions">
             <Button type="button" variant="outline" onClick={() => void refreshAuditLog()} disabled={logs.isFetching || selectedEntry.isFetching}>
-              <RefreshCw className={`mr-2 h-4 w-4 ${(logs.isFetching || selectedEntry.isFetching) ? "animate-spin" : ""}`} />
-              Refresh
+              <RefreshCw className={`h-4 w-4 ${(logs.isFetching || selectedEntry.isFetching) ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
             </Button>
             <Button type="button" variant="outline" onClick={() => void downloadReport("csv")} disabled={exportReport.isPending}>
-              <FileDown className="mr-2 h-4 w-4" />
-              CSV
+              <FileText className="h-4 w-4" />
+              <span>CSV</span>
             </Button>
             <Button type="button" variant="outline" onClick={() => void downloadReport("json")} disabled={exportReport.isPending}>
-              <Download className="mr-2 h-4 w-4" />
-              JSON
+              <Download className="h-4 w-4" />
+              <span>JSON</span>
             </Button>
           </div>
         </div>
-        <div className="space-y-4 p-4 md:p-6">
+      )}
+      {selectedId === null && (
+        <div className="audit-summary-grid">
+          {[
+            { label: "Total Events", value: totalEvents, Icon: Activity },
+            { label: "Active Actors", value: logs.data?.summary.activeActors ?? 0, Icon: UserRound },
+            { label: "Event Types", value: logs.data?.summary.eventTypes ?? 0, Icon: Layers },
+            { label: "Unique Locations", value: logs.data?.summary.uniqueLocations ?? 0, Icon: MapPin },
+          ].map(({ label, value, Icon }) => (
+            <div className="audit-summary-card" key={label}>
+              <span className="audit-summary-icon"><Icon /></span>
+              <div><strong>{logs.isLoading ? "—" : value.toLocaleString()}</strong><span>{label}</span></div>
+            </div>
+          ))}
+        </div>
+      )}
+      <section className={`audit-content-panel ${selectedId !== null ? "is-detail" : ""}`}>
+        <div className="audit-content-inner">
           {selectedId === null ? (
             <>
-          <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
+          <div className="audit-toolbar">
             <Input
               aria-label="Search audit logs"
               placeholder="Search action, actor, resource, IP"
               value={search}
               onChange={event => setFilter(() => setSearch(event.target.value))}
-              className="min-w-0 flex-1"
+              className="audit-search-input min-w-0 flex-1"
             />
-            <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen} className="min-w-0 sm:shrink-0">
+            <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen} className="audit-filter-control min-w-0 sm:shrink-0">
               <div className="flex gap-2">
                 <CollapsibleTrigger asChild>
-                  <Button type="button" variant="outline" aria-expanded={filtersOpen}>
+                  <Button type="button" variant="outline" className="audit-filter-button" aria-expanded={filtersOpen}>
                     <SlidersHorizontal className="mr-2 h-4 w-4" />
                     Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
                     <ChevronDown className={`ml-2 h-4 w-4 transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
                   </Button>
                 </CollapsibleTrigger>
                 {activeFilterCount > 0 && (
-                  <Button type="button" variant="ghost" onClick={clearFilters}>
+                  <Button type="button" variant="ghost" className="audit-clear-button" onClick={clearFilters}>
                     Clear filters
                   </Button>
                 )}
               </div>
-              <CollapsibleContent className="mt-3 rounded-lg border border-border/70 bg-muted/20 p-3">
+              <CollapsibleContent className="audit-filter-options mt-3 rounded-lg border border-border/70 bg-muted/20 p-3">
                 <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                   <Input aria-label="From date" type="date" value={fromDate} onChange={event => setFilter(() => setFromDate(event.target.value))} className="min-w-0 w-full" />
                   <Input aria-label="To date" type="date" value={toDate} onChange={event => setFilter(() => setToDate(event.target.value))} className="min-w-0 w-full" />
@@ -205,12 +227,28 @@ export function AuditLogPanel() {
               </CollapsibleContent>
             </Collapsible>
           </div>
-          <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 sm:flex-row sm:items-center">
-            <p className="min-w-0 break-words text-sm text-muted-foreground sm:text-right">
-              <span className="font-semibold text-foreground">{logs.data?.total ?? 0}</span> matching events
-              <span className="mx-2 text-border">|</span>
-              Showing page {page} of {totalPages} · up to {pageSize} events per page
-            </p>
+          <div className="audit-results-toolbar">
+            <p><strong>{totalEvents.toLocaleString()}</strong> matching events <i /> Showing {firstEvent}-{lastEvent} · up to {pageSize} events per page</p>
+            <nav className="audit-pagination" aria-label="Audit log pages">
+              <Button type="button" variant="outline" aria-label="Previous page" disabled={page <= 1 || logs.isFetching} onClick={() => setPage(value => value - 1)}>
+                <ChevronLeft />
+              </Button>
+              {pageNumbers.map((pageNumber, index) => (
+                <span className="audit-page-number-wrap" key={pageNumber}>
+                  {index > 0 && pageNumber - pageNumbers[index - 1] > 1 && <span className="audit-page-ellipsis">…</span>}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-current={pageNumber === page ? "page" : undefined}
+                    disabled={logs.isFetching}
+                    onClick={() => setPage(pageNumber)}
+                  >{pageNumber}</Button>
+                </span>
+              ))}
+              <Button type="button" variant="outline" aria-label="Next page" disabled={page >= totalPages || logs.isFetching} onClick={() => setPage(value => value + 1)}>
+                <ChevronRight />
+              </Button>
+            </nav>
           </div>
 
           {logs.isLoading ? (
@@ -225,7 +263,7 @@ export function AuditLogPanel() {
               <Button type="button" variant="outline" className="ml-3" onClick={() => void refreshAuditLog()}>Try again</Button>
             </div>
           ) : logs.data?.items.length ? (
-            <div className="audit-list w-full min-w-0 overflow-x-auto rounded-xl border border-border/80">
+            <div className="audit-list w-full min-w-0 overflow-x-auto">
               <div aria-hidden="true" className="audit-list-header">
                 <span>Actor / time</span>
                 <span>Activity / resource</span>
@@ -241,20 +279,23 @@ export function AuditLogPanel() {
                     className={`audit-list-row ${selectedId === entry.id ? "is-selected" : ""}`}
                   >
                     <div className="audit-list-field">
-                      <span className="audit-list-label">Actor / time</span>
-                      <span className="audit-list-value">{entry.actorName || entry.actorIdentifier || entry.actorType}</span>
-                      <span className="audit-list-secondary">{entry.actorRole || entry.actorType}</span>
-                      <span className="audit-list-secondary audit-list-date">{formatDate(entry.occurredAt)}</span>
+                      <span className="audit-actor-icon"><UserRound /></span>
+                      <div className="audit-actor-copy">
+                        <span className="audit-list-value">{entry.actorName || entry.actorIdentifier || entry.actorType}</span>
+                        <span className="audit-list-secondary">{entry.actorRole || entry.actorType}</span>
+                        <span className="audit-list-secondary audit-list-date"><CalendarDays />{formatDate(entry.occurredAt)}</span>
+                      </div>
                     </div>
                     <div className="audit-list-field">
-                      <span className="audit-list-label">Activity / resource</span>
-                      <span className="audit-list-value">{entry.action}</span>
-                      <span className="audit-list-secondary">{entry.resourceType || "—"}{entry.resourceId ? ` #${entry.resourceId}` : ""}</span>
+                      <span className="audit-activity-icon">{entry.resourceType?.includes("blog") ? <FileText /> : entry.resourceType?.includes("project") ? <Folder /> : <Activity />}</span>
+                      <div>
+                        <span className="audit-list-value">{entry.action}</span>
+                        <span className="audit-list-secondary">{entry.resourceType || "—"}{entry.resourceId ? ` #${entry.resourceId}` : ""}</span>
+                      </div>
                     </div>
                     <div className="audit-list-field">
-                      <span className="audit-list-label">Category / status</span>
                       <span className="audit-list-value capitalize">{entry.category}</span>
-                      <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+                      <div className="audit-status-badges">
                         <Badge className={`border-0 capitalize ${getSeverityStyle(entry.severity)}`}>
                           {entry.severity}
                         </Badge>
@@ -264,22 +305,24 @@ export function AuditLogPanel() {
                       </div>
                     </div>
                     <div className="audit-list-field">
-                      <span className="audit-list-label">Location / IP</span>
-                      <span className="audit-list-value">{[entry.geoCity, entry.geoRegion, entry.geoCountry].filter(Boolean).join(", ") || "Unknown location"}</span>
-                      <span className="audit-list-secondary audit-list-ip">{entry.ipAddress || "No IP"}</span>
+                      <span className="audit-location-icon"><MapPin /></span>
+                      <div>
+                        <span className="audit-list-value">{[entry.geoCity, entry.geoRegion, entry.geoCountry].filter(Boolean).join(", ") || "Unknown location"}</span>
+                        <span className="audit-list-secondary audit-list-ip">{entry.ipAddress || "No IP"}</span>
+                      </div>
                     </div>
                     <div className="audit-list-action">
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         aria-label={`View details for ${entry.action}`}
-                        className="h-auto px-0 py-1 text-base font-semibold text-blue-500 hover:bg-transparent hover:text-blue-600"
+                        className="audit-details-button"
                         onMouseEnter={() => void utils.portfolio.getAuditLogEntry.prefetch({ id: entry.id })}
                         onFocus={() => void utils.portfolio.getAuditLogEntry.prefetch({ id: entry.id })}
                         onClick={() => openEntry(entry.id)}
                       >
-                        View details
+                        View details <ExternalLink />
                       </Button>
                     </div>
                   </li>
@@ -294,15 +337,6 @@ export function AuditLogPanel() {
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-border/70 pt-4">
-            <Button type="button" variant="outline" disabled={page <= 1 || logs.isFetching} onClick={() => setPage(value => value - 1)}>
-              <ChevronLeft className="mr-1 h-4 w-4" /> Previous
-            </Button>
-            <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>
-            <Button type="button" variant="outline" disabled={page >= totalPages || logs.isFetching} onClick={() => setPage(value => value + 1)}>
-              Next <ChevronRight className="ml-1 h-4 w-4" />
-            </Button>
-          </div>
             </>
           ) : (
         <Card>

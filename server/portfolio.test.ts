@@ -68,6 +68,11 @@ describe("portfolio tRPC procedures", () => {
     ).rejects.toThrow();
   });
 
+  it("denies admin project listing for non-admin users", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    await expect(caller.portfolio.getAdminProjects()).rejects.toThrow();
+  });
+
   it("denies audit log reads for non-admin users", async () => {
     const caller = appRouter.createCaller(createTestContext("user"));
     await expect(caller.portfolio.getAuditLogs({})).rejects.toThrow();

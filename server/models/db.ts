@@ -39,12 +39,16 @@ async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         problem TEXT,
         architecture TEXT,
         impact TEXT,
+        status VARCHAR(16) NOT NULL DEFAULT 'Published',
         featured BOOLEAN NOT NULL DEFAULT FALSE,
         order_index INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
+    await db.execute(sql.raw(
+      "ALTER TABLE projects ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'Published'"
+    ));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS certificates (
