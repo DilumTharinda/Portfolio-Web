@@ -1,4 +1,4 @@
-import { protectedProcedure, router } from "../middleware/auth";
+import { adminProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../models/db";
 import { auditLogs, trafficVisits, users, projects, certificates, blogPosts, blogComments, contactMessages, profileSettings, skills } from "../../drizzle/schema";
@@ -20,13 +20,6 @@ const safeUrl = z.string().max(2048).refine(
   { message: "Invalid URL" }
 );
 
-// Admin check middleware
-const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  if (ctx.user.role !== 'admin') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
-  }
-  return next({ ctx });
-});
 
 const auditFilterSchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),

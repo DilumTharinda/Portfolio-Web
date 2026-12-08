@@ -14,6 +14,17 @@ import {
   withDbOrDefault,
 } from "../models/defaultData";
 
+async function getDbOrUnavailable() {
+  try {
+    return await getDb();
+  } catch {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Service temporarily unavailable. Please try again later.",
+    });
+  }
+}
+
 export const portfolioRouter = router({
   recordTrafficVisit: publicProcedure
     .input(z.object({
@@ -77,7 +88,7 @@ export const portfolioRouter = router({
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
       assertRateLimit(ctx.req, "blog-like", 30, 60 * 60 * 1000);
-      const db = await getDb();
+      const db = await getDbOrUnavailable();
       const [row] = await db.update(blogPosts)
         .set({ likes: sql`${blogPosts.likes} + 1` })
         .where(eq(blogPosts.id, input.id))
@@ -101,7 +112,7 @@ export const portfolioRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       assertRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
-      const db = await getDb();
+      const db = await getDbOrUnavailable();
       const [post] = await db.select({ id: blogPosts.id }).from(blogPosts).where(eq(blogPosts.id, input.blogId)).limit(1);
       if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: "Blog post not found" });
       await db.insert(blogComments).values({
@@ -133,7 +144,7 @@ export const portfolioRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       assertRateLimit(ctx.req, "contact", 5, 60 * 60 * 1000);
-      const db = await getDb();
+      const db = await getDbOrUnavailable();
       await db.insert(contactMessages).values({
         name: input.name,
         email: input.email,
