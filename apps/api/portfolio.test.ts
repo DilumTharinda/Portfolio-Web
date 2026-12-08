@@ -11,19 +11,19 @@ function createTestContext(role: "user" | "admin" = "user"): TrpcContext {
       name: "Test User",
       loginMethod: "manus",
       role,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      lastSignedIn: new Date(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      lastSignedIn: new Date().toISOString(),
     },
     req: {
       protocol: "https",
       headers: {},
       get: () => undefined,
       header: () => undefined,
-    } as TrpcContext["req"],
+    } as unknown as TrpcContext["req"],
     res: {
       clearCookie: () => {},
-    } as TrpcContext["res"],
+    } as unknown as TrpcContext["res"],
     requestId: "test-request",
   };
 }
