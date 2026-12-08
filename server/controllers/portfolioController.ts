@@ -2,7 +2,8 @@ import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../models/db";
 import { projects, certificates, blogPosts, contactMessages, skills, blogComments } from "../../drizzle/schema";
-import { and, eq, desc } from "drizzle-orm";
+import { and, eq, desc, sql } from "drizzle-orm";
+import { assertRateLimit } from "../middleware/security";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
@@ -38,7 +39,7 @@ export const portfolioRouter = router({
     );
   }),
 
-  getProjectBySlug: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ input }) => {
+  getProjectBySlug: publicProcedure.input(z.object({ slug: z.string().max(255) })).query(async ({ input }) => {
     return withDbOrDefault(
       async (db) => {
         const res = await db.select().from(projects).where(and(eq(projects.slug, input.slug), eq(projects.status, "Published"))).limit(1);
@@ -62,7 +63,7 @@ export const portfolioRouter = router({
     );
   }),
 
-  getBlogPostBySlug: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ input }) => {
+  getBlogPostBySlug: publicProcedure.input(z.object({ slug: z.string().max(255) })).query(async ({ input }) => {
     return withDbOrDefault(
       async (db) => {
         const res = await db.select().from(blogPosts).where(eq(blogPosts.slug, input.slug)).limit(1);
@@ -72,15 +73,18 @@ export const portfolioRouter = router({
     );
   }),
 
-  likeBlogPost: publicProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
-    const db = await getDb();
-    const post = await db.select().from(blogPosts).where(eq(blogPosts.id, input.id)).limit(1);
-    if (!post[0]) throw new TRPCError({ code: 'NOT_FOUND' });
-    await db.update(blogPosts)
-      .set({ likes: post[0].likes + 1 })
-      .where(eq(blogPosts.id, input.id));
-    return { success: true, likes: post[0].likes + 1 };
-  }),
+  likeBlogPost: publicProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "blog-like", 30, 60 * 60 * 1000);
+      const db = await getDb();
+      const [row] = await db.update(blogPosts)
+        .set({ likes: sql`${blogPosts.likes} + 1` })
+        .where(eq(blogPosts.id, input.id))
+        .returning({ likes: blogPosts.likes });
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND' });
+      return { success: true, likes: row.likes };
+    }),
 
   getBlogComments: publicProcedure.input(z.object({ blogId: z.number() })).query(async ({ input }) => {
     return withDbOrDefault(
@@ -91,12 +95,15 @@ export const portfolioRouter = router({
 
   addBlogComment: publicProcedure
     .input(z.object({
-      blogId: z.number(),
-      name: z.string().min(2, "Name is required").max(100),
-      content: z.string().min(2, "Comment is required").max(1000),
+      blogId: z.number().int().positive(),
+      name: z.string().trim().min(2, "Name is required").max(100),
+      content: z.string().trim().min(2, "Comment is required").max(1000),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
       const db = await getDb();
+      const [post] = await db.select({ id: blogPosts.id }).from(blogPosts).where(eq(blogPosts.id, input.blogId)).limit(1);
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: "Blog post not found" });
       await db.insert(blogComments).values({
         blogId: input.blogId,
         name: input.name,
@@ -119,12 +126,13 @@ export const portfolioRouter = router({
   // Contact form submission
   submitContact: publicProcedure
     .input(z.object({
-      name: z.string().min(2, "Name is required"),
-      email: z.string().email("Valid email is required"),
-      subject: z.string().min(3, "Subject is required"),
-      message: z.string().min(10, "Message must be at least 10 characters"),
+      name: z.string().trim().min(2, "Name is required").max(100),
+      email: z.string().trim().email("Valid email is required").max(320),
+      subject: z.string().trim().min(3, "Subject is required").max(200),
+      message: z.string().trim().min(10, "Message must be at least 10 characters").max(5000),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "contact", 5, 60 * 60 * 1000);
       const db = await getDb();
       await db.insert(contactMessages).values({
         name: input.name,

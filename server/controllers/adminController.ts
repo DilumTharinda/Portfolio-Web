@@ -13,6 +13,13 @@ import {
   MEDIA_FOLDERS,
 } from "../services/cloudinary";
 
+
+// Allow empty, app-relative (/media/...), or http(s)/mailto URLs. Blocks javascript:/data: schemes.
+const safeUrl = z.string().max(2048).refine(
+  v => v === "" || v.startsWith("/") && !v.startsWith("//") || /^(https?:\/\/|mailto:)/i.test(v),
+  { message: "Invalid URL" }
+);
+
 // Admin check middleware
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.user.role !== 'admin') {
@@ -246,9 +253,9 @@ export const adminRouter = router({
   upsertSkill: adminProcedure
     .input(z.object({
       id: z.number().optional(),
-      name: z.string(),
-      level: z.string(),
-      description: z.string(),
+      name: z.string().min(1).max(100),
+      level: z.string().max(50),
+      description: z.string().max(1000),
       category: z.enum(["DevOps", "IoT", "Full Stack"]),
       orderIndex: z.number().default(0),
     }))
@@ -285,13 +292,13 @@ export const adminRouter = router({
   upsertProject: adminProcedure
     .input(z.object({
       id: z.number().optional(),
-      title: z.string(),
-      slug: z.string(),
+      title: z.string().min(1).max(255),
+      slug: z.string().min(1).max(255).regex(/^[a-z0-9-]+$/i),
       summary: z.string().optional().nullable(),
       category: z.enum(["DevOps", "IoT", "Full Stack"]),
-      imageUrl: z.string(),
-      githubUrl: z.string().optional().nullable(),
-      liveUrl: z.string().optional().nullable(),
+      imageUrl: safeUrl,
+      githubUrl: safeUrl.optional().nullable(),
+      liveUrl: safeUrl.optional().nullable(),
       technologies: z.string().optional().nullable(),
       problem: z.string().optional().nullable(),
       architecture: z.string().optional().nullable(),
@@ -355,13 +362,13 @@ export const adminRouter = router({
   upsertCertificate: adminProcedure
     .input(z.object({
       id: z.number().optional(),
-      title: z.string(),
+      title: z.string().min(1).max(255),
       issuer: z.string(),
       credentialId: z.string().optional().nullable(),
       issueDate: z.string(),
       expiryDate: z.string().optional().nullable(),
-      verificationUrl: z.string().optional().nullable(),
-      badgeUrl: z.string().optional().nullable(),
+      verificationUrl: safeUrl.optional().nullable(),
+      badgeUrl: safeUrl.optional().nullable(),
       category: z.enum(["DevOps", "IoT", "Full Stack", "General"]).default("General"),
       orderIndex: z.number().default(0),
     }))
@@ -412,8 +419,8 @@ export const adminRouter = router({
   upsertBlogPost: adminProcedure
     .input(z.object({
       id: z.number().optional(),
-      title: z.string(),
-      slug: z.string(),
+      title: z.string().min(1).max(255),
+      slug: z.string().min(1).max(255).regex(/^[a-z0-9-]+$/i),
       summary: z.string().optional().nullable(),
       content: z.string(),
       category: z.enum(["DevOps", "IoT", "Full Stack", "Architecture"]),
@@ -471,11 +478,11 @@ export const adminRouter = router({
       name: z.string().min(2),
       title: z.string().min(2),
       bio: z.string().min(5),
-      avatarUrl: z.string(),
-      cvUrl: z.string().optional().nullable(),
-      githubUrl: z.string().optional().nullable(),
-      linkedinUrl: z.string().optional().nullable(),
-      twitterUrl: z.string().optional().nullable(),
+      avatarUrl: safeUrl,
+      cvUrl: safeUrl.optional().nullable(),
+      githubUrl: safeUrl.optional().nullable(),
+      linkedinUrl: safeUrl.optional().nullable(),
+      twitterUrl: safeUrl.optional().nullable(),
       email: z.string().email().optional().nullable(),
       activeTheme: z.enum(["devops", "iot", "fullstack"]),
     }))
