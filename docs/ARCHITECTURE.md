@@ -12,9 +12,8 @@ Media: `/media/<folder>/<file>` streams from Cloudinary. Public reads are cached
    Original note: – `models/schemaBootstrap.ts` creates tables at runtime. Target: generate migrations with
    `drizzle-kit generate` (PostgreSQL), baseline production once, apply via a `db:migrate` script, then delete the bootstrap.
    (Old MySQL-era migrations were removed because they did not match the PostgreSQL schema.)
-2. **Split large files** – DONE for `adminController` (now `controllers/admin/*`). `apps/web/src/pages/Admin.tsx` is ~1.5k lines:
-   shared state still lives in one component. Next: extract the skills/profile/projects/certificates/blog tabs into
-   `features/admin/tabs/*` one at a time, moving each tab's state and mutations with it.
+2. **Split large files** – DONE for `adminController` (now `controllers/admin/*`) and `apps/web/src/pages/Admin.tsx`
+   (reduced from ~2.4k lines to ~380 lines; components in `features/admin/components/*` and all tabs in `features/admin/tabs/*`).
 3. **Workspaces** – three `package.json` files with overlapping deps; move to npm workspaces with one lockfile.
 4. **Folder layout** – DONE: `apps/web`, `apps/api`, `packages/shared` (`vercel.json` and `api/index.ts` updated).
 5. **Scheduled cleanup** – move traffic-visit cleanup out of request path (Vercel Cron).
