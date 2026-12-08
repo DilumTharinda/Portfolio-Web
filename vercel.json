@@ -7,6 +7,6 @@
     { "source": "/media/(.*)", "destination": "/api" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
-  "installCommand": "npm ci --include=dev && cd apps/web && npm ci --include=dev",
+  "installCommand": "npm ci --include=dev",
   "devCommand": "npm run dev:client"
 }

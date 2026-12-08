@@ -14,7 +14,7 @@ React (Vite) client + Express/tRPC API + Supabase PostgreSQL (Drizzle) + Cloudin
 ## Setup
 ```bash
 cp example.env .env        # fill in values (never commit .env)
-npm ci && (cd apps/web && npm ci) && (cd apps/api && npm ci)
+npm ci
 npm run dev:server         # API on :3001
 npm run dev:client         # SPA on :3000
 ```

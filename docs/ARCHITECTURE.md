@@ -14,7 +14,7 @@ Media: `/media/<folder>/<file>` streams from Cloudinary. Public reads are cached
    (Old MySQL-era migrations were removed because they did not match the PostgreSQL schema.)
 2. **Split large files** – DONE for `adminController` (now `controllers/admin/*`) and `apps/web/src/pages/Admin.tsx`
    (reduced from ~2.4k lines to ~380 lines; components in `features/admin/components/*` and all tabs in `features/admin/tabs/*`).
-3. **Workspaces** – three `package.json` files with overlapping deps; move to npm workspaces with one lockfile.
+3. **Single package** – DONE: consolidated into 1 root `package.json`, 1 `package-lock.json`, and 1 `node_modules`.
 4. **Folder layout** – DONE: `apps/web`, `apps/api`, `packages/shared` (`vercel.json` and `api/index.ts` updated).
 5. **Scheduled cleanup** – move traffic-visit cleanup out of request path (Vercel Cron).
 6. **Public blog filtering** – DONE: public `getBlogPosts`/`getBlogPostBySlug` filter `published = true`; admins use `getAdminBlogPosts`.
