@@ -10,6 +10,7 @@ const t = initTRPC.context<TrpcContext>().create({
 });
 
 export const router = t.router;
+export const mergeRouters = t.mergeRouters;
 const auditMiddleware = t.middleware(async opts => {
   const { ctx, path, type, input, next } = opts;
   if (!shouldAuditTrpcRequest(path, type)) return next();
