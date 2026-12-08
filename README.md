@@ -1,0 +1,32 @@
+# Executive Tech Portfolio
+
+React (Vite) client + Express/tRPC API + Supabase PostgreSQL (Drizzle) + Cloudinary media. Deployed on Vercel.
+
+## Structure
+- `client/` – React SPA (pages, components, tRPC client)
+- `server/` – Express + tRPC API (`controllers/` routers, `services/`, `models/`, `middleware/`)
+- `shared/` – constants/types used by both
+- `drizzle/` – database schema (`schema.ts`)
+- `api/index.ts` – Vercel serverless entry (re-exports the built server)
+- `scripts/` – utilities (`hash-password.mjs`, `migrate-to-supabase.mjs`)
+- `docs/ARCHITECTURE.md` – design notes and refactor roadmap
+
+## Setup
+```bash
+cp example.env .env        # fill in values (never commit .env)
+npm ci && (cd client && npm ci) && (cd server && npm ci)
+npm run dev:server         # API on :3001
+npm run dev:client         # SPA on :3000
+```
+
+## Admin password
+```bash
+node scripts/hash-password.mjs '<password>'   # put output in ADMIN_PASSWORD_HASH
+```
+
+## Scripts
+`npm run typecheck` · `npm test` · `npm run build` · `npm run db:push`
+
+## Security notes
+Admin login is rate limited; sessions last 14 days; `/api/dev-login` requires
+`NODE_ENV=development` and `ENABLE_DEV_LOGIN=true`. Set `CORS_ORIGIN` in production.
