@@ -89,3 +89,5 @@ dist-ssr
 .DS_Store
 Thumbs.db
 uploads/
+*backup*.json
+portfolio-backup-*.json

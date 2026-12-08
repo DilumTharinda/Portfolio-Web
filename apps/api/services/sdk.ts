@@ -154,7 +154,10 @@ class SDKServer {
   }
 
   private getSessionSecret() {
-    const secret = ENV.cookieSecret;
+    const secret = process.env.JWT_SECRET ?? ENV.cookieSecret;
+    if (!secret || (process.env.NODE_ENV === "production" && secret.length < 32)) {
+      throw new Error("[Auth] JWT_SECRET must be configured (at least 32 characters in production)");
+    }
     return new TextEncoder().encode(secret);
   }
 
