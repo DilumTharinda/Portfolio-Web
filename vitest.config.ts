@@ -7,8 +7,8 @@ export default defineConfig({
   root: templateRoot,
   resolve: {
     alias: {
-      "@": path.resolve(templateRoot, "client", "src"),
-      "@shared": path.resolve(templateRoot, "shared"),
+      "@": path.resolve(templateRoot, "apps", "web", "src"),
+      "@shared": path.resolve(templateRoot, "packages", "shared"),
       "@assets": path.resolve(templateRoot, "attached_assets"),
     },
   },
@@ -17,6 +17,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
+    include: ["apps/api/**/*.test.ts", "apps/api/**/*.spec.ts"],
   },
 });

@@ -1,26 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1786104017868,
-      "tag": "0000_public_mauler",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1786104091861,
-      "tag": "0001_smooth_talon",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1786106175386,
-      "tag": "0002_robust_scream",
+      "version": "7",
+      "when": 1796737399572,
+      "tag": "0000_baseline",
       "breakpoints": true
     }
   ]

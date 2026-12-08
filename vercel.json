@@ -1,12 +1,12 @@
 {
   "buildCommand": "npm run build:client && npm run build:server",
-  "outputDirectory": "client/dist",
+  "outputDirectory": "apps/web/dist",
   "framework": "vite",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/media/(.*)", "destination": "/api" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
-  "installCommand": "npm ci --include=dev && cd client && npm ci --include=dev",
+  "installCommand": "npm ci --include=dev && cd apps/web && npm ci --include=dev",
   "devCommand": "npm run dev:client"
 }

@@ -1,1 +1,1 @@
-export { default } from "../server/dist/index.js";
+export { default } from "../apps/api/dist/index.js";

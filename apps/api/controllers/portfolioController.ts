@@ -1,0 +1,163 @@
+import { publicProcedure, router } from "../middleware/auth";
+import { z } from "zod";
+import { getDb } from "../models/db";
+import { projects, certificates, blogPosts, contactMessages, skills, blogComments } from "../../../drizzle/schema";
+import { and, eq, desc, sql } from "drizzle-orm";
+import { assertRateLimit } from "../middleware/security";
+import { clearPublicCache } from "../services/publicCache";
+import { TRPCError } from "@trpc/server";
+import { getProfileSettings } from "../models/ProfileSetting";
+import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
+import {
+  getDefaultBlogPosts,
+  getDefaultCertificates,
+  getDefaultProjects,
+  withDbOrDefault,
+  cachedWithDbOrDefault,
+} from "../models/defaultData";
+
+async function getDbOrUnavailable() {
+  try {
+    return await getDb();
+  } catch {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Service temporarily unavailable. Please try again later.",
+    });
+  }
+}
+
+export const portfolioRouter = router({
+  recordTrafficVisit: publicProcedure
+    .input(z.object({
+      requestKey: z.string().uuid(),
+      landingPage: z.string().max(128).regex(/^\/(?:#[A-Za-z0-9_-]{1,64})?$/),
+      referrerHost: z.string().max(253).regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i).optional(),
+      utmSource: z.string().max(100).optional(),
+      utmMedium: z.string().max(100).optional(),
+      utmCampaign: z.string().max(100).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user?.role === "admin") return { recorded: false };
+      assertTrafficRateLimit(ctx.req);
+      await recordTrafficVisit(input);
+      return { recorded: true };
+    }),
+
+  // Public getters
+  getProjects: publicProcedure.query(async () => {
+    return cachedWithDbOrDefault(
+      "projects",
+      (db) => db.select().from(projects).where(eq(projects.status, "Published")).orderBy(projects.orderIndex),
+      () => getDefaultProjects().filter((project) => !project.status || project.status === "Published")
+    );
+  }),
+
+  getProjectBySlug: publicProcedure.input(z.object({ slug: z.string().max(255) })).query(async ({ input }) => {
+    return withDbOrDefault(
+      async (db) => {
+        const res = await db.select().from(projects).where(and(eq(projects.slug, input.slug), eq(projects.status, "Published"))).limit(1);
+        return res[0] || null;
+      },
+      () => getDefaultProjects().find((project) => project.slug === input.slug && (!project.status || project.status === "Published")) ?? null
+    );
+  }),
+
+  getCertificates: publicProcedure.query(async () => {
+    return cachedWithDbOrDefault(
+      "certificates",
+      (db) => db.select().from(certificates).orderBy(certificates.orderIndex),
+      getDefaultCertificates
+    );
+  }),
+
+  getBlogPosts: publicProcedure.query(async () => {
+    return cachedWithDbOrDefault(
+      "blogPosts",
+      (db) => db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt)),
+      getDefaultBlogPosts
+    );
+  }),
+
+  getBlogPostBySlug: publicProcedure.input(z.object({ slug: z.string().max(255) })).query(async ({ input }) => {
+    return withDbOrDefault(
+      async (db) => {
+        const res = await db.select().from(blogPosts).where(eq(blogPosts.slug, input.slug)).limit(1);
+        return res[0] || null;
+      },
+      () => getDefaultBlogPosts().find((p) => p.slug === input.slug) ?? null
+    );
+  }),
+
+  likeBlogPost: publicProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "blog-like", 30, 60 * 60 * 1000);
+      const db = await getDbOrUnavailable();
+      const [row] = await db.update(blogPosts)
+        .set({ likes: sql`${blogPosts.likes} + 1` })
+        .where(eq(blogPosts.id, input.id))
+        .returning({ likes: blogPosts.likes });
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND' });
+      clearPublicCache();
+      return { success: true, likes: row.likes };
+    }),
+
+  getBlogComments: publicProcedure.input(z.object({ blogId: z.number() })).query(async ({ input }) => {
+    return withDbOrDefault(
+      (db) => db.select().from(blogComments).where(eq(blogComments.blogId, input.blogId)).orderBy(desc(blogComments.createdAt)),
+      () => []
+    );
+  }),
+
+  addBlogComment: publicProcedure
+    .input(z.object({
+      blogId: z.number().int().positive(),
+      name: z.string().trim().min(2, "Name is required").max(100),
+      content: z.string().trim().min(2, "Comment is required").max(1000),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
+      const db = await getDbOrUnavailable();
+      const [post] = await db.select({ id: blogPosts.id }).from(blogPosts).where(eq(blogPosts.id, input.blogId)).limit(1);
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: "Blog post not found" });
+      await db.insert(blogComments).values({
+        blogId: input.blogId,
+        name: input.name,
+        content: input.content,
+      });
+      return { success: true };
+    }),
+
+  getSkills: publicProcedure.query(async () => {
+    return cachedWithDbOrDefault(
+      "skills",
+      (db) => db.select().from(skills).orderBy(skills.orderIndex),
+      () => []
+    );
+  }),
+
+  getProfile: publicProcedure.query(async () => {
+    return await getProfileSettings();
+  }),
+
+  // Contact form submission
+  submitContact: publicProcedure
+    .input(z.object({
+      name: z.string().trim().min(2, "Name is required").max(100),
+      email: z.string().trim().email("Valid email is required").max(320),
+      subject: z.string().trim().min(3, "Subject is required").max(200),
+      message: z.string().trim().min(10, "Message must be at least 10 characters").max(5000),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "contact", 5, 60 * 60 * 1000);
+      const db = await getDbOrUnavailable();
+      await db.insert(contactMessages).values({
+        name: input.name,
+        email: input.email,
+        subject: input.subject,
+        message: input.message,
+      });
+      return { success: true };
+    }),
+});

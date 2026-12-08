@@ -4,12 +4,16 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev:client": "npm run dev --prefix client",
-    "dev:server": "npm run dev --prefix server",
-    "build:client": "npm run build --prefix client",
-    "build:server": "npm run build --prefix server",
+    "dev:client": "npm run dev --prefix apps/web",
+    "dev:server": "npm run dev --prefix apps/api",
+    "build:client": "npm run build --prefix apps/web",
+    "build:server": "npm run build --prefix apps/api",
     "build": "npm run build:client && npm run build:server",
-    "db:push": "npm run db:push --prefix server"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

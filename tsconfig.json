@@ -1,8 +1,8 @@
 {
   "include": [
-    "client/src/**/*",
-    "shared/**/*",
-    "server/**/*"
+    "apps/web/src/**/*",
+    "packages/shared/**/*",
+    "apps/api/**/*"
   ],
   "exclude": [
     "node_modules",
@@ -31,8 +31,8 @@
     ],
     "types": [],
     "paths": {
-      "@/*": ["./client/src/*"],
-      "@shared/*": ["./shared/*"]
+      "@/*": ["./apps/web/src/*"],
+      "@shared/*": ["./packages/shared/*"]
     }
   }
 }
