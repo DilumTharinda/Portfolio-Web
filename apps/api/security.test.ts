@@ -9,9 +9,10 @@ import {
   resetRateLimit,
   securityHeaders,
   verifyAdminPassword,
+  verifyBearerSecret,
 } from "./middleware/security";
 import { safeUrl } from "./controllers/admin/common";
-import { createSessionToken } from "./services/session";
+import { createSessionToken, verifySession } from "./services/session";
 
 function mockReq(ip = "203.0.113.10"): TrpcContext["req"] {
   return {
@@ -99,6 +100,7 @@ describe("security middleware", () => {
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
     expect(headers["X-Frame-Options"]).toBe("SAMEORIGIN");
     expect(headers["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["Content-Security-Policy-Report-Only"]).toContain("default-src 'self'");
     expect(headers["Strict-Transport-Security"]).toBeUndefined();
     expect(removed).toContain("X-Powered-By");
     expect(next).toHaveBeenCalledTimes(1);
@@ -129,9 +131,20 @@ describe("security middleware", () => {
     await expect(createSessionToken("owner-admin", { name: "Admin" })).rejects.toThrow(/JWT_SECRET/);
 
     process.env.JWT_SECRET = "a".repeat(32);
-    const token = await createSessionToken("owner-admin", { name: "Admin" });
+    const token = await createSessionToken("owner-admin", { name: "Admin", tokenVersion: 3 });
     expect(typeof token).toBe("string");
     expect(token.split(".").length).toBe(3);
+
+    const decoded = await verifySession(token);
+    expect(decoded).toMatchObject({ openId: "owner-admin", name: "Admin", tokenVersion: 3 });
+  });
+
+  it("verifies cron Bearer secret in constant time", () => {
+    expect(verifyBearerSecret("Bearer top-secret", "top-secret")).toBe(true);
+    expect(verifyBearerSecret("Bearer wrong", "top-secret")).toBe(false);
+    expect(verifyBearerSecret("Basic top-secret", "top-secret")).toBe(false);
+    expect(verifyBearerSecret(undefined, "top-secret")).toBe(false);
+    expect(verifyBearerSecret("Bearer top-secret", undefined)).toBe(false);
   });
 });
 
@@ -162,6 +175,7 @@ describe("input validation and auth guards", () => {
       name: "Regular",
       loginMethod: "password",
       role: "user" as const,
+      tokenVersion: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       lastSignedIn: new Date().toISOString(),
@@ -191,6 +205,7 @@ describe("input validation and auth guards", () => {
       name: "Admin",
       loginMethod: "password",
       role: "admin" as const,
+      tokenVersion: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       lastSignedIn: new Date().toISOString(),

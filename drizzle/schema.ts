@@ -8,6 +8,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("login_method", { length: 64 }),
   role: varchar("role", { length: 16 }).notNull().default("user"),
+  tokenVersion: integer("token_version").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
   lastSignedIn: timestamp("last_signed_in", { mode: "string" }).notNull().defaultNow(),

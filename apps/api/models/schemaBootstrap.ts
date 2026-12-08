@@ -24,6 +24,9 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         last_signed_in TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0"
+    ));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS projects (

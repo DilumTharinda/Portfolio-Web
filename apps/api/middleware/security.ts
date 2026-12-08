@@ -2,13 +2,26 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { TRPCError } from "@trpc/server";
 
-/** Basic security headers (no CSP yet, to avoid breaking the current UI). */
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com",
+  "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join("; ");
+
+/** Basic security headers + report-only CSP (safe to observe before enforcing). */
 export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY);
   if (process.env.NODE_ENV === "production") {
     res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
   }
@@ -91,4 +104,12 @@ export function verifyAdminPassword(input: string): boolean {
   // Hash both sides to equal length so compare is constant-time.
   const salt = randomBytes(8);
   return safeEqual(scryptSync(input, salt, 32), scryptSync(plain, salt, 32));
+}
+
+/** Constant-time check for Authorization: Bearer <secret> (used by Vercel Cron). */
+export function verifyBearerSecret(authHeader: string | undefined, expected: string | undefined): boolean {
+  if (!authHeader || !expected || !authHeader.startsWith("Bearer ")) return false;
+  const provided = authHeader.slice(7);
+  const salt = randomBytes(8);
+  return safeEqual(scryptSync(provided, salt, 32), scryptSync(expected, salt, 32));
 }
