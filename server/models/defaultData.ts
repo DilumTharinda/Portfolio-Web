@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDb } from "./db";
+import { cached } from "../services/publicCache";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,6 +68,23 @@ export async function withDbOrDefault<T>(
   try {
     const db = await getDb();
     return await queryFn(db);
+  } catch (err) {
+    console.warn("[Database] Not connected, loading default data:", (err as Error).message);
+    return await fallbackFn();
+  }
+}
+
+/**
+ * Like withDbOrDefault, but successful DB results are cached briefly.
+ * Fallback (default) data is never cached, so recovery is immediate.
+ */
+export async function cachedWithDbOrDefault<T>(
+  key: string,
+  queryFn: (db: Awaited<ReturnType<typeof getDb>>) => Promise<T>,
+  fallbackFn: () => T | Promise<T>
+): Promise<T> {
+  try {
+    return await cached(key, async () => queryFn(await getDb()));
   } catch (err) {
     console.warn("[Database] Not connected, loading default data:", (err as Error).message);
     return await fallbackFn();

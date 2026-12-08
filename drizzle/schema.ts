@@ -60,7 +60,9 @@ export const projects = pgTable("projects", {
   orderIndex: integer("order_index").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("projects_status_order_idx").on(table.status, table.orderIndex),
+]);
 
 // Certificates table
 export const certificates = pgTable("certificates", {
@@ -101,7 +103,9 @@ export const blogComments = pgTable("blog_comments", {
   name: varchar("name", { length: 255 }).notNull(),
   content: text("content").notNull(),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("blog_comments_blog_created_idx").on(table.blogId, table.createdAt),
+]);
 
 // Contact messages table
 export const contactMessages = pgTable("contact_messages", {

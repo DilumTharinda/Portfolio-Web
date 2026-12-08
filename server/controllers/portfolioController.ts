@@ -4,6 +4,7 @@ import { getDb } from "../models/db";
 import { projects, certificates, blogPosts, contactMessages, skills, blogComments } from "../../drizzle/schema";
 import { and, eq, desc, sql } from "drizzle-orm";
 import { assertRateLimit } from "../middleware/security";
+import { clearPublicCache } from "../services/publicCache";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
@@ -12,6 +13,7 @@ import {
   getDefaultCertificates,
   getDefaultProjects,
   withDbOrDefault,
+  cachedWithDbOrDefault,
 } from "../models/defaultData";
 
 async function getDbOrUnavailable() {
@@ -44,7 +46,8 @@ export const portfolioRouter = router({
 
   // Public getters
   getProjects: publicProcedure.query(async () => {
-    return withDbOrDefault(
+    return cachedWithDbOrDefault(
+      "projects",
       (db) => db.select().from(projects).where(eq(projects.status, "Published")).orderBy(projects.orderIndex),
       () => getDefaultProjects().filter((project) => !project.status || project.status === "Published")
     );
@@ -61,14 +64,16 @@ export const portfolioRouter = router({
   }),
 
   getCertificates: publicProcedure.query(async () => {
-    return withDbOrDefault(
+    return cachedWithDbOrDefault(
+      "certificates",
       (db) => db.select().from(certificates).orderBy(certificates.orderIndex),
       getDefaultCertificates
     );
   }),
 
   getBlogPosts: publicProcedure.query(async () => {
-    return withDbOrDefault(
+    return cachedWithDbOrDefault(
+      "blogPosts",
       (db) => db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt)),
       getDefaultBlogPosts
     );
@@ -94,6 +99,7 @@ export const portfolioRouter = router({
         .where(eq(blogPosts.id, input.id))
         .returning({ likes: blogPosts.likes });
       if (!row) throw new TRPCError({ code: 'NOT_FOUND' });
+      clearPublicCache();
       return { success: true, likes: row.likes };
     }),
 
@@ -124,7 +130,8 @@ export const portfolioRouter = router({
     }),
 
   getSkills: publicProcedure.query(async () => {
-    return withDbOrDefault(
+    return cachedWithDbOrDefault(
+      "skills",
       (db) => db.select().from(skills).orderBy(skills.orderIndex),
       () => []
     );

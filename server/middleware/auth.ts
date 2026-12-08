@@ -2,6 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
+import { clearPublicCache } from "../services/publicCache";
 import { captureTrpcBeforeSnapshot, recordTrpcAuditEvent, shouldAuditTrpcRequest } from "../services/audit";
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -38,7 +39,13 @@ const auditMiddleware = t.middleware(async opts => {
   return result;
 });
 
-export const publicProcedure = t.procedure.use(auditMiddleware);
+const cacheInvalidation = t.middleware(async ({ type, next }) => {
+  const result = await next();
+  if (type === "mutation" && result.ok) clearPublicCache();
+  return result;
+});
+
+export const publicProcedure = t.procedure.use(auditMiddleware).use(cacheInvalidation);
 
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;

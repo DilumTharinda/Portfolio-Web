@@ -1,9 +1,13 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { motion } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { Navbar } from "@/components/Navbar";
 import { ProjectDetailModal, ProjectItem } from "@/components/ProjectDetailModal";
-import { BlogPostModal, BlogPostItem } from "@/components/BlogPostModal";
+import type { BlogPostItem } from "@/components/BlogPostModal";
+// Markdown renderer (streamdown) is heavy; load only when a post is opened.
+const BlogPostModal = lazy(() =>
+  import("@/components/BlogPostModal").then(m => ({ default: m.BlogPostModal }))
+);
 import { DevOpsHero } from "@/components/heroes/DevOpsHero";
 import { IoTHero } from "@/components/heroes/IoTHero";
 import { FullStackHero } from "@/components/heroes/FullStackHero";
@@ -657,11 +661,15 @@ export default function Home() {
         onClose={() => setProjectModalOpen(false)} 
       />
 
-      <BlogPostModal 
-        post={selectedBlogPost} 
-        isOpen={blogModalOpen} 
-        onClose={() => setBlogModalOpen(false)} 
-      />
+      {selectedBlogPost && (
+        <Suspense fallback={null}>
+          <BlogPostModal 
+            post={selectedBlogPost} 
+            isOpen={blogModalOpen} 
+            onClose={() => setBlogModalOpen(false)} 
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

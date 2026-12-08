@@ -7,6 +7,7 @@ import { sdk } from "./services/sdk";
 import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
 import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
+import { Readable } from "node:stream";
 import { getAllowedOrigins, securityHeaders } from "./middleware/security";
 
 const app = express();
@@ -60,10 +61,14 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
       res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
     }
     res.setHeader("Content-Disposition", inlineOk ? "inline" : "attachment");
-    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400");
+    const len = upstream.headers.get("content-length");
+    if (len) res.setHeader("Content-Length", len);
 
-    const buffer = Buffer.from(await upstream.arrayBuffer());
-    return res.status(200).send(buffer);
+    if (!upstream.body) return res.status(502).send("Media fetch failed");
+    res.status(200);
+    Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream).on("error", () => res.destroy()).pipe(res);
+    return;
   } catch (err) {
     console.error("[Media] Proxy failed:", err);
     return res.status(502).send("Media fetch failed");
