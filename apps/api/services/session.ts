@@ -11,6 +11,7 @@ export type SessionPayload = {
   openId: string;
   appId: string;
   name: string;
+  tokenVersion: number;
 };
 
 const isNonEmptyString = (value: unknown): value is string =>
@@ -31,7 +32,7 @@ function parseCookies(cookieHeader: string | undefined): Map<string, string> {
 
 export async function createSessionToken(
   openId: string,
-  options: { expiresInMs?: number; name?: string } = {}
+  options: { expiresInMs?: number; name?: string; tokenVersion?: number } = {}
 ): Promise<string> {
   const issuedAt = Date.now();
   const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
@@ -42,6 +43,7 @@ export async function createSessionToken(
     openId,
     appId: ENV.appId,
     name: options.name || "",
+    tv: options.tokenVersion ?? 0,
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setExpirationTime(expirationSeconds)
@@ -58,7 +60,7 @@ export async function verifySession(
     const { payload } = await jwtVerify(cookieValue, secretKey, {
       algorithms: ["HS256"],
     });
-    const { openId, appId, name } = payload as Record<string, unknown>;
+    const { openId, appId, name, tv } = payload as Record<string, unknown>;
 
     if (!isNonEmptyString(openId)) {
       return null;
@@ -68,6 +70,7 @@ export async function verifySession(
       openId,
       appId: typeof appId === "string" ? appId : "",
       name: typeof name === "string" ? name : "",
+      tokenVersion: typeof tv === "number" && Number.isInteger(tv) ? tv : 0,
     };
   } catch {
     return null;
@@ -99,6 +102,10 @@ export async function authenticateRequest(req: Request): Promise<User> {
 
   if (!user) {
     throw ForbiddenError("User not found");
+  }
+
+  if ((user.tokenVersion ?? 0) !== session.tokenVersion) {
+    throw ForbiddenError("Session revoked");
   }
 
   return user;

@@ -11,6 +11,7 @@ function createTestContext(role: "user" | "admin" = "user"): TrpcContext {
       name: "Test User",
       loginMethod: "manus",
       role,
+      tokenVersion: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       lastSignedIn: new Date().toISOString(),

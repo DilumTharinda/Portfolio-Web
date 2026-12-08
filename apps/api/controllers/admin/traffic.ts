@@ -3,14 +3,13 @@ import { z } from "zod";
 import { getDb } from "../../models/db";
 import { trafficVisits } from "../../../../drizzle/schema";
 import { and, count, desc, gte, isNotNull, sql } from "drizzle-orm";
-import { cleanupExpiredTrafficVisits, getTrafficDateFilter } from "../../services/trafficAnalytics";
+import { getTrafficDateFilter } from "../../services/trafficAnalytics";
 
 export const trafficRouter = router({
   getTrafficSources: adminProcedure
     .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(7) }))
     .query(async ({ input }) => {
       const db = await getDb();
-      await cleanupExpiredTrafficVisits(db);
       const from = getTrafficDateFilter(input.days);
       const dayGroup = sql`date_trunc('day', ${trafficVisits.occurredAt})`;
       const [dailyRows, sourceRows, campaignRows, [totalRow]] = await Promise.all([

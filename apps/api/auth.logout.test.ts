@@ -20,6 +20,7 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
     name: "Sample User",
     loginMethod: "manus",
     role: "user",
+    tokenVersion: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     lastSignedIn: new Date().toISOString(),

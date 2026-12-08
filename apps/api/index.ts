@@ -8,7 +8,7 @@ import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./servic
 import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
 import { Readable } from "node:stream";
-import { getAllowedOrigins, securityHeaders } from "./middleware/security";
+import { getAllowedOrigins, securityHeaders, verifyBearerSecret } from "./middleware/security";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -35,6 +35,26 @@ app.get("/api/health/ready", async (_req, res) => {
     return res.status(200).json({ ok: true, db: "connected" });
   } catch {
     return res.status(503).json({ ok: false, db: "unavailable" });
+  }
+});
+
+// Scheduled cleanup endpoint for Vercel Cron (Authorization: Bearer <CRON_SECRET>)
+app.get("/api/cron/cleanup", async (req, res) => {
+  if (!process.env.CRON_SECRET) {
+    return res.status(503).json({ ok: false, error: "CRON_SECRET not configured" });
+  }
+  if (!verifyBearerSecret(req.headers.authorization, process.env.CRON_SECRET)) {
+    return res.status(401).json({ ok: false, error: "Unauthorized" });
+  }
+  try {
+    const { getDb } = await import("./models/db");
+    const { cleanupExpiredTrafficVisits } = await import("./services/trafficAnalytics");
+    const db = await getDb();
+    await cleanupExpiredTrafficVisits(db);
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error("[Cron] Cleanup failed:", err);
+    return res.status(500).json({ ok: false, error: "Cleanup failed" });
   }
 });
 
@@ -115,6 +135,7 @@ if (
       const sessionToken = await createSessionToken(devOpenId, {
         name: "Local Admin",
         expiresInMs: 1000 * 60 * 60 * 24 * 365, // 1 year
+        tokenVersion: actor?.tokenVersion ?? 0,
       });
 
       // Set the session cookie

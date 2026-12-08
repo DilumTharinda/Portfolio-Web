@@ -45,8 +45,10 @@ export async function getDb() {
       await db.execute(sql`SELECT 1`);
       console.log("[Database] PostgreSQL connected successfully.");
 
-      // Auto-create tables
-      await autoCreateTables(db);
+      // Auto-create tables unless production has adopted Drizzle migrations
+      if (process.env.SKIP_SCHEMA_BOOTSTRAP !== "true") {
+        await autoCreateTables(db);
+      }
 
       _db = db;
       return db;

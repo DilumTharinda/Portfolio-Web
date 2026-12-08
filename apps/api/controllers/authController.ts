@@ -3,7 +3,7 @@ import { getSessionCookieOptions } from "../middleware/cookies";
 import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { getUserByOpenId, upsertUser } from "../models/User";
+import { getUserByOpenId, incrementUserTokenVersion, upsertUser } from "../models/User";
 import { createSessionToken } from "../services/session";
 import { assertRateLimit, resetRateLimit, verifyAdminPassword } from "../middleware/security";
 
@@ -11,7 +11,10 @@ const ADMIN_SESSION_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 const LOGIN_LIMIT = { name: "admin-login", max: 5, windowMs: 15 * 60 * 1000 };
 export const authRouter = router({
   me: publicProcedure.query(opts => opts.ctx.user),
-  logout: publicProcedure.mutation(({ ctx }) => {
+  logout: publicProcedure.mutation(async ({ ctx }) => {
+    if (ctx.user?.openId) {
+      await incrementUserTokenVersion(ctx.user.openId).catch(() => {});
+    }
     const cookieOptions = getSessionCookieOptions(ctx.req);
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
@@ -43,6 +46,7 @@ export const authRouter = router({
       const sessionToken = await createSessionToken("dev-admin-local", {
         name: "Admin",
         expiresInMs: ADMIN_SESSION_MS,
+        tokenVersion: user?.tokenVersion ?? 0,
       });
       
       // Set cookie

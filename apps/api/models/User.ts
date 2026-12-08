@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { InsertUser, users } from "../../../drizzle/schema";
 import { getDb } from "./db";
 import { ENV } from "../middleware/env";
@@ -62,4 +62,13 @@ export async function getUserByOpenId(openId: string) {
   const db = await getDb();
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result.length > 0 ? result[0] : undefined;
+}
+
+/** Increments tokenVersion to revoke all previously issued session JWTs for this user. */
+export async function incrementUserTokenVersion(openId: string): Promise<void> {
+  const db = await getDb();
+  await db
+    .update(users)
+    .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
+    .where(eq(users.openId, openId));
 }
