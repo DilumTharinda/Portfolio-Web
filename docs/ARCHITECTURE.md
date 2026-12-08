@@ -17,4 +17,4 @@ Media: `/media/<folder>/<file>` streams from Cloudinary. Public reads are cached
 3. **Workspaces** – three `package.json` files with overlapping deps; move to npm workspaces with one lockfile.
 4. **Folder layout** – DONE: `apps/web`, `apps/api`, `packages/shared` (`vercel.json` and `api/index.ts` updated).
 5. **Scheduled cleanup** – move traffic-visit cleanup out of request path (Vercel Cron).
-6. **Open question** – public blog queries do not filter on `published`.
+6. **Public blog filtering** – DONE: public `getBlogPosts`/`getBlogPostBySlug` filter `published = true`; admins use `getAdminBlogPosts`.

@@ -74,18 +74,18 @@ export const portfolioRouter = router({
   getBlogPosts: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
       "blogPosts",
-      (db) => db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt)),
-      getDefaultBlogPosts
+      (db) => db.select().from(blogPosts).where(eq(blogPosts.published, true)).orderBy(desc(blogPosts.createdAt)),
+      () => getDefaultBlogPosts().filter((post) => post.published !== false)
     );
   }),
 
   getBlogPostBySlug: publicProcedure.input(z.object({ slug: z.string().max(255) })).query(async ({ input }) => {
     return withDbOrDefault(
       async (db) => {
-        const res = await db.select().from(blogPosts).where(eq(blogPosts.slug, input.slug)).limit(1);
+        const res = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, input.slug), eq(blogPosts.published, true))).limit(1);
         return res[0] || null;
       },
-      () => getDefaultBlogPosts().find((p) => p.slug === input.slug) ?? null
+      () => getDefaultBlogPosts().find((p) => p.slug === input.slug && p.published !== false) ?? null
     );
   }),
 

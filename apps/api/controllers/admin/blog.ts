@@ -2,10 +2,16 @@ import { adminProcedure, router } from "../../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../../models/db";
 import { blogPosts } from "../../../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { deleteFromCloudinaryByUrl } from "../../services/cloudinary";
+import { safeUrl } from "./common";
 
 export const blogRouter = router({
+  getAdminBlogPosts: adminProcedure.query(async () => {
+    const db = await getDb();
+    return db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt));
+  }),
+
   upsertBlogPost: adminProcedure
     .input(z.object({
       id: z.number().optional(),
@@ -15,7 +21,7 @@ export const blogRouter = router({
       content: z.string(),
       category: z.enum(["DevOps", "IoT", "Full Stack", "Architecture"]),
       tags: z.string().optional().nullable(),
-      coverImage: z.string().optional().nullable(),
+      coverImage: safeUrl.optional().nullable(),
       published: z.boolean().default(true),
       readTime: z.string().default("5 min read"),
     }))

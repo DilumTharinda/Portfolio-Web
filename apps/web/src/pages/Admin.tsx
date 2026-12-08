@@ -33,7 +33,7 @@ export default function Admin() {
   const { data: profile, refetch: refetchProfile } = trpc.portfolio.getProfile.useQuery();
   const { data: projects = [], refetch: refetchProjects } = trpc.portfolio.getAdminProjects.useQuery(undefined, { enabled: isAuthenticated });
   const { data: certificates = [], refetch: refetchCertificates } = trpc.portfolio.getCertificates.useQuery();
-  const { data: blogPosts = [], refetch: refetchBlog } = trpc.portfolio.getBlogPosts.useQuery();
+  const { data: blogPosts = [], refetch: refetchBlog } = trpc.portfolio.getAdminBlogPosts.useQuery(undefined, { enabled: isAuthenticated });
   const { data: messages = [] } = trpc.portfolio.getContactMessages.useQuery();
   const { data: skills = [], refetch: refetchSkills } = trpc.portfolio.getSkills.useQuery();
 
