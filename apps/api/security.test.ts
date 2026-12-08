@@ -1,0 +1,202 @@
+import { randomBytes, scryptSync } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Request, Response } from "express";
+import { appRouter } from "./routes";
+import type { TrpcContext } from "./middleware/context";
+import {
+  assertRateLimit,
+  getAllowedOrigins,
+  resetRateLimit,
+  securityHeaders,
+  verifyAdminPassword,
+} from "./middleware/security";
+import { safeUrl } from "./controllers/admin/common";
+
+function mockReq(ip = "203.0.113.10"): TrpcContext["req"] {
+  return {
+    ip,
+    protocol: "https",
+    headers: {},
+    socket: { remoteAddress: ip },
+    get: () => undefined,
+    header: () => undefined,
+  } as unknown as TrpcContext["req"];
+}
+
+function createContext(user: TrpcContext["user"], ip = "203.0.113.10"): TrpcContext {
+  return {
+    user,
+    req: mockReq(ip),
+    res: {
+      cookie: () => {},
+      clearCookie: () => {},
+    } as unknown as TrpcContext["res"],
+    requestId: "security-test",
+  };
+}
+
+describe("security middleware", () => {
+  const origEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...origEnv };
+  });
+
+  it("verifies scrypt ADMIN_PASSWORD_HASH and rejects wrong passwords", () => {
+    const salt = randomBytes(16);
+    const hash = scryptSync("s3cr3t-pass!", salt, 64);
+    process.env.ADMIN_PASSWORD_HASH = `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
+    delete process.env.ADMIN_PASSWORD;
+
+    expect(verifyAdminPassword("s3cr3t-pass!")).toBe(true);
+    expect(verifyAdminPassword("wrong-pass")).toBe(false);
+    expect(verifyAdminPassword("")).toBe(false);
+  });
+
+  it("rejects malformed ADMIN_PASSWORD_HASH", () => {
+    process.env.ADMIN_PASSWORD_HASH = "not-a-valid-hash";
+    expect(verifyAdminPassword("anything")).toBe(false);
+  });
+
+  it("supports legacy plain ADMIN_PASSWORD fallback", () => {
+    delete process.env.ADMIN_PASSWORD_HASH;
+    process.env.ADMIN_PASSWORD = "legacy-password";
+
+    expect(verifyAdminPassword("legacy-password")).toBe(true);
+    expect(verifyAdminPassword("legacy-passwor")).toBe(false);
+  });
+
+  it("returns false when neither password env var is configured", () => {
+    delete process.env.ADMIN_PASSWORD_HASH;
+    delete process.env.ADMIN_PASSWORD;
+    expect(verifyAdminPassword("anything")).toBe(false);
+  });
+
+  it("parses and trims CORS_ORIGIN and fails closed in production", () => {
+    process.env.CORS_ORIGIN = " https://a.example.com , https://b.example.com ";
+    expect(getAllowedOrigins()).toEqual(["https://a.example.com", "https://b.example.com"]);
+
+    delete process.env.CORS_ORIGIN;
+    process.env.NODE_ENV = "production";
+    expect(getAllowedOrigins()).toEqual([]);
+
+    process.env.NODE_ENV = "development";
+    expect(getAllowedOrigins()).toEqual(["http://localhost:5173", "http://localhost:3000"]);
+  });
+
+  it("sets expected security headers and HSTS only in production", () => {
+    const headers: Record<string, string> = {};
+    const removed: string[] = [];
+    const res = {
+      setHeader: (k: string, v: string) => { headers[k] = v; },
+      removeHeader: (k: string) => { removed.push(k); },
+    } as unknown as Response;
+    const next = vi.fn();
+
+    process.env.NODE_ENV = "development";
+    securityHeaders({} as Request, res, next);
+    expect(headers["X-Content-Type-Options"]).toBe("nosniff");
+    expect(headers["X-Frame-Options"]).toBe("SAMEORIGIN");
+    expect(headers["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["Strict-Transport-Security"]).toBeUndefined();
+    expect(removed).toContain("X-Powered-By");
+    expect(next).toHaveBeenCalledTimes(1);
+
+    process.env.NODE_ENV = "production";
+    securityHeaders({} as Request, res, next);
+    expect(headers["Strict-Transport-Security"]).toContain("max-age=");
+  });
+
+  it("enforces per-IP rate limits and supports reset", () => {
+    const req = mockReq("198.51.100.77");
+    resetRateLimit(req, "unit-bucket");
+
+    assertRateLimit(req, "unit-bucket", 2, 60_000);
+    assertRateLimit(req, "unit-bucket", 2, 60_000);
+    expect(() => assertRateLimit(req, "unit-bucket", 2, 60_000)).toThrow(/Too many requests/);
+
+    resetRateLimit(req, "unit-bucket");
+    expect(() => assertRateLimit(req, "unit-bucket", 2, 60_000)).not.toThrow();
+  });
+});
+
+describe("input validation and auth guards", () => {
+  it("safeUrl allows safe links and blocks javascript:/data:/protocol-relative URLs", () => {
+    expect(safeUrl.safeParse("").success).toBe(true);
+    expect(safeUrl.safeParse("/media/projects/demo.png").success).toBe(true);
+    expect(safeUrl.safeParse("https://example.com/app").success).toBe(true);
+    expect(safeUrl.safeParse("http://localhost:3000").success).toBe(true);
+    expect(safeUrl.safeParse("mailto:me@example.com").success).toBe(true);
+
+    expect(safeUrl.safeParse("javascript:alert(1)").success).toBe(false);
+    expect(safeUrl.safeParse("data:text/html,<script>alert(1)</script>").success).toBe(false);
+    expect(safeUrl.safeParse("//evil.example.com/x").success).toBe(false);
+  });
+
+  it("returns UNAUTHORIZED for anonymous callers on admin procedures", async () => {
+    const caller = appRouter.createCaller(createContext(null));
+    await expect(caller.portfolio.getAdminProjects()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.portfolio.getAdminBlogPosts()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("returns FORBIDDEN for non-admin authenticated callers on admin procedures", async () => {
+    const nonAdmin = {
+      id: 2,
+      openId: "regular-user",
+      email: "user@example.com",
+      name: "Regular",
+      loginMethod: "password",
+      role: "user" as const,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      lastSignedIn: new Date().toISOString(),
+    };
+    const caller = appRouter.createCaller(createContext(nonAdmin));
+    await expect(caller.portfolio.getAdminBlogPosts()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rate limits failed admin password logins after 5 attempts", async () => {
+    const ip = "198.51.100.99";
+    const caller = appRouter.createCaller(createContext(null, ip));
+    for (let i = 0; i < 5; i++) {
+      await expect(caller.auth.loginWithPassword({ password: "wrong" })).rejects.toMatchObject({
+        code: "UNAUTHORIZED",
+      });
+    }
+    await expect(caller.auth.loginWithPassword({ password: "wrong" })).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+  });
+
+  it("rejects invalid URLs and slugs on admin mutations", async () => {
+    const adminUser = {
+      id: 1,
+      openId: "admin-user",
+      email: "admin@example.com",
+      name: "Admin",
+      loginMethod: "password",
+      role: "admin" as const,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      lastSignedIn: new Date().toISOString(),
+    };
+    const caller = appRouter.createCaller(createContext(adminUser));
+    await expect(
+      caller.portfolio.upsertProject({
+        title: "XSS Test",
+        slug: "valid-slug",
+        category: "DevOps",
+        imageUrl: "javascript:alert(1)",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    await expect(
+      caller.portfolio.upsertProject({
+        title: "Bad Slug",
+        slug: "not valid/slug!",
+        category: "DevOps",
+        imageUrl: "https://example.com/a.png",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
