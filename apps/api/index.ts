@@ -3,7 +3,7 @@ import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
-import { sdk } from "./services/sdk";
+import { createSessionToken } from "./services/session";
 import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
 import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
@@ -75,7 +75,7 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
   }
 });
 
-// --- Local Dev Admin Login (bypasses Manus OAuth) ---
+// --- Local Dev Admin Login (opt-in via ENABLE_DEV_LOGIN=true) ---
 if (
   process.env.NODE_ENV === "development" &&
   process.env.ENABLE_DEV_LOGIN === "true" &&
@@ -99,7 +99,7 @@ if (
       const actor = await getUserByOpenId(devOpenId);
 
       // Create a session token
-      const sessionToken = await sdk.createSessionToken(devOpenId, {
+      const sessionToken = await createSessionToken(devOpenId, {
         name: "Local Admin",
         expiresInMs: 1000 * 60 * 60 * 24 * 365, // 1 year
       });

@@ -11,7 +11,7 @@ import {
   verifyAdminPassword,
 } from "./middleware/security";
 import { safeUrl } from "./controllers/admin/common";
-import { sdk } from "./services/sdk";
+import { createSessionToken } from "./services/session";
 
 function mockReq(ip = "203.0.113.10"): TrpcContext["req"] {
   return {
@@ -122,14 +122,14 @@ describe("security middleware", () => {
 
   it("fails closed when JWT_SECRET is missing or too short in production", async () => {
     delete process.env.JWT_SECRET;
-    await expect(sdk.createSessionToken("owner-admin", { name: "Admin" })).rejects.toThrow(/JWT_SECRET/);
+    await expect(createSessionToken("owner-admin", { name: "Admin" })).rejects.toThrow(/JWT_SECRET/);
 
     process.env.NODE_ENV = "production";
     process.env.JWT_SECRET = "too-short-secret";
-    await expect(sdk.createSessionToken("owner-admin", { name: "Admin" })).rejects.toThrow(/JWT_SECRET/);
+    await expect(createSessionToken("owner-admin", { name: "Admin" })).rejects.toThrow(/JWT_SECRET/);
 
     process.env.JWT_SECRET = "a".repeat(32);
-    const token = await sdk.createSessionToken("owner-admin", { name: "Admin" });
+    const token = await createSessionToken("owner-admin", { name: "Admin" });
     expect(typeof token).toBe("string");
     expect(token.split(".").length).toBe(3);
   });
