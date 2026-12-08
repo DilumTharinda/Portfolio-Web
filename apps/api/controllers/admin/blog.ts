@@ -2,22 +2,28 @@ import { adminProcedure, router } from "../../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../../models/db";
 import { blogPosts } from "../../../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { deleteFromCloudinaryByUrl } from "../../services/cloudinary";
+import { safeUrl } from "./common";
 
 export const blogRouter = router({
+  getAdminBlogPosts: adminProcedure.query(async () => {
+    const db = await getDb();
+    return db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt));
+  }),
+
   upsertBlogPost: adminProcedure
     .input(z.object({
       id: z.number().optional(),
       title: z.string().min(1).max(255),
       slug: z.string().min(1).max(255).regex(/^[a-z0-9-]+$/i),
-      summary: z.string().optional().nullable(),
-      content: z.string(),
+      summary: z.string().max(2000).optional().nullable(),
+      content: z.string().max(200_000),
       category: z.enum(["DevOps", "IoT", "Full Stack", "Architecture"]),
-      tags: z.string().optional().nullable(),
-      coverImage: z.string().optional().nullable(),
+      tags: z.string().max(500).optional().nullable(),
+      coverImage: safeUrl.optional().nullable(),
       published: z.boolean().default(true),
-      readTime: z.string().default("5 min read"),
+      readTime: z.string().max(32).default("5 min read"),
     }))
     .mutation(async ({ input }) => {
       const values = {

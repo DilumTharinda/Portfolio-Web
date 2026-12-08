@@ -3,7 +3,7 @@ import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
-import { sdk } from "./services/sdk";
+import { createSessionToken } from "./services/session";
 import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
 import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
@@ -22,8 +22,21 @@ app.use(cors({
   credentials: true,
 }));
 
-// Health check for Nginx/monitoring
+// Health check (liveness) for Nginx/monitoring
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+
+// Readiness check (verifies PostgreSQL connectivity)
+app.get("/api/health/ready", async (_req, res) => {
+  try {
+    const { getDb } = await import("./models/db");
+    const { sql } = await import("drizzle-orm");
+    const db = await getDb();
+    await db.execute(sql`SELECT 1`);
+    return res.status(200).json({ ok: true, db: "connected" });
+  } catch {
+    return res.status(503).json({ ok: false, db: "unavailable" });
+  }
+});
 
 // Configure body parser with larger size limit for file uploads
 // Uploads go direct to Cloudinary, so a small body limit is enough.
@@ -75,7 +88,7 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
   }
 });
 
-// --- Local Dev Admin Login (bypasses Manus OAuth) ---
+// --- Local Dev Admin Login (opt-in via ENABLE_DEV_LOGIN=true) ---
 if (
   process.env.NODE_ENV === "development" &&
   process.env.ENABLE_DEV_LOGIN === "true" &&
@@ -99,7 +112,7 @@ if (
       const actor = await getUserByOpenId(devOpenId);
 
       // Create a session token
-      const sessionToken = await sdk.createSessionToken(devOpenId, {
+      const sessionToken = await createSessionToken(devOpenId, {
         name: "Local Admin",
         expiresInMs: 1000 * 60 * 60 * 24 * 365, // 1 year
       });

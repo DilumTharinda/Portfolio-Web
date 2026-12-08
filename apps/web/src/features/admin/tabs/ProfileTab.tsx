@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,13 @@ import { toast } from "sonner";
 import { Activity, BriefcaseBusiness, Check, ChevronRight, FileText, Home as HomeIcon, Image as ImageIcon, Info, Layers, Link2, Mail, Palette, Pencil, Radio, Terminal, Upload, UserRound } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 
-export function ProfileTab({ profile, refetchProfile }: { profile: any; refetchProfile: () => unknown }) {
+export function ProfileTab({
+  profile,
+  refetchProfile,
+}: {
+  profile: RouterOutputs["portfolio"]["getProfile"] | undefined;
+  refetchProfile: () => unknown;
+}) {
   // Profile form state
   const [profileName, setProfileName] = useState("");
   const [profileTitle, setProfileTitle] = useState("");
@@ -27,17 +33,16 @@ export function ProfileTab({ profile, refetchProfile }: { profile: any; refetchP
 
   useEffect(() => {
     if (profile) {
-      const p = profile as any;
-      setProfileName(p.name ?? "");
-      setProfileTitle(p.title ?? "");
-      setProfileBio(p.bio ?? "");
-      setProfileAvatarUrl(p.avatarUrl ?? "");
-      setProfileCvUrl(p.cvUrl ?? "");
-      setProfileGithubUrl(p.githubUrl ?? "");
-      setProfileLinkedinUrl(p.linkedinUrl ?? "");
-      setProfileTwitterUrl(p.twitterUrl ?? "");
-      setProfileEmail(p.email ?? "");
-      setActiveTheme((p.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
+      setProfileName(profile.name ?? "");
+      setProfileTitle(profile.title ?? "");
+      setProfileBio(profile.bio ?? "");
+      setProfileAvatarUrl(profile.avatarUrl ?? "");
+      setProfileCvUrl(profile.cvUrl ?? "");
+      setProfileGithubUrl(profile.githubUrl ?? "");
+      setProfileLinkedinUrl(profile.linkedinUrl ?? "");
+      setProfileTwitterUrl(profile.twitterUrl ?? "");
+      setProfileEmail(profile.email ?? "");
+      setActiveTheme((profile.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
     }
   }, [profile]);
 
@@ -46,9 +51,9 @@ export function ProfileTab({ profile, refetchProfile }: { profile: any; refetchP
       toast.success("Profile and active theme updated successfully!");
       refetchProfile();
     },
-    onError: (err: any) => toast.error(`Error: ${err.message}`),
+    onError: (err) => toast.error(`Error: ${err.message}`),
   });
-  const savedProfile = profile as any;
+  const savedProfile = profile;
   const profileIsDirty = !!savedProfile && (
     profileName !== (savedProfile.name ?? "") ||
     profileTitle !== (savedProfile.title ?? "") ||
@@ -72,7 +77,7 @@ export function ProfileTab({ profile, refetchProfile }: { profile: any; refetchP
     setProfileLinkedinUrl(savedProfile.linkedinUrl ?? "");
     setProfileTwitterUrl(savedProfile.twitterUrl ?? "");
     setProfileEmail(savedProfile.email ?? "");
-    setActiveTheme(savedProfile.activeTheme ?? "devops");
+    setActiveTheme((savedProfile.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
   };
 
   return (

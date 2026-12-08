@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ArrowLeft, Bell, Layers, Menu, Moon, MoreHorizontal, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
 import { Link } from "wouter";
-import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
+const AuditLogPanel = lazy(() =>
+  import("@/components/admin/AuditLogPanel").then(m => ({ default: m.AuditLogPanel }))
+);
 import { DashboardOverview, navigationItems } from "@/features/admin/components/DashboardOverview";
 import { MessagesTab } from "@/features/admin/tabs/MessagesTab";
 import { DatabaseTab } from "@/features/admin/tabs/DatabaseTab";
@@ -33,7 +35,7 @@ export default function Admin() {
   const { data: profile, refetch: refetchProfile } = trpc.portfolio.getProfile.useQuery();
   const { data: projects = [], refetch: refetchProjects } = trpc.portfolio.getAdminProjects.useQuery(undefined, { enabled: isAuthenticated });
   const { data: certificates = [], refetch: refetchCertificates } = trpc.portfolio.getCertificates.useQuery();
-  const { data: blogPosts = [], refetch: refetchBlog } = trpc.portfolio.getBlogPosts.useQuery();
+  const { data: blogPosts = [], refetch: refetchBlog } = trpc.portfolio.getAdminBlogPosts.useQuery(undefined, { enabled: isAuthenticated });
   const { data: messages = [] } = trpc.portfolio.getContactMessages.useQuery();
   const { data: skills = [], refetch: refetchSkills } = trpc.portfolio.getSkills.useQuery();
 
@@ -196,14 +198,14 @@ export default function Admin() {
           </Button>
           <div className={`mt-3 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${sidebarCollapsed ? "lg:justify-center lg:bg-transparent lg:p-0" : ""}`}>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary text-xs font-semibold">
-              {(profile as any)?.avatarUrl ? (
-                <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
+              {profile?.avatarUrl ? (
+                <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (
-                ((profile as any)?.name || user?.name || "O").charAt(0).toUpperCase()
+                (profile?.name || user?.name || "O").charAt(0).toUpperCase()
               )}
             </div>
             <div className={`min-w-0 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-              <p className="truncate text-xs font-medium">{(profile as any)?.name || user?.name || "Portfolio owner"}</p>
+              <p className="truncate text-xs font-medium">{profile?.name || user?.name || "Portfolio owner"}</p>
               <p className="truncate text-[11px] text-muted-foreground">Admin · Portfolio</p>
             </div>
             <span className={`ml-auto rounded-md p-1 text-muted-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`} aria-hidden="true">
@@ -301,10 +303,10 @@ export default function Admin() {
               {theme === "dark" ? <Sun className="h-6 w-6 text-amber-400" /> : <Moon className="h-6 w-6 text-slate-700 dark:text-slate-200" />}
             </Button>
             <div className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-border sm:flex">
-              {(profile as any)?.avatarUrl ? (
-                <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
+              {profile?.avatarUrl ? (
+                <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (
-                ((profile as any)?.name || user?.name || "O").charAt(0).toUpperCase()
+                (profile?.name || user?.name || "O").charAt(0).toUpperCase()
               )}
             </div>
           </div>
@@ -367,7 +369,11 @@ export default function Admin() {
           </TabsContent>
 
           <TabsContent value="audit" className="space-y-6">
-            <AuditLogPanel />
+            {activeSection === "audit" && (
+              <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading audit logs...</div>}>
+                <AuditLogPanel />
+              </Suspense>
+            )}
           </TabsContent>
 
           {/* --- DATABASE BACKUP TAB --- */}

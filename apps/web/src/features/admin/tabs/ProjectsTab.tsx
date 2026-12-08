@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,7 +9,15 @@ import { toast } from "sonner";
 import { Activity, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Filter, FolderGit2, FolderPlus, Home as HomeIcon, Image as ImageIcon, ImagePlus, Plus, Pencil, Search, Tag, Trash2, Upload } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 
-export function ProjectsTab({ projects, refetchProjects, isActive }: { projects: any[]; refetchProjects: () => unknown; isActive: boolean }) {
+export function ProjectsTab({
+  projects,
+  refetchProjects,
+  isActive,
+}: {
+  projects: RouterOutputs["portfolio"]["getAdminProjects"];
+  refetchProjects: () => unknown;
+  isActive: boolean;
+}) {
   const [projectView, setProjectView] = useState<"list" | "form">("list");
   const [projectSearch, setProjectSearch] = useState("");
   const [projectStatusFilter, setProjectStatusFilter] = useState("All Status");

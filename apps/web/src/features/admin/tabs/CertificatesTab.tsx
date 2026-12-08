@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,13 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 
-export function CertificatesTab({ certificates, refetchCertificates }: { certificates: any[]; refetchCertificates: () => unknown }) {
+export function CertificatesTab({
+  certificates,
+  refetchCertificates,
+}: {
+  certificates: RouterOutputs["portfolio"]["getCertificates"];
+  refetchCertificates: () => unknown;
+}) {
   // Certificate form state
   const [certId, setCertId] = useState<number | undefined>();
   const [certTitle, setCertTitle] = useState("");

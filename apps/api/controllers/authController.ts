@@ -4,7 +4,7 @@ import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { getUserByOpenId, upsertUser } from "../models/User";
-import { sdk } from "../services/sdk";
+import { createSessionToken } from "../services/session";
 import { assertRateLimit, resetRateLimit, verifyAdminPassword } from "../middleware/security";
 
 const ADMIN_SESSION_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
@@ -40,7 +40,7 @@ export const authRouter = router({
       }
       
       // Mint session
-      const sessionToken = await sdk.createSessionToken("dev-admin-local", {
+      const sessionToken = await createSessionToken("dev-admin-local", {
         name: "Admin",
         expiresInMs: ADMIN_SESSION_MS,
       });
