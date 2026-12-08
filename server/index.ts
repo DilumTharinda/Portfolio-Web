@@ -8,13 +8,17 @@ import { sdk } from "./services/sdk";
 import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
 import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
+import { getAllowedOrigins, securityHeaders } from "./middleware/security";
 
 const app = express();
 app.set("trust proxy", 1);
 
-// Enable CORS for client
+app.disable("x-powered-by");
+app.use(securityHeaders);
+
+// Enable CORS for client (same-origin requests are unaffected)
 app.use(cors({
-  origin: process.env.CORS_ORIGIN?.split(",") ?? "http://localhost:5173",
+  origin: getAllowedOrigins(),
   credentials: true,
 }));
 
@@ -22,8 +26,9 @@ app.use(cors({
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
 // Configure body parser with larger size limit for file uploads
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
+// Uploads go direct to Cloudinary, so a small body limit is enough.
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
 registerOAuthRoutes(app);
 
@@ -49,7 +54,14 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
 
     const contentType = upstream.headers.get("content-type");
     if (contentType) res.setHeader("Content-Type", contentType);
-    res.setHeader("Content-Disposition", "inline");
+    const ct = (contentType ?? "").toLowerCase();
+    const inlineOk = ct.startsWith("image/") || ct.startsWith("video/") || ct.startsWith("application/pdf");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // Neutralise scripts in SVG/other active content served from our origin.
+    if (!ct.startsWith("application/pdf")) {
+      res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+    }
+    res.setHeader("Content-Disposition", inlineOk ? "inline" : "attachment");
     res.setHeader("Cache-Control", "public, max-age=3600");
 
     const buffer = Buffer.from(await upstream.arrayBuffer());
@@ -61,7 +73,11 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
 });
 
 // --- Local Dev Admin Login (bypasses Manus OAuth) ---
-if (process.env.NODE_ENV === "development") {
+if (
+  process.env.NODE_ENV === "development" &&
+  process.env.ENABLE_DEV_LOGIN === "true" &&
+  process.env.VERCEL !== "1"
+) {
   app.get("/api/dev-login", async (req, res) => {
     const requestId = getAuditRequestId(req);
     try {
@@ -117,7 +133,7 @@ if (process.env.NODE_ENV === "development") {
         details: { reason: "dev_login_error" },
       });
       console.error("[Dev] Dev login failed:", error);
-      res.status(500).json({ error: "Dev login failed", details: String(error) });
+      res.status(500).json({ error: "Dev login failed" });
     }
   });
   console.log("[Dev] Dev login available at /api/dev-login");
