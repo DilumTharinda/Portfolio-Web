@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 
-export function SkillsTab({ skills, refetchSkills }: { skills: any[]; refetchSkills: () => unknown }) {
+export function SkillsTab({
+  skills,
+  refetchSkills,
+}: {
+  skills: RouterOutputs["portfolio"]["getSkills"];
+  refetchSkills: () => unknown;
+}) {
   // Skills form state
   const [skillId, setSkillId] = useState<number | undefined>();
   const [skillName, setSkillName] = useState("");

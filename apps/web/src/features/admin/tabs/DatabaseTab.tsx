@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Database, Download, Upload } from "lucide-react";
+import { Download, Terminal } from "lucide-react";
 
 export function DatabaseTab({ onDownload, isPending }: { onDownload: () => void; isPending: boolean }) {
   return (
@@ -46,19 +46,21 @@ export function DatabaseTab({ onDownload, isPending }: { onDownload: () => void;
           </div>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Restore from Backup File</Label>
+              <Label>Restore from Backup File (CLI)</Label>
               <p className="text-xs text-muted-foreground">
-                Upload a previously exported backup JSON file to restore data. Useful when
-                restoring Supabase PostgreSQL data.
+                Restoring a full database backup is intentionally handled via the CLI migration
+                script so production data cannot be overwritten accidentally from the browser.
               </p>
             </div>
-            <div className="flex items-center gap-2 p-3 rounded-lg border-2 border-dashed border-border rounded-xl">
-              <Upload className="w-5 h-5 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">No file selected</span>
+            <div className="flex items-start gap-2.5 p-3 rounded-xl border border-border bg-muted/60 font-mono text-xs text-foreground">
+              <Terminal className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground" />
+              <code className="break-all">
+                DATABASE_URL="..." node scripts/migrate-to-supabase.mjs portfolio-backup-YYYY-MM-DD.json
+              </code>
             </div>
             <p className="text-xs text-muted-foreground">
-              Restore will overwrite existing data. Only use with backups created from this
-              admin panel.
+              Always take a fresh backup before running a restore. Only use backups exported from
+              this admin panel.
             </p>
           </div>
         </div>

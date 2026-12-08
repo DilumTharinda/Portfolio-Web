@@ -196,14 +196,14 @@ export default function Admin() {
           </Button>
           <div className={`mt-3 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${sidebarCollapsed ? "lg:justify-center lg:bg-transparent lg:p-0" : ""}`}>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary text-xs font-semibold">
-              {(profile as any)?.avatarUrl ? (
-                <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
+              {profile?.avatarUrl ? (
+                <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (
-                ((profile as any)?.name || user?.name || "O").charAt(0).toUpperCase()
+                (profile?.name || user?.name || "O").charAt(0).toUpperCase()
               )}
             </div>
             <div className={`min-w-0 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-              <p className="truncate text-xs font-medium">{(profile as any)?.name || user?.name || "Portfolio owner"}</p>
+              <p className="truncate text-xs font-medium">{profile?.name || user?.name || "Portfolio owner"}</p>
               <p className="truncate text-[11px] text-muted-foreground">Admin · Portfolio</p>
             </div>
             <span className={`ml-auto rounded-md p-1 text-muted-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`} aria-hidden="true">
@@ -301,10 +301,10 @@ export default function Admin() {
               {theme === "dark" ? <Sun className="h-6 w-6 text-amber-400" /> : <Moon className="h-6 w-6 text-slate-700 dark:text-slate-200" />}
             </Button>
             <div className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-border sm:flex">
-              {(profile as any)?.avatarUrl ? (
-                <img src={(profile as any).avatarUrl} alt="" className="h-full w-full object-cover" />
+              {profile?.avatarUrl ? (
+                <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (
-                ((profile as any)?.name || user?.name || "O").charAt(0).toUpperCase()
+                (profile?.name || user?.name || "O").charAt(0).toUpperCase()
               )}
             </div>
           </div>

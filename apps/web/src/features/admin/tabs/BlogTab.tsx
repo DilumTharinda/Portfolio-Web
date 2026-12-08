@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,13 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 
-export function BlogTab({ blogPosts, refetchBlog }: { blogPosts: any[]; refetchBlog: () => unknown }) {
+export function BlogTab({
+  blogPosts,
+  refetchBlog,
+}: {
+  blogPosts: RouterOutputs["portfolio"]["getAdminBlogPosts"];
+  refetchBlog: () => unknown;
+}) {
   // Blog form state
   const [blogId, setBlogId] = useState<number | undefined>();
   const [blogTitle, setBlogTitle] = useState("");

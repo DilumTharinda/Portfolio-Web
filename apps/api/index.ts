@@ -22,8 +22,21 @@ app.use(cors({
   credentials: true,
 }));
 
-// Health check for Nginx/monitoring
+// Health check (liveness) for Nginx/monitoring
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+
+// Readiness check (verifies PostgreSQL connectivity)
+app.get("/api/health/ready", async (_req, res) => {
+  try {
+    const { getDb } = await import("./models/db");
+    const { sql } = await import("drizzle-orm");
+    const db = await getDb();
+    await db.execute(sql`SELECT 1`);
+    return res.status(200).json({ ok: true, db: "connected" });
+  } catch {
+    return res.status(503).json({ ok: false, db: "unavailable" });
+  }
+});
 
 // Configure body parser with larger size limit for file uploads
 // Uploads go direct to Cloudinary, so a small body limit is enough.

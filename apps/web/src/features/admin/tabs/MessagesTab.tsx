@@ -1,6 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { RouterOutputs } from "@/lib/trpc";
 
-export function MessagesTab({ messages }: { messages: any[] }) {
+export function MessagesTab({ messages }: { messages: RouterOutputs["portfolio"]["getContactMessages"] }) {
   return (
     <Card>
       <CardHeader>
