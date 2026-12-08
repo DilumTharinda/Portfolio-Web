@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ArrowLeft, Bell, Layers, Menu, Moon, MoreHorizontal, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
 import { Link } from "wouter";
-import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
+const AuditLogPanel = lazy(() =>
+  import("@/components/admin/AuditLogPanel").then(m => ({ default: m.AuditLogPanel }))
+);
 import { DashboardOverview, navigationItems } from "@/features/admin/components/DashboardOverview";
 import { MessagesTab } from "@/features/admin/tabs/MessagesTab";
 import { DatabaseTab } from "@/features/admin/tabs/DatabaseTab";
@@ -367,7 +369,11 @@ export default function Admin() {
           </TabsContent>
 
           <TabsContent value="audit" className="space-y-6">
-            <AuditLogPanel />
+            {activeSection === "audit" && (
+              <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading audit logs...</div>}>
+                <AuditLogPanel />
+              </Suspense>
+            )}
           </TabsContent>
 
           {/* --- DATABASE BACKUP TAB --- */}

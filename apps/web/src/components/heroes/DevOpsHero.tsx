@@ -104,6 +104,8 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
               <img 
                 src={profile.avatarUrl} 
                 alt={profile.name} 
+                fetchPriority="high"
+                decoding="async"
                 className="w-32 h-32 md:w-48 md:h-48 rounded-full object-cover border-[6px] border-primary shadow-2xl"
               />
             )}
