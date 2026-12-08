@@ -1,6 +1,6 @@
 # Architecture
 
-Request flow: SPA → `/api/trpc` (Express) → tRPC routers (`server/controllers`) → models/services → Postgres / Cloudinary.
+Request flow: SPA → `/api/trpc` (Express) → tRPC routers (`apps/api/controllers`) → models/services → Postgres / Cloudinary.
 Media: `/media/<folder>/<file>` streams from Cloudinary. Public reads are cached 30 s (`services/publicCache.ts`).
 
 ## Known debt / roadmap
@@ -12,9 +12,10 @@ Media: `/media/<folder>/<file>` streams from Cloudinary. Public reads are cached
    Original note: – `models/schemaBootstrap.ts` creates tables at runtime. Target: generate migrations with
    `drizzle-kit generate` (PostgreSQL), baseline production once, apply via a `db:migrate` script, then delete the bootstrap.
    (Old MySQL-era migrations were removed because they did not match the PostgreSQL schema.)
-2. **Split large files** – `client/src/pages/Admin.tsx` (~2.4k lines) into `features/admin/*`; `server/controllers/adminController.ts`
-   by domain (projects, skills, certificates, blog, profile, audit, traffic, media).
+2. **Split large files** – DONE for `adminController` (now `controllers/admin/*`). `apps/web/src/pages/Admin.tsx` is ~1.5k lines:
+   shared state still lives in one component. Next: extract the skills/profile/projects/certificates/blog tabs into
+   `features/admin/tabs/*` one at a time, moving each tab's state and mutations with it.
 3. **Workspaces** – three `package.json` files with overlapping deps; move to npm workspaces with one lockfile.
-4. **Optional folder layout** – `apps/web`, `apps/api`, `packages/shared`; do last, with `git mv`, and update `vercel.json`.
+4. **Folder layout** – DONE: `apps/web`, `apps/api`, `packages/shared` (`vercel.json` and `api/index.ts` updated).
 5. **Scheduled cleanup** – move traffic-visit cleanup out of request path (Vercel Cron).
 6. **Open question** – public blog queries do not filter on `published`.

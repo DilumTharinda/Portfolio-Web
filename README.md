@@ -3,9 +3,9 @@
 React (Vite) client + Express/tRPC API + Supabase PostgreSQL (Drizzle) + Cloudinary media. Deployed on Vercel.
 
 ## Structure
-- `client/` – React SPA (pages, components, tRPC client)
-- `server/` – Express + tRPC API (`controllers/` routers, `services/`, `models/`, `middleware/`)
-- `shared/` – constants/types used by both
+- `apps/web/` – React SPA (pages, features, components, tRPC client)
+- `apps/api/` – Express + tRPC API (`controllers/` routers, `services/`, `models/`, `middleware/`)
+- `packages/shared/` – constants/types used by both
 - `drizzle/` – database schema (`schema.ts`)
 - `api/index.ts` – Vercel serverless entry (re-exports the built server)
 - `scripts/` – utilities (`hash-password.mjs`, `migrate-to-supabase.mjs`)
@@ -14,7 +14,7 @@ React (Vite) client + Express/tRPC API + Supabase PostgreSQL (Drizzle) + Cloudin
 ## Setup
 ```bash
 cp example.env .env        # fill in values (never commit .env)
-npm ci && (cd client && npm ci) && (cd server && npm ci)
+npm ci && (cd apps/web && npm ci) && (cd apps/api && npm ci)
 npm run dev:server         # API on :3001
 npm run dev:client         # SPA on :3000
 ```
