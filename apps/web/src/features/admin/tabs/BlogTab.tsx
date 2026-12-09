@@ -458,33 +458,6 @@ export function BlogTab({
                   Fill in article details, choose a category, and write Markdown content.
                 </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="backup-outline-btn"
-                  disabled={upsertBlogPost.isPending}
-                  onClick={() => submitPost("Draft")}
-                >
-                  Save Draft
-                </Button>
-                <Button
-                  type="submit"
-                  className="backup-primary-btn"
-                  disabled={upsertBlogPost.isPending}
-                >
-                  {upsertBlogPost.isPending
-                    ? "Saving..."
-                    : blogId
-                      ? "Update Post"
-                      : blogStatus === "Published"
-                        ? "Publish Post"
-                        : blogStatus === "Archived"
-                          ? "Save Archived"
-                          : "Save Draft"}
-                </Button>
-              </div>
             </div>
           </div>
 
@@ -872,6 +845,48 @@ export function BlogTab({
                 )}
               </section>
             </div>
+          </div>
+
+          {/* Bottom Form Action Bar */}
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--backup-line)] bg-[var(--backup-surface)] px-5 py-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              className="backup-outline-btn"
+              disabled={upsertBlogPost.isPending}
+              onClick={() => {
+                resetForm();
+                setView("list");
+              }}
+            >
+              Cancel
+            </Button>
+            {blogStatus !== "Draft" && (
+              <Button
+                type="button"
+                variant="outline"
+                className="backup-outline-btn"
+                disabled={upsertBlogPost.isPending}
+                onClick={() => submitPost("Draft")}
+              >
+                Save Draft
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="backup-primary-btn"
+              disabled={upsertBlogPost.isPending}
+            >
+              {upsertBlogPost.isPending
+                ? "Saving..."
+                : blogId
+                  ? "Update Post"
+                  : blogStatus === "Published"
+                    ? "Publish Post"
+                    : blogStatus === "Archived"
+                      ? "Save Archived"
+                      : "Save Draft"}
+            </Button>
           </div>
         </form>
       ) : (

@@ -71,7 +71,7 @@ export function ProjectsTab({
   const [projectSlug, setProjectSlug] = useState("");
   const [projectSummary, setProjectSummary] = useState("");
   const [projectCategory, setProjectCategory] = useState<ProjectCategory>("DevOps");
-  const [projectStatus, setProjectStatus] = useState<ProjectStatus>("Draft");
+  const [projectStatus, setProjectStatus] = useState<ProjectStatus>("Published");
   const [projectImageUrl, setProjectImageUrl] = useState("");
   const [projectOriginalImageUrl, setProjectOriginalImageUrl] = useState("");
   const [projectTech, setProjectTech] = useState("");
@@ -142,7 +142,7 @@ export function ProjectsTab({
     setProjectSlug("");
     setProjectSummary("");
     setProjectCategory("DevOps");
-    setProjectStatus("Draft");
+    setProjectStatus("Published");
     setProjectImageUrl("");
     setProjectOriginalImageUrl("");
     setCoverPreviewError(false);
@@ -301,33 +301,6 @@ export function ProjectsTab({
                     ? "Update project details, case study sections, and preview your changes."
                     : "Create a new project for your portfolio."}
                 </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="backup-outline-btn"
-                  disabled={upsertProject.isPending}
-                  onClick={() => submitProject("Draft")}
-                >
-                  Save Draft
-                </Button>
-                <Button
-                  type="submit"
-                  className="backup-primary-btn"
-                  disabled={upsertProject.isPending}
-                >
-                  {upsertProject.isPending
-                    ? "Saving..."
-                    : projectId
-                      ? "Update Project"
-                      : projectStatus === "Published"
-                        ? "Publish Project"
-                        : projectStatus === "Archived"
-                          ? "Save Archived"
-                          : "Save Draft"}
-                </Button>
               </div>
             </div>
           </div>
@@ -644,6 +617,45 @@ export function ProjectsTab({
                 </div>
               </section>
             </div>
+          </div>
+
+          {/* Bottom Form Action Bar */}
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--backup-line)] bg-[var(--backup-surface)] px-5 py-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              className="backup-outline-btn"
+              disabled={upsertProject.isPending}
+              onClick={() => void cancelProjectForm()}
+            >
+              Cancel
+            </Button>
+            {projectStatus !== "Draft" && (
+              <Button
+                type="button"
+                variant="outline"
+                className="backup-outline-btn"
+                disabled={upsertProject.isPending}
+                onClick={() => submitProject("Draft")}
+              >
+                Save Draft
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="backup-primary-btn"
+              disabled={upsertProject.isPending}
+            >
+              {upsertProject.isPending
+                ? "Saving..."
+                : projectId
+                  ? "Update Project"
+                  : projectStatus === "Published"
+                    ? "Publish Project"
+                    : projectStatus === "Archived"
+                      ? "Save Archived"
+                      : "Save Draft"}
+            </Button>
           </div>
         </form>
       ) : (

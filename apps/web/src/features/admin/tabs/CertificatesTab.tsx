@@ -287,29 +287,6 @@ export function CertificatesTab({
                   Upload your certificate image or PDF and fill in credential details.
                 </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="backup-outline-btn"
-                  disabled={upsertCertificate.isPending}
-                  onClick={() => void cancelCertForm()}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className="backup-primary-btn"
-                  disabled={upsertCertificate.isPending}
-                >
-                  {upsertCertificate.isPending
-                    ? "Saving..."
-                    : certId
-                      ? "Update Certificate"
-                      : "Save Certificate"}
-                </Button>
-              </div>
             </div>
           </div>
 
@@ -532,6 +509,30 @@ export function CertificatesTab({
                 </div>
               </section>
             </div>
+          </div>
+
+          {/* Bottom Form Action Bar */}
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--backup-line)] bg-[var(--backup-surface)] px-5 py-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              className="backup-outline-btn"
+              disabled={upsertCertificate.isPending}
+              onClick={() => void cancelCertForm()}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              className="backup-primary-btn"
+              disabled={upsertCertificate.isPending}
+            >
+              {upsertCertificate.isPending
+                ? "Saving..."
+                : certId
+                  ? "Update Certificate"
+                  : "Save Certificate"}
+            </Button>
           </div>
         </form>
       ) : (
