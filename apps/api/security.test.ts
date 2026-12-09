@@ -12,6 +12,7 @@ import {
   verifyBearerSecret,
 } from "./middleware/security";
 import { safeUrl } from "./controllers/admin/common";
+import { restoreBackupInputSchema } from "./controllers/admin/backup";
 import { createSessionToken, verifySession } from "./services/session";
 
 function mockReq(ip = "203.0.113.10"): TrpcContext["req"] {
@@ -165,6 +166,25 @@ describe("input validation and auth guards", () => {
     const caller = appRouter.createCaller(createContext(null));
     await expect(caller.portfolio.getAdminProjects()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     await expect(caller.portfolio.getAdminBlogPosts()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.portfolio.getBackupOverview()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      caller.portfolio.restoreBackup({ mode: "merge", data: {} })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      caller.portfolio.getMediaRestoreSignature({ folder: "projects", publicId: "demo", resourceType: "image" })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("restoreBackupInputSchema validates content tables and strips unknown users table", () => {
+    const parsed = restoreBackupInputSchema.parse({
+      mode: "merge",
+      data: {
+        users: [{ openId: "attacker", role: "admin" }],
+        skills: [{ name: "Docker", level: "Expert", description: "Containers", category: "DevOps", orderIndex: 0 }],
+      },
+    });
+    expect("users" in parsed.data).toBe(false);
+    expect(parsed.data.skills).toHaveLength(1);
   });
 
   it("returns FORBIDDEN for non-admin authenticated callers on admin procedures", async () => {

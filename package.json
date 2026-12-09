@@ -40,6 +40,7 @@
     "dotenv": "^17.2.2",
     "drizzle-orm": "^0.45.4",
     "express": "^4.21.2",
+    "fflate": "^0.8.4",
     "framer-motion": "^12.23.22",
     "geoip-lite": "^2.0.3",
     "jose": "6.1.0",

@@ -46,6 +46,124 @@ export function createUploadSignature(folder: MediaFolder) {
   };
 }
 
+export type CloudinaryMediaItem = {
+  publicId: string;
+  folder: MediaFolder;
+  filename: string;
+  resourceType: "image" | "raw" | "video";
+  bytes: number;
+  format: string;
+  url: string;
+};
+
+/**
+ * Lists all portfolio media assets stored under CLOUDINARY_FOLDER across image, raw, and video.
+ * Returns { configured: false, items: [], totalBytes: 0 } if Cloudinary credentials are not set.
+ */
+export async function listCloudinaryMedia(): Promise<{
+  configured: boolean;
+  items: CloudinaryMediaItem[];
+  totalBytes: number;
+}> {
+  if (
+    !process.env.CLOUDINARY_CLOUD_NAME?.trim() ||
+    !process.env.CLOUDINARY_API_KEY?.trim() ||
+    !process.env.CLOUDINARY_API_SECRET?.trim()
+  ) {
+    return { configured: false, items: [], totalBytes: 0 };
+  }
+
+  const { baseFolder } = getCloudinaryConfig();
+  const prefix = `${baseFolder}/`;
+  const resourceTypes: Array<"image" | "raw" | "video"> = ["image", "raw", "video"];
+  const items: CloudinaryMediaItem[] = [];
+
+  for (const resourceType of resourceTypes) {
+    try {
+      const res = await cloudinary.api.resources({
+        type: "upload",
+        prefix,
+        resource_type: resourceType,
+        max_results: 500,
+      });
+      const resources = Array.isArray(res?.resources) ? res.resources : [];
+      for (const r of resources) {
+        const fullPublicId = String(r.public_id ?? "");
+        if (!fullPublicId.startsWith(prefix)) continue;
+        const rel = fullPublicId.slice(prefix.length);
+        const slashIdx = rel.indexOf("/");
+        if (slashIdx === -1) continue;
+        const folderCandidate = rel.slice(0, slashIdx);
+        if (!(MEDIA_FOLDERS as readonly string[]).includes(folderCandidate)) continue;
+        const folder = folderCandidate as MediaFolder;
+        const leafId = rel.slice(slashIdx + 1);
+        const format = typeof r.format === "string" ? r.format : "";
+        const filename =
+          resourceType === "raw" || !format || leafId.endsWith(`.${format}`)
+            ? leafId
+            : `${leafId}.${format}`;
+        const url = String(r.secure_url ?? buildCloudinaryDeliveryUrl(folder, filename, resourceType));
+        items.push({
+          publicId: leafId,
+          folder,
+          filename,
+          resourceType,
+          bytes: Number(r.bytes ?? 0),
+          format,
+          url,
+        });
+      }
+    } catch (err) {
+      console.warn(`[Cloudinary] Failed to list ${resourceType} resources:`, err);
+    }
+  }
+
+  const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
+  return { configured: true, items, totalBytes };
+}
+
+/**
+ * Generates a signed upload payload that preserves the exact public_id inside
+ * <CLOUDINARY_FOLDER>/<folder> so restored media keeps existing /media/... URLs working.
+ */
+export function createRestoreUploadSignature(params: {
+  folder: MediaFolder;
+  publicId: string;
+  resourceType: "image" | "raw" | "video";
+  overwrite: boolean;
+}) {
+  const { cloudName, apiKey, apiSecret, baseFolder } = getCloudinaryConfig();
+  const cleanPublicId = params.publicId.replace(/^\/+|\/+$/g, "");
+  if (!cleanPublicId || cleanPublicId.includes("..")) {
+    throw new Error("Invalid media publicId");
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const targetFolder = `${baseFolder}/${params.folder}`;
+  const overwriteStr = params.overwrite ? "true" : "false";
+
+  const signature = cloudinary.utils.api_sign_request(
+    {
+      timestamp,
+      folder: targetFolder,
+      public_id: cleanPublicId,
+      overwrite: overwriteStr,
+    },
+    apiSecret
+  );
+
+  return {
+    signature,
+    timestamp,
+    cloudName,
+    apiKey,
+    folder: targetFolder,
+    publicId: cleanPublicId,
+    resourceType: params.resourceType,
+    overwrite: overwriteStr,
+  };
+}
+
 export type CloudinaryAssetRef = {
   publicId: string;
   resourceType: "image" | "raw" | "video";
