@@ -15,8 +15,8 @@ React (Vite) client + Express/tRPC API + Supabase PostgreSQL (Drizzle) + Cloudin
 ```bash
 cp example.env .env        # fill in values (never commit .env)
 npm ci
-npm run dev:server         # API on :3001
-npm run dev:client         # SPA on :3000
+npm run dev                # starts API (:3001, auto-restart) + SPA (:3000, HMR)
+# Or run individually: npm run dev:server / npm run dev:client
 ```
 
 ## Admin password

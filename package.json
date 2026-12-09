@@ -4,6 +4,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "dev": "node scripts/dev.mjs",
     "dev:client": "vite --config apps/web/vite.config.ts",
     "dev:server": "tsx watch apps/api/index.ts",
     "build:client": "vite build --config apps/web/vite.config.ts",
