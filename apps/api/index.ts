@@ -8,7 +8,7 @@ import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./servic
 import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
 import cors from "cors";
 import { Readable } from "node:stream";
-import { getAllowedOrigins, securityHeaders, verifyBearerSecret } from "./middleware/security";
+import { consumeRateLimit, getAllowedOrigins, securityHeaders, verifyBearerSecret } from "./middleware/security";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -26,7 +26,12 @@ app.use(cors({
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
 // Readiness check (verifies PostgreSQL connectivity)
-app.get("/api/health/ready", async (_req, res) => {
+app.get("/api/health/ready", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!consumeRateLimit(`health-ready:${ip}`, 30, 60_000)) {
+    return res.status(429).json({ ok: false, error: "Too many requests" });
+  }
   try {
     const { getDb } = await import("./models/db");
     const { sql } = await import("drizzle-orm");

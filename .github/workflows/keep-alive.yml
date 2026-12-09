@@ -1,0 +1,32 @@
+name: Keep-Alive & Health Check
+
+on:
+  schedule:
+    # Ping every 12 hours to keep Supabase free-tier active and alert on downtime
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    name: Ping /api/health/ready
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify SITE_URL variable is set
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "SITE_URL repository variable is not set."
+            echo "Set it in GitHub: Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL"
+            exit 1
+          fi
+
+      - name: Check /api/health/ready
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          BASE_URL="${SITE_URL%/}"
+          echo "Checking ${BASE_URL}/api/health/ready ..."
+          curl -fsS --max-time 20 --retry 2 --retry-delay 5 "${BASE_URL}/api/health/ready"
+          echo ""
