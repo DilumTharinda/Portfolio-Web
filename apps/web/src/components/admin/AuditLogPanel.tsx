@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
@@ -15,8 +14,9 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import {
-  Activity, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, ExternalLink,
-  FileText, Folder, Layers, MapPin, RefreshCw, ShieldCheck, SlidersHorizontal, UserRound,
+  Activity, AlertCircle, ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
+  ClipboardList, Clock, Download, ExternalLink, FileText, Folder, Globe, Hash, Layers,
+  LayoutGrid, MapPin, Monitor, RefreshCw, ShieldCheck, SlidersHorizontal, UserRound, XCircle, Zap,
 } from "lucide-react";
 
 const categories = ["authentication", "content", "media", "messages", "backups", "access", "system"] as const;
@@ -81,8 +81,8 @@ export function AuditLogPanel() {
     { ...filters, page, pageSize },
     {
       placeholderData: previous => previous,
-      staleTime: 10_000,
-      refetchInterval: selectedId === null ? 30_000 : false,
+      staleTime: 0,
+      refetchInterval: selectedId === null ? 5_000 : false,
       refetchIntervalInBackground: false,
     },
   );
@@ -199,8 +199,8 @@ export function AuditLogPanel() {
             </div>
           </div>
           <div className="audit-header-actions">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-muted-foreground" />
+            <label className="audit-retention-control" title="Audit log retention period">
+              <Clock className="h-4 w-4 shrink-0 opacity-80" />
               <select
                 aria-label="Audit log retention policy"
                 value={currentRetention}
@@ -209,13 +209,13 @@ export function AuditLogPanel() {
                   const val = event.target.value as RetentionPolicy;
                   if (retentionOptions.some(o => o.value === val)) handleRetentionSelect(val);
                 }}
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
               >
                 {retentionOptions.map(opt => (
                   <option key={opt.value} value={opt.value}>Keep: {opt.label}</option>
                 ))}
               </select>
-            </div>
+              <ChevronDown className="pointer-events-none h-3.5 w-3.5 shrink-0 opacity-70" />
+            </label>
             <Button type="button" variant="outline" onClick={() => void refreshAuditLog()} disabled={logs.isFetching || selectedEntry.isFetching}>
               <RefreshCw className={`h-4 w-4 ${(logs.isFetching || selectedEntry.isFetching) ? "animate-spin" : ""}`} />
               <span>Refresh</span>
@@ -421,70 +421,257 @@ export function AuditLogPanel() {
 
             </>
           ) : (
-        <Card>
-          <CardHeader className="flex flex-row items-start justify-between gap-4">
-            <div>
-              <CardTitle>Audit Event #{selectedId}</CardTitle>
-              <CardDescription>Read-only event detail</CardDescription>
-            </div>
-            <Button type="button" variant="outline" onClick={() => setSelectedId(null)}>
-              <ChevronLeft className="mr-2 h-4 w-4" />
-              Back to audit list
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {selectedEntry.isLoading ? (
-              <p>Loading event details…</p>
-            ) : selectedEntry.isError ? (
-              <p className="text-destructive">Could not load event: {selectedEntry.error.message}</p>
-            ) : selectedEntry.data ? (
-              <dl className="grid gap-4 sm:grid-cols-2">
-                {Object.entries({
-                  Time: formatDate(selectedEntry.data.occurredAt),
-                  Actor: selectedEntry.data.actorName || selectedEntry.data.actorIdentifier || selectedEntry.data.actorType,
-                  Action: selectedEntry.data.action,
-                  Category: selectedEntry.data.category,
-                  Severity: selectedEntry.data.severity,
-                  Outcome: selectedEntry.data.outcome,
-                  "IP address": selectedEntry.data.ipAddress,
-                  Location: [selectedEntry.data.geoCity, selectedEntry.data.geoRegion, selectedEntry.data.geoCountry].filter(Boolean).join(", "),
-                  "User agent": selectedEntry.data.userAgent,
-                  "Request ID": selectedEntry.data.requestId,
-                  "Changed fields": selectedEntry.data.changedFields,
-                  "Before data": selectedEntry.data.beforeData,
-                  "After data": selectedEntry.data.afterData,
-                  "Additional details": selectedEntry.data.details,
-                }).map(([label, value]) => (
-                  <div key={label} className="min-w-0">
-                    <dt className="text-sm font-semibold text-muted-foreground">{label}</dt>
-                    <dd className="mt-1 break-words text-sm">
-                      {value == null || value === "" ? "—" : typeof value === "object" ? (
-                        <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>
-                      ) : String(value)}
-                    </dd>
+            <div className="audit-detail-view">
+              <div className="audit-detail-header">
+                <div className="audit-detail-title-group">
+                  <span className="audit-detail-title-icon">
+                    <ClipboardList />
+                  </span>
+                  <div className="min-w-0">
+                    <h2>Audit Details</h2>
+                    <p>Detailed information about this audit event.</p>
                   </div>
-                ))}
-              </dl>
-            ) : null}
-          </CardContent>
-        </Card>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="audit-detail-back-button"
+                  onClick={() => setSelectedId(null)}
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to audit list</span>
+                </Button>
+              </div>
+
+              <div className="audit-detail-body">
+                {selectedEntry.isLoading ? (
+                  <div className="grid gap-5 py-2 md:grid-cols-2" aria-label="Loading event details">
+                    {Array.from({ length: 8 }, (_, index) => (
+                      <div key={index} className="h-12 animate-pulse rounded-lg bg-muted/60" />
+                    ))}
+                  </div>
+                ) : selectedEntry.isError ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-6 text-sm text-destructive">
+                    Could not load event: {selectedEntry.error.message}
+                  </div>
+                ) : selectedEntry.data ? (() => {
+                  const detail = selectedEntry.data;
+                  const locationText = [detail.geoCity, detail.geoRegion, detail.geoCountry].filter(Boolean).join(", ");
+                  const actorText = detail.actorName || detail.actorIdentifier || detail.actorType;
+                  const changedList = Array.isArray(detail.changedFields) ? detail.changedFields.filter(Boolean) : [];
+                  const hasBefore = detail.beforeData != null && Object.keys(detail.beforeData as Record<string, unknown>).length > 0;
+                  const hasAfter = detail.afterData != null && Object.keys(detail.afterData as Record<string, unknown>).length > 0;
+                  const detailObj = detail.details && typeof detail.details === "object"
+                    ? detail.details as Record<string, unknown>
+                    : null;
+                  const detailInput = detailObj?.input && typeof detailObj.input === "object"
+                    ? detailObj.input as Record<string, unknown>
+                    : null;
+                  const extraDetails = detailObj
+                    ? Object.fromEntries(
+                        Object.entries(detailObj).filter(([k, v]) => {
+                          if (k === "input" && detailInput && Object.keys(detailInput).length === 0) return false;
+                          return v != null;
+                        }),
+                      )
+                    : null;
+                  const hasExtraDetails = extraDetails !== null && Object.keys(extraDetails).length > 0;
+                  const hasAnyChangeSummary = changedList.length > 0 || hasBefore || hasAfter || hasExtraDetails;
+
+                  return (
+                    <>
+                      <div className="audit-detail-grid">
+                        {/* Left column */}
+                        <div className="audit-detail-column">
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><Clock /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Time</span>
+                              <span className="audit-detail-value">{formatDate(detail.occurredAt)}</span>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><Zap /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Action</span>
+                              <span className="audit-detail-value audit-detail-mono">{detail.action}</span>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><AlertCircle /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Severity</span>
+                              <div className="audit-detail-badge-wrap">
+                                <span className={`audit-detail-pill ${getSeverityStyle(detail.severity)}`}>
+                                  {detail.severity === "normal" ? <Check className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
+                                  <span className="capitalize">{detail.severity}</span>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><Globe /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">IP Address</span>
+                              <span className="audit-detail-value audit-detail-mono">{detail.ipAddress || "—"}</span>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><Monitor /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">User Agent</span>
+                              <span className="audit-detail-value audit-detail-ua">{detail.userAgent || "—"}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right column */}
+                        <div className="audit-detail-column">
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><UserRound /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Actor</span>
+                              <span className="audit-detail-value">
+                                {actorText}
+                                {detail.actorRole && detail.actorRole !== actorText ? (
+                                  <span className="audit-detail-subvalue"> · {detail.actorRole}</span>
+                                ) : null}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><LayoutGrid /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Category</span>
+                              <span className="audit-detail-value capitalize">{detail.category}</span>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><Check /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Outcome</span>
+                              <div className="audit-detail-badge-wrap">
+                                <span
+                                  className={`audit-detail-pill ${
+                                    detail.outcome === "success"
+                                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                      : "bg-red-500/12 text-red-600 dark:text-red-400"
+                                  }`}
+                                >
+                                  {detail.outcome === "success" ? <Check className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+                                  <span>{detail.outcome}</span>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><MapPin /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Location</span>
+                              <span className="audit-detail-value">{locationText || "—"}</span>
+                            </div>
+                          </div>
+
+                          <div className="audit-detail-row">
+                            <span className="audit-detail-icon"><Hash /></span>
+                            <div className="audit-detail-field">
+                              <span className="audit-detail-label">Request ID</span>
+                              <span className="audit-detail-value audit-detail-mono break-all">{detail.requestId || "—"}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="audit-change-summary">
+                        <div className="audit-change-summary-head">
+                          <span className="audit-change-summary-icon"><FileText /></span>
+                          <div className="min-w-0 flex-1">
+                            <h3>Change Summary</h3>
+                            {!hasAnyChangeSummary ? (
+                              <p className="audit-change-summary-empty">No specific changes were recorded for this event.</p>
+                            ) : (
+                              <p className="audit-change-summary-empty">
+                                {detail.resourceType ? `Resource: ${detail.resourceType}${detail.resourceId ? ` #${detail.resourceId}` : ""}` : "Recorded payload and field snapshots for this event."}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {hasAnyChangeSummary && (
+                          <div className="audit-change-summary-content">
+                            {changedList.length > 0 && (
+                              <div className="audit-change-block">
+                                <span className="audit-change-block-label">Changed Fields</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {changedList.map(field => (
+                                    <span key={String(field)} className="audit-change-chip">{String(field)}</span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {(hasBefore || hasAfter) && (
+                              <div className="grid gap-3 md:grid-cols-2">
+                                {hasBefore && (
+                                  <div className="audit-change-block">
+                                    <span className="audit-change-block-label">Before Data</span>
+                                    <pre className="audit-change-pre">{JSON.stringify(detail.beforeData, null, 2)}</pre>
+                                  </div>
+                                )}
+                                {hasAfter && (
+                                  <div className="audit-change-block">
+                                    <span className="audit-change-block-label">After Data</span>
+                                    <pre className="audit-change-pre">{JSON.stringify(detail.afterData, null, 2)}</pre>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {hasExtraDetails && (
+                              <div className="audit-change-block">
+                                <span className="audit-change-block-label">Additional Details</span>
+                                <pre className="audit-change-pre">{JSON.stringify(extraDetails, null, 2)}</pre>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })() : null}
+              </div>
+            </div>
           )}
         </div>
       </section>
 
       <Dialog open={pendingRetention !== null} onOpenChange={open => { if (!open) setPendingRetention(null); }}>
-        <DialogContent>
+        <DialogContent className="border-border bg-card text-card-foreground sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Update Audit Log Retention?</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-foreground">Update Audit Log Retention?</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
               Setting retention to{" "}
-              <strong>{retentionOptions.find(o => o.value === pendingRetention)?.label}</strong> will
-              immediately delete any audit log records older than that period, and automatically clean up
+              <strong className="font-semibold text-foreground">
+                {retentionOptions.find(o => o.value === pendingRetention)?.label}
+              </strong>{" "}
+              will immediately delete any audit log records older than that period, and automatically clean up
               expired records every day.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingRetention(null)}>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="border-border bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground"
+              onClick={() => setPendingRetention(null)}
+            >
               Cancel
             </Button>
             <Button type="button" variant="destructive" onClick={confirmRetentionChange} disabled={updateRetention.isPending}>
