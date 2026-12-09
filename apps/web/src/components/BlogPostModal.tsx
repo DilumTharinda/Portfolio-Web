@@ -40,6 +40,14 @@ function getAttachmentBadge(kind: BlogAttachmentKind) {
   }
 }
 
+function getAttachmentThumbSrc(att: BlogAttachment): string | null {
+  if (att.kind === "image") return att.url;
+  if (att.kind === "pdf" && att.url.startsWith("/media/") && !att.url.includes("rt=raw")) {
+    return att.url.includes("?") ? `${att.url}&preview=1` : `${att.url}?preview=1`;
+  }
+  return null;
+}
+
 export type BlogPostItem = {
   id: number;
   title: string;
@@ -101,6 +109,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
   const [commentSort, setCommentSort] = useState<"newest" | "top">("newest");
   const [commentReactions, setCommentReactions] = useState<Record<number, ReactionChoice>>({});
   const [commentCounts, setCommentCounts] = useState<Record<number, { likes: number; dislikes: number }>>({});
+  const [failedAttachmentThumbs, setFailedAttachmentThumbs] = useState<Record<string, boolean>>({});
 
   const utils = trpc.useUtils();
 
@@ -304,42 +313,46 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
                 <span>Attached Files ({post.attachments.length})</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {post.attachments.map((att) => (
-                  <a
-                    key={att.url}
-                    href={att.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3 transition-colors hover:border-primary/40 hover:bg-muted/60"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {att.kind === "image" ? (
-                        <img
-                          src={att.url}
-                          alt={att.name}
-                          loading="lazy"
-                          className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover"
-                        />
-                      ) : (
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-[11px] font-bold tracking-wider text-foreground">
-                          {getAttachmentBadge(att.kind)}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors" title={att.name}>
-                          {att.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {getAttachmentBadge(att.kind)}
-                          {att.size > 0 ? ` · ${formatAttachmentBytes(att.size)}` : ""}
-                        </p>
+                {post.attachments.map((att) => {
+                  const thumbSrc = !failedAttachmentThumbs[att.url] ? getAttachmentThumbSrc(att) : null;
+                  return (
+                    <a
+                      key={att.url}
+                      href={att.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3 transition-colors hover:border-primary/40 hover:bg-muted/60"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {thumbSrc ? (
+                          <img
+                            src={thumbSrc}
+                            alt={att.name}
+                            loading="lazy"
+                            className="h-11 w-11 shrink-0 rounded-lg border border-border bg-white object-cover"
+                            onError={() => setFailedAttachmentThumbs(prev => ({ ...prev, [att.url]: true }))}
+                          />
+                        ) : (
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-[11px] font-bold tracking-wider text-foreground">
+                            {getAttachmentBadge(att.kind)}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors" title={att.name}>
+                            {att.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {getAttachmentBadge(att.kind)}
+                            {att.size > 0 ? ` · ${formatAttachmentBytes(att.size)}` : ""}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground group-hover:text-foreground">
-                      <Download className="w-4 h-4" />
-                    </span>
-                  </a>
-                ))}
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground group-hover:text-foreground">
+                        <Download className="w-4 h-4" />
+                      </span>
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}

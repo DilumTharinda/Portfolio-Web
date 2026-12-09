@@ -571,7 +571,7 @@ export function ProjectsTab({
                       <img
                         src={projectImageUrl}
                         alt="Project preview"
-                        className="aspect-[16/9] w-full object-cover"
+                        className="block h-auto w-full object-contain"
                         onError={() => setCoverPreviewError(true)}
                       />
                     )}
@@ -620,7 +620,7 @@ export function ProjectsTab({
           </div>
 
           {/* Bottom Form Action Bar */}
-          <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--backup-line)] bg-[var(--backup-surface)] px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
@@ -1005,16 +1005,16 @@ export function ProjectsTab({
 
               {featuredProject ? (
                 <div className="flex flex-1 flex-col space-y-3.5 p-4">
-                  <div className="relative aspect-[16/9] overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
+                  <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
                     {featuredProject.imageUrl && !failedImages[featuredProject.id] ? (
                       <img
                         src={featuredProject.imageUrl}
                         alt={featuredProject.title}
-                        className="h-full w-full object-cover"
+                        className="block h-auto w-full object-contain"
                         onError={() => setFailedImages(prev => ({ ...prev, [featuredProject.id]: true }))}
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center">
+                      <div className="flex aspect-[16/9] w-full items-center justify-center">
                         <FolderGit2 className="h-10 w-10 text-[var(--backup-muted)]/50" />
                       </div>
                     )}

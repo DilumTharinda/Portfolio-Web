@@ -111,6 +111,13 @@ function isPdfFile(item: { format?: string; filename: string }) {
   return (item.format ?? "").toLowerCase() === "pdf" || item.filename.toLowerCase().endsWith(".pdf");
 }
 
+function getMediaPreviewSrc(item: { url: string; resourceType: string; format?: string; filename: string }) {
+  if (isPdfFile(item) && item.resourceType === "image" && item.url.startsWith("/media/")) {
+    return item.url.includes("?") ? `${item.url}&preview=1` : `${item.url}?preview=1`;
+  }
+  return item.url;
+}
+
 function formatPreviewCell(value: unknown): string {
   if (value == null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -1005,26 +1012,27 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                 {previewFolder.items.map(item => {
-                  const showImage = isPreviewableImage(item) && !failedPreviewUrls[item.url];
                   const isPdf = isPdfFile(item);
+                  const canPreviewPdf = isPdf && item.resourceType === "image" && item.url.startsWith("/media/");
+                  const showImage = (isPreviewableImage(item) || canPreviewPdf) && !failedPreviewUrls[item.url];
                   return (
                     <div
                       key={`${item.folder}/${item.filename}`}
                       className="flex flex-col overflow-hidden rounded-lg border border-border bg-background"
                     >
-                      <div className="flex aspect-video items-center justify-center overflow-hidden bg-muted/50">
+                      <div className="flex items-center justify-center overflow-hidden bg-muted/50">
                         {showImage ? (
                           <img
-                            src={item.url}
+                            src={getMediaPreviewSrc(item)}
                             alt={item.filename}
                             loading="lazy"
-                            className="h-full w-full object-cover"
+                            className="block h-auto max-h-56 w-full bg-white object-contain"
                             onError={() =>
                               setFailedPreviewUrls(prev => (prev[item.url] ? prev : { ...prev, [item.url]: true }))
                             }
                           />
                         ) : (
-                          <div className="flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
+                          <div className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 text-muted-foreground">
                             <FileText className="h-8 w-8" />
                             <span className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground">
                               {isPdf ? "PDF Document" : (item.format || "File").toUpperCase()}

@@ -96,6 +96,14 @@ function attachmentBadgeLabel(kind: BlogAttachmentKind) {
   }
 }
 
+function getAttachmentPreviewSrc(att: BlogAttachment): string | null {
+  if (att.kind === "image") return att.url;
+  if (att.kind === "pdf" && att.url.startsWith("/media/") && !att.url.includes("rt=raw")) {
+    return att.url.includes("?") ? `${att.url}&preview=1` : `${att.url}?preview=1`;
+  }
+  return null;
+}
+
 function formatBytes(bytes: number) {
   if (!bytes || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
@@ -117,6 +125,7 @@ export function BlogTab({
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"latest" | "likes" | "comments" | "title">("latest");
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+  const [failedAttachmentThumbs, setFailedAttachmentThumbs] = useState<Record<string, boolean>>({});
   const [coverPreviewError, setCoverPreviewError] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminBlogPost | null>(null);
 
@@ -748,7 +757,7 @@ export function BlogTab({
                       <img
                         src={blogCoverImage}
                         alt="Cover preview"
-                        className="aspect-[16/9] w-full object-cover"
+                        className="block h-auto w-full object-contain"
                         onError={() => setCoverPreviewError(true)}
                       />
                     )}
@@ -796,23 +805,26 @@ export function BlogTab({
 
                 {blogAttachments.length > 0 && (
                   <div className="space-y-2">
-                    {blogAttachments.map(att => (
-                      <div
-                        key={att.url}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          {att.kind === "image" ? (
-                            <img
-                              src={att.url}
-                              alt={att.name}
-                              className="h-9 w-9 shrink-0 rounded border border-[var(--backup-line)] object-cover"
-                            />
-                          ) : (
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[10px] font-bold tracking-wider text-[var(--backup-text)]">
-                              {attachmentBadgeLabel(att.kind)}
-                            </span>
-                          )}
+                    {blogAttachments.map(att => {
+                      const thumbSrc = !failedAttachmentThumbs[att.url] ? getAttachmentPreviewSrc(att) : null;
+                      return (
+                        <div
+                          key={att.url}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {thumbSrc ? (
+                              <img
+                                src={thumbSrc}
+                                alt={att.name}
+                                className="h-9 w-9 shrink-0 rounded border border-[var(--backup-line)] bg-white object-cover"
+                                onError={() => setFailedAttachmentThumbs(prev => ({ ...prev, [att.url]: true }))}
+                              />
+                            ) : (
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[10px] font-bold tracking-wider text-[var(--backup-text)]">
+                                {attachmentBadgeLabel(att.kind)}
+                              </span>
+                            )}
                           <div className="min-w-0">
                             <p className="truncate text-[0.8125rem] font-medium text-[var(--backup-text)]" title={att.name}>
                               {att.name}
@@ -840,7 +852,8 @@ export function BlogTab({
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -848,7 +861,7 @@ export function BlogTab({
           </div>
 
           {/* Bottom Form Action Bar */}
-          <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--backup-line)] bg-[var(--backup-surface)] px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
@@ -1182,16 +1195,16 @@ export function BlogTab({
 
                 {featuredPost ? (
                   <div className="flex flex-1 flex-col p-4 space-y-3.5">
-                    <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] aspect-[16/9]">
+                    <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
                       {featuredPost.coverImage && !failedImages[featuredPost.id] ? (
                         <img
                           src={featuredPost.coverImage}
                           alt={featuredPost.title}
-                          className="h-full w-full object-cover"
+                          className="block h-auto w-full object-contain"
                           onError={() => setFailedImages(prev => ({ ...prev, [featuredPost.id]: true }))}
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center">
+                        <div className="flex aspect-[16/9] w-full items-center justify-center">
                           <FileText className="h-10 w-10 text-[var(--backup-muted)]/50" />
                         </div>
                       )}
