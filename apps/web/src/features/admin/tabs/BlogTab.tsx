@@ -24,23 +24,33 @@ import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import {
+  Archive,
   ArrowLeft,
-  Check,
+  ArrowRight,
+  Bold,
+  BookOpen,
+  Calendar,
   Clock,
+  Code,
   ExternalLink,
   Eye,
   FileText,
+  Heading2,
   Image as ImageIcon,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
   MessageSquare,
   Paperclip,
   Pencil,
   Plus,
+  Quote,
   Search,
   Send,
   ThumbsDown,
   ThumbsUp,
   Trash2,
-  Upload,
 } from "lucide-react";
 
 type AdminBlogPost = RouterOutputs["portfolio"]["getAdminBlogPosts"][number];
@@ -123,6 +133,7 @@ export function BlogTab({
   const [blogAttachments, setBlogAttachments] = useState<BlogAttachment[]>([]);
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [blogReadTime, setBlogReadTime] = useState("");
   const [blogStatus, setBlogStatus] = useState<BlogStatus>("Published");
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
@@ -178,6 +189,24 @@ export function BlogTab({
     setBlogStatus(resolveStatus(post));
     setEditorMode("write");
     setView("form");
+  };
+
+  const insertMarkdown = (before: string, after = "", placeholder = "text") => {
+    const textarea = contentTextareaRef.current;
+    if (!textarea) {
+      setBlogContent(prev => `${prev}${before}${placeholder}${after}`);
+      return;
+    }
+    const start = textarea.selectionStart ?? blogContent.length;
+    const end = textarea.selectionEnd ?? blogContent.length;
+    const selected = blogContent.slice(start, end) || placeholder;
+    const next = `${blogContent.slice(0, start)}${before}${selected}${after}${blogContent.slice(end)}`;
+    setBlogContent(next);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const cursorStart = start + before.length;
+      textarea.setSelectionRange(cursorStart, cursorStart + selected.length);
+    });
   };
 
   const handleUploadAttachments = async (fileList: FileList | null) => {
@@ -257,7 +286,6 @@ export function BlogTab({
 
   const handleRemoveAttachment = async (target: BlogAttachment) => {
     setBlogAttachments(prev => prev.filter(item => item.url !== target.url));
-    // If creating a new post, clean up from storage right away; for existing posts, cleanup runs on Save
     if (!blogId) {
       await deleteMediaByUrl.mutateAsync({ url: target.url }).catch(() => {});
     }
@@ -265,7 +293,7 @@ export function BlogTab({
 
   const upsertBlogPost = trpc.portfolio.upsertBlogPost.useMutation({
     onSuccess: () => {
-      toast.success(blogId ? "Blog post updated" : "Blog post created");
+      toast.success(blogId ? "Blog post updated" : "Blog post saved");
       void refetchBlog();
       resetForm();
       setView("list");
@@ -328,6 +356,16 @@ export function BlogTab({
       });
   }, [blogPosts, search, statusFilter, categoryFilter, sortBy]);
 
+  const featuredPost = useMemo(() => {
+    return (
+      filteredPosts.find(p => resolveStatus(p) === "Published") ??
+      filteredPosts[0] ??
+      blogPosts.find(p => resolveStatus(p) === "Published") ??
+      blogPosts[0] ??
+      null
+    );
+  }, [filteredPosts, blogPosts]);
+
   const filteredComments = useMemo(() => {
     const list = commentsQuery.data ?? [];
     const q = commentSearch.trim().toLowerCase();
@@ -337,8 +375,14 @@ export function BlogTab({
     );
   }, [commentsQuery.data, commentSearch]);
 
-  const handleSavePost = (e: React.FormEvent) => {
-    e.preventDefault();
+  const parsedTagPills = useMemo(() => {
+    return blogTags
+      .split(",")
+      .map(t => t.trim())
+      .filter(Boolean);
+  }, [blogTags]);
+
+  const submitPost = (overrideStatus?: BlogStatus) => {
     if (!blogTitle.trim() || !blogSummary.trim() || !blogContent.trim()) {
       toast.error("Title, Category, Summary, and Content are required");
       return;
@@ -354,9 +398,14 @@ export function BlogTab({
       coverImage: blogCoverImage.trim() || null,
       externalUrl: blogExternalUrl.trim() || null,
       attachments: blogAttachments,
-      status: blogStatus,
+      status: overrideStatus ?? blogStatus,
       readTime: blogReadTime.trim() || estimateReadTime(blogContent),
     });
+  };
+
+  const handleSavePost = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitPost();
   };
 
   const handleReplySubmit = (e: React.FormEvent) => {
@@ -370,507 +419,334 @@ export function BlogTab({
 
   return (
     <div className="backup-page space-y-4">
-      {/* Header Banner */}
-      <div className="backup-hero-header">
-        <div className="backup-hero-title">
-          <span className="backup-hero-icon">
-            <FileText />
-          </span>
-          <div className="min-w-0">
-            <h2>Blog Posts</h2>
-            <p>Write, organize, and publish articles, and manage reader comments.</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {view !== "form" && (
-            <div className="inline-flex rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5">
+      {/* CREATE / EDIT POST VIEW */}
+      {view === "form" ? (
+        <form onSubmit={handleSavePost} className="space-y-4">
+          {/* Top Action Header (Matches Mockups 2 & 3) */}
+          <div className="space-y-3">
+            <div>
               <button
                 type="button"
-                onClick={() => setView("list")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  view === "list"
-                    ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                    : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                }`}
+                onClick={() => {
+                  resetForm();
+                  setView("list");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-surface)] px-3 py-1.5 text-xs font-medium text-[var(--backup-text)] transition-colors hover:bg-[var(--backup-soft)]"
               >
-                Posts ({stats.total})
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("comments")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  view === "comments"
-                    ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                    : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                }`}
-              >
-                Comments ({stats.totalComments})
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to Posts</span>
               </button>
             </div>
-          )}
-          {view === "form" ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="backup-outline-btn"
-              onClick={() => {
-                resetForm();
-                setView("list");
-              }}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back to Posts</span>
-            </Button>
-          ) : (
-            <Button type="button" className="backup-primary-btn" onClick={openCreateForm}>
-              <Plus className="h-4 w-4" />
-              <span>New Blog Post</span>
-            </Button>
-          )}
-        </div>
-      </div>
 
-      {/* 4 Stat Cards */}
-      <div className="backup-stats-grid">
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><FileText /></span>
-          <div className="min-w-0">
-            <strong>{stats.total}</strong>
-            <span>Total Articles</span>
-          </div>
-        </div>
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><Check /></span>
-          <div className="min-w-0">
-            <strong>{stats.published}</strong>
-            <span>Published</span>
-          </div>
-        </div>
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><Pencil /></span>
-          <div className="min-w-0">
-            <strong>{stats.drafts} / {stats.archived}</strong>
-            <span>Drafts / Archived</span>
-          </div>
-        </div>
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><MessageSquare /></span>
-          <div className="min-w-0">
-            <strong>{stats.totalComments}</strong>
-            <span>Comments · {stats.totalLikes} likes</span>
-          </div>
-        </div>
-      </div>
-
-      {/* POSTS LIST VIEW */}
-      {view === "list" && (
-        <section className="backup-panel">
-          <div className="flex flex-col gap-3 border-b border-[var(--backup-line)] p-4 md:flex-row md:items-center">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--backup-muted)]" />
-              <Input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search posts by title, tag, or summary..."
-                className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] pl-9 text-sm text-[var(--backup-text)]"
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:flex md:items-center">
-              <Select value={statusFilter} onValueChange={(v: "all" | BlogStatus) => setStatusFilter(v)}>
-                <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[135px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="Published">Published</SelectItem>
-                  <SelectItem value="Draft">Draft</SelectItem>
-                  <SelectItem value="Archived">Archived</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[175px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  {BLOG_CATEGORIES.map(cat => (
-                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={sortBy} onValueChange={(v: "latest" | "likes" | "comments" | "title") => setSortBy(v)}>
-                <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[145px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="latest">Latest First</SelectItem>
-                  <SelectItem value="likes">Most Liked</SelectItem>
-                  <SelectItem value="comments">Most Discussed</SelectItem>
-                  <SelectItem value="title">Title A-Z</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {filteredPosts.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[var(--backup-muted)]">
-              {blogPosts.length === 0
-                ? "No blog posts yet. Click \"New Blog Post\" to publish your first article."
-                : "No blog posts match your current filters."}
-            </div>
-          ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="backup-scroll hidden overflow-x-auto md:block">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--backup-line)] bg-[var(--backup-soft)] text-[11px] font-semibold uppercase tracking-wider text-[var(--backup-muted)]">
-                      <th className="px-4 py-2.5">Article</th>
-                      <th className="px-3 py-2.5">Category</th>
-                      <th className="px-3 py-2.5">Status</th>
-                      <th className="px-3 py-2.5">Engagement</th>
-                      <th className="px-3 py-2.5">Date</th>
-                      <th className="px-4 py-2.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--backup-line)]">
-                    {filteredPosts.map(post => {
-                      const status = resolveStatus(post);
-                      const isPublished = status === "Published";
-                      const showImg = Boolean(post.coverImage && !failedImages[post.id]);
-                      return (
-                        <tr
-                          key={post.id}
-                          onClick={() => openEditForm(post)}
-                          className="cursor-pointer transition-colors hover:bg-[var(--backup-soft)]/60"
-                        >
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-3">
-                              <div className="flex h-11 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)]">
-                                {showImg ? (
-                                  <img
-                                    src={post.coverImage!}
-                                    alt={post.title}
-                                    className="h-full w-full object-cover"
-                                    onError={() => setFailedImages(prev => ({ ...prev, [post.id]: true }))}
-                                  />
-                                ) : (
-                                  <ImageIcon className="h-4 w-4 text-[var(--backup-muted)]" />
-                                )}
-                              </div>
-                              <div className="min-w-0 max-w-md">
-                                <p className="truncate font-semibold text-[var(--backup-text)]">{post.title}</p>
-                                <p className="truncate text-xs text-[var(--backup-muted)]">{post.summary}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-3">
-                            <span className="inline-flex rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-xs font-medium text-[var(--backup-text)]">
-                              {normalizeBlogCategory(post.category)}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-3">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                status === "Published"
-                                  ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                                  : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
-                              }`}
-                            >
-                              {status}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--backup-muted)]">
-                            <div className="flex items-center gap-3">
-                              <span className="inline-flex items-center gap-1" title="Likes">
-                                <ThumbsUp className="h-3.5 w-3.5" /> {post.likes ?? 0}
-                              </span>
-                              <span className="inline-flex items-center gap-1" title="Dislikes">
-                                <ThumbsDown className="h-3.5 w-3.5" /> {post.dislikes ?? 0}
-                              </span>
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 hover:text-[var(--backup-text)]"
-                                title="View comments"
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  setCommentPostFilter(String(post.id));
-                                  setView("comments");
-                                }}
-                              >
-                                <MessageSquare className="h-3.5 w-3.5" /> {post.commentCount ?? 0}
-                              </button>
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--backup-muted)]">
-                            {new Date(post.createdAt).toLocaleDateString()}
-                          </td>
-                          <td
-                            className="whitespace-nowrap px-4 py-3 text-right"
-                            onClick={e => e.stopPropagation()}
-                          >
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                                disabled={!isPublished}
-                                title={isPublished ? "Open published article" : "Publish to open"}
-                                onClick={() => window.open(`/?blog=${encodeURIComponent(post.slug)}#blog`, "_blank", "noopener,noreferrer")}
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                                title="Moderate comments"
-                                onClick={() => {
-                                  setCommentPostFilter(String(post.id));
-                                  setView("comments");
-                                }}
-                              >
-                                <MessageSquare className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                                title="Edit article"
-                                onClick={() => openEditForm(post)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-[var(--backup-muted)] hover:text-destructive"
-                                title="Delete article"
-                                onClick={() => setDeleteTarget(post)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-xl font-bold tracking-tight text-[var(--backup-text)] sm:text-2xl">
+                    {blogId ? "Edit Blog Post" : "Add Blog Post"}
+                  </h2>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      blogStatus === "Published"
+                        ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                        : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
+                    }`}
+                  >
+                    {blogStatus}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-[var(--backup-muted)]">
+                  Fill in article details, choose a category, and write Markdown content.
+                </p>
               </div>
 
-              {/* Mobile Cards */}
-              <div className="divide-y divide-[var(--backup-line)] md:hidden">
-                {filteredPosts.map(post => {
-                  const status = resolveStatus(post);
-                  const isPublished = status === "Published";
-                  const showImg = Boolean(post.coverImage && !failedImages[post.id]);
-                  return (
-                    <div
-                      key={post.id}
-                      onClick={() => openEditForm(post)}
-                      className="cursor-pointer space-y-3 p-4 transition-colors hover:bg-[var(--backup-soft)]/60"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)]">
-                          {showImg ? (
-                            <img
-                              src={post.coverImage!}
-                              alt={post.title}
-                              className="h-full w-full object-cover"
-                              onError={() => setFailedImages(prev => ({ ...prev, [post.id]: true }))}
-                            />
-                          ) : (
-                            <ImageIcon className="h-4 w-4 text-[var(--backup-muted)]" />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-[var(--backup-text)] line-clamp-2">{post.title}</p>
-                          <p className="mt-0.5 text-xs text-[var(--backup-muted)] line-clamp-2">{post.summary}</p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 font-medium">
-                            {normalizeBlogCategory(post.category)}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 font-medium ${
-                              status === "Published"
-                                ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                                : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
-                            }`}
-                          >
-                            {status}
-                          </span>
-                        </div>
-                        <span className="text-[var(--backup-muted)]">{new Date(post.createdAt).toLocaleDateString()}</span>
-                      </div>
-
-                      <div className="flex items-center gap-4 text-xs text-[var(--backup-muted)]">
-                        <span className="inline-flex items-center gap-1"><ThumbsUp className="h-3.5 w-3.5" /> {post.likes ?? 0}</span>
-                        <span className="inline-flex items-center gap-1"><ThumbsDown className="h-3.5 w-3.5" /> {post.dislikes ?? 0}</span>
-                        <span className="inline-flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" /> {post.commentCount ?? 0}</span>
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-1.5 pt-1" onClick={e => e.stopPropagation()}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="backup-outline-btn h-8 px-2 text-xs"
-                          disabled={!isPublished}
-                          onClick={() => window.open(`/?blog=${encodeURIComponent(post.slug)}#blog`, "_blank", "noopener,noreferrer")}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Open</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="backup-outline-btn h-8 px-2 text-xs"
-                          onClick={() => {
-                            setCommentPostFilter(String(post.id));
-                            setView("comments");
-                          }}
-                        >
-                          <MessageSquare className="h-3.5 w-3.5" />
-                          <span>Chat</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="backup-outline-btn h-8 px-2 text-xs"
-                          onClick={() => openEditForm(post)}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          <span>Edit</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="backup-outline-btn h-8 px-2 text-xs hover:text-destructive"
-                          onClick={() => setDeleteTarget(post)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>Del</span>
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="backup-outline-btn"
+                  disabled={upsertBlogPost.isPending}
+                  onClick={() => submitPost("Draft")}
+                >
+                  Save Draft
+                </Button>
+                <Button
+                  type="submit"
+                  className="backup-primary-btn"
+                  disabled={upsertBlogPost.isPending}
+                >
+                  {upsertBlogPost.isPending
+                    ? "Saving..."
+                    : blogId
+                      ? "Update Post"
+                      : blogStatus === "Published"
+                        ? "Publish Post"
+                        : blogStatus === "Archived"
+                          ? "Save Archived"
+                          : "Save Draft"}
+                </Button>
               </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {/* CREATE / EDIT FORM VIEW */}
-      {view === "form" && (
-        <section className="backup-panel">
-          <div className="backup-panel-head border-b border-[var(--backup-line)]">
-            <span className="backup-panel-icon"><Pencil /></span>
-            <div className="min-w-0">
-              <h3>{blogId ? "Edit Blog Post" : "Create Blog Post"}</h3>
-              <p>Fill in article metadata, choose a category, and write Markdown content.</p>
             </div>
           </div>
 
-          <form onSubmit={handleSavePost} className="space-y-4 p-5">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* 2-Column Editor Layout */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* LEFT COLUMN: Title, Summary, Markdown Content */}
+            <section className="backup-panel p-5 space-y-4 lg:col-span-7 xl:col-span-8">
               <div className="space-y-1.5">
-                <Label>Title <span className="text-destructive">*</span></Label>
+                <Label className="text-xs font-semibold text-[var(--backup-text)]">
+                  Title <span className="text-destructive">*</span>
+                </Label>
                 <Input
                   value={blogTitle}
                   onChange={e => setBlogTitle(e.target.value)}
-                  placeholder="e.g. Zero-Downtime Kubernetes Deployments"
+                  placeholder="e.g. Architecting Resilient Multi-Region Kubernetes Failover"
+                  className="border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label>URL <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span></Label>
-                <Input
-                  type="url"
-                  value={blogExternalUrl}
-                  onChange={e => setBlogExternalUrl(e.target.value)}
-                  placeholder="https://medium.com/... or https://github.com/..."
+                <Label className="text-xs font-semibold text-[var(--backup-text)]">
+                  Summary <span className="text-destructive">*</span>
+                </Label>
+                <Textarea
+                  value={blogSummary}
+                  onChange={e => setBlogSummary(e.target.value)}
+                  placeholder="Short summary shown on the Home Page blog card..."
+                  rows={3}
+                  className="border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)] resize-none"
+                  required
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label>Category <span className="text-destructive">*</span></Label>
-                <Select value={blogCategory} onValueChange={(val: BlogCategory) => setBlogCategory(val)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {BLOG_CATEGORIES.map(cat => (
-                      <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Status</Label>
-                <Select
-                  value={blogStatus}
-                  onValueChange={(val: BlogStatus) => setBlogStatus(val)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Published">Published (Visible on site)</SelectItem>
-                    <SelectItem value="Draft">Draft (Hidden)</SelectItem>
-                    <SelectItem value="Archived">Archived (Hidden)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label>Read Time <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span></Label>
-                  <button
-                    type="button"
-                    className="text-[11px] text-[var(--backup-muted)] hover:text-[var(--backup-text)] hover:underline"
-                    onClick={() => setBlogReadTime(estimateReadTime(blogContent))}
-                  >
-                    Auto-estimate
-                  </button>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold text-[var(--backup-text)]">
+                    Content <span className="text-destructive">*</span>{" "}
+                    <span className="font-normal text-[var(--backup-muted)]">(Markdown supported)</span>
+                  </Label>
+                  <div className="inline-flex rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode("write")}
+                      className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                        editorMode === "write"
+                          ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                          : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
+                      }`}
+                    >
+                      Write
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode("preview")}
+                      className={`inline-flex items-center gap-1 rounded-md px-3 py-1 font-medium transition-colors ${
+                        editorMode === "preview"
+                          ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                          : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
+                      }`}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Preview
+                    </button>
+                  </div>
                 </div>
-                <Input
-                  value={blogReadTime}
-                  onChange={e => setBlogReadTime(e.target.value)}
-                  placeholder="Auto-calculated if left blank"
-                />
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Tags <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional, comma-separated)</span></Label>
-                <Input
-                  value={blogTags}
-                  onChange={e => setBlogTags(e.target.value)}
-                  placeholder="Kubernetes, CI/CD, Docker, Cloud"
-                />
+                {editorMode === "write" ? (
+                  <div className="overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
+                    {/* Markdown Toolbar */}
+                    <div className="flex flex-wrap items-center gap-0.5 border-b border-[var(--backup-line)] bg-[var(--backup-surface)] px-2 py-1.5">
+                      <button
+                        type="button"
+                        title="Bold"
+                        onClick={() => insertMarkdown("**", "**", "bold text")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <Bold className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Italic"
+                        onClick={() => insertMarkdown("*", "*", "italic text")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <Italic className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Heading"
+                        onClick={() => insertMarkdown("## ", "", "Section Heading")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <Heading2 className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="mx-1 h-4 w-px bg-[var(--backup-line)]" />
+                      <button
+                        type="button"
+                        title="Link"
+                        onClick={() => insertMarkdown("[", "](https://)", "link text")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Inline Code"
+                        onClick={() => insertMarkdown("`", "`", "code")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <Code className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="mx-1 h-4 w-px bg-[var(--backup-line)]" />
+                      <button
+                        type="button"
+                        title="Bullet List"
+                        onClick={() => insertMarkdown("- ", "", "list item")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <List className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Numbered List"
+                        onClick={() => insertMarkdown("1. ", "", "list item")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <ListOrdered className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Blockquote"
+                        onClick={() => insertMarkdown("> ", "", "quote")}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      >
+                        <Quote className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <Textarea
+                      ref={contentTextareaRef}
+                      className="backup-scroll min-h-[340px] border-0 bg-transparent font-mono text-xs leading-relaxed text-[var(--backup-text)] focus-visible:ring-0"
+                      value={blogContent}
+                      onChange={e => setBlogContent(e.target.value)}
+                      placeholder="## Introduction&#10;&#10;Write your article in Markdown..."
+                      required
+                    />
+                  </div>
+                ) : (
+                  <div className="backup-scroll prose dark:prose-invert min-h-[380px] max-h-[520px] max-w-none overflow-y-auto rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-5">
+                    {blogContent.trim() ? (
+                      <Streamdown>{blogContent}</Streamdown>
+                    ) : (
+                      <p className="text-sm italic text-[var(--backup-muted)]">Nothing to preview yet.</p>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="space-y-1.5">
-                <Label>Cover Image <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional · Crop &amp; Resize)</span></Label>
+            </section>
+
+            {/* RIGHT COLUMN: Post Settings, Cover Image, Attached Documents */}
+            <div className="space-y-4 lg:col-span-5 xl:col-span-4">
+              {/* Post Settings Card */}
+              <section className="backup-panel p-4 space-y-3.5">
+                <h3 className="text-sm font-bold text-[var(--backup-text)]">Post Settings</h3>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-[var(--backup-muted)]">Status</Label>
+                    <Select value={blogStatus} onValueChange={(val: BlogStatus) => setBlogStatus(val)}>
+                      <SelectTrigger className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Published">Published</SelectItem>
+                        <SelectItem value="Draft">Draft</SelectItem>
+                        <SelectItem value="Archived">Archived</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-[var(--backup-muted)]">
+                      Category <span className="text-destructive">*</span>
+                    </Label>
+                    <Select value={blogCategory} onValueChange={(val: BlogCategory) => setBlogCategory(val)}>
+                      <SelectTrigger className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BLOG_CATEGORIES.map(cat => (
+                          <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-[var(--backup-muted)]">Read Time (Optional)</Label>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        value={blogReadTime}
+                        onChange={e => setBlogReadTime(e.target.value)}
+                        placeholder="5 min read"
+                        className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setBlogReadTime(estimateReadTime(blogContent))}
+                        className="h-9 shrink-0 rounded-md border border-[var(--backup-line)] bg-[var(--backup-surface)] px-2 text-[11px] font-medium text-[var(--backup-text)] hover:bg-[var(--backup-soft)]"
+                        title="Auto-estimate read time from content"
+                      >
+                        Auto
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-[var(--backup-muted)]">URL (Optional)</Label>
+                    <Input
+                      type="url"
+                      value={blogExternalUrl}
+                      onChange={e => setBlogExternalUrl(e.target.value)}
+                      placeholder="https://medium.com/..."
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-[var(--backup-muted)]">Tags (Optional, comma-separated)</Label>
+                  <Input
+                    value={blogTags}
+                    onChange={e => setBlogTags(e.target.value)}
+                    placeholder="Kubernetes, DevOps, Cloud"
+                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs"
+                  />
+                  {parsedTagPills.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {parsedTagPills.map((tag, i) => (
+                        <span
+                          key={i}
+                          className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--backup-text)]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Cover Image Card */}
+              <section className="backup-panel p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[var(--backup-text)]">
+                    Cover Image <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span>
+                  </h3>
+                </div>
+
                 <MediaUploadInput
                   value={blogCoverImage}
                   onChange={(url) => {
@@ -887,319 +763,611 @@ export function BlogTab({
                   cropDescription="Move the image to frame a 16:9 blog cover, adjust the zoom, and choose the output resolution."
                   placeholder="Upload or paste image URL..."
                 />
-              </div>
-            </div>
 
-            {blogCoverImage.trim() && (
-              <div className="space-y-1.5">
-                <Label className="text-xs text-[var(--backup-muted)]">Cover Image Preview</Label>
-                <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
-                  {coverPreviewError ? (
-                    <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-xs text-[var(--backup-muted)]">
-                      <ImageIcon className="h-6 w-6" />
-                      <span>Could not load image preview. Check the URL or upload another image.</span>
-                    </div>
-                  ) : (
-                    <img
-                      src={blogCoverImage}
-                      alt="Cover preview"
-                      className="max-h-56 w-full object-cover"
-                      onError={() => setCoverPreviewError(true)}
+                {blogCoverImage.trim() && (
+                  <div className="overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
+                    {coverPreviewError ? (
+                      <div className="flex h-32 flex-col items-center justify-center gap-1.5 px-3 text-center text-xs text-[var(--backup-muted)]">
+                        <ImageIcon className="h-5 w-5" />
+                        <span>Could not load preview. Check the URL or upload another image.</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={blogCoverImage}
+                        alt="Cover preview"
+                        className="aspect-[16/9] w-full object-cover"
+                        onError={() => setCoverPreviewError(true)}
+                      />
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {/* Attached Documents Card */}
+              <section className="backup-panel p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-[var(--backup-text)]">
+                      <Paperclip className="h-3.5 w-3.5" />
+                      <span>Attached Documents &amp; Files</span>
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-[var(--backup-muted)]">
+                      Optional · Images, PDF, Word, Excel, or PowerPoint (up to 20 MB each).
+                    </p>
+                  </div>
+                  <div>
+                    <input
+                      ref={attachmentInputRef}
+                      type="file"
+                      multiple
+                      accept={ATTACHMENT_ACCEPT}
+                      className="hidden"
+                      onChange={e => {
+                        void handleUploadAttachments(e.target.files);
+                        e.target.value = "";
+                      }}
                     />
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Attached Documents (Optional) */}
-            <div className="space-y-2 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <Label className="flex items-center gap-1.5 text-sm">
-                    <Paperclip className="h-3.5 w-3.5" />
-                    Attached Documents &amp; Files{" "}
-                    <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span>
-                  </Label>
-                  <p className="mt-0.5 text-[11px] text-[var(--backup-muted)]">
-                    Attach images, PDF, Word (.docx), Excel (.xlsx), or PowerPoint (.pptx) files (up to 20 MB each).
-                  </p>
-                </div>
-                <div>
-                  <input
-                    ref={attachmentInputRef}
-                    type="file"
-                    multiple
-                    accept={ATTACHMENT_ACCEPT}
-                    className="hidden"
-                    onChange={e => {
-                      void handleUploadAttachments(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="backup-outline-btn h-8 text-xs"
-                    disabled={isUploadingAttachments}
-                    onClick={() => attachmentInputRef.current?.click()}
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>{isUploadingAttachments ? "Uploading..." : "Attach Files"}</span>
-                  </Button>
-                </div>
-              </div>
-
-              {blogAttachments.length > 0 && (
-                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-                  {blogAttachments.map((att) => (
-                    <div
-                      key={att.url}
-                      className="flex items-center justify-between gap-2.5 rounded-md border border-[var(--backup-line)] bg-[var(--backup-surface)] p-2"
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="backup-outline-btn h-8 shrink-0 px-2.5 text-xs"
+                      disabled={isUploadingAttachments}
+                      onClick={() => attachmentInputRef.current?.click()}
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {att.kind === "image" ? (
-                          <img
-                            src={att.url}
-                            alt={att.name}
-                            className="h-9 w-9 shrink-0 rounded border border-[var(--backup-line)] object-cover"
-                          />
-                        ) : (
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[10px] font-bold tracking-wider text-[var(--backup-text)]">
-                            {attachmentBadgeLabel(att.kind)}
-                          </span>
-                        )}
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-[var(--backup-text)]" title={att.name}>
-                            {att.name}
-                          </p>
-                          <p className="text-[11px] text-[var(--backup-muted)]">{formatBytes(att.size)}</p>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{isUploadingAttachments ? "Uploading..." : "Attach Files"}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {blogAttachments.length > 0 && (
+                  <div className="space-y-2">
+                    {blogAttachments.map(att => (
+                      <div
+                        key={att.url}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-2"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {att.kind === "image" ? (
+                            <img
+                              src={att.url}
+                              alt={att.name}
+                              className="h-9 w-9 shrink-0 rounded border border-[var(--backup-line)] object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[10px] font-bold tracking-wider text-[var(--backup-text)]">
+                              {attachmentBadgeLabel(att.kind)}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-[var(--backup-text)]" title={att.name}>
+                              {att.name}
+                            </p>
+                            <p className="text-[11px] text-[var(--backup-muted)]">{formatBytes(att.size)}</p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <a
+                            href={att.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
+                            title="Open file"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveAttachment(att)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-muted)] hover:text-destructive"
+                            title="Remove attachment"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <a
-                          href={att.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--backup-line)] text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                          title="Open file"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveAttachment(att)}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--backup-line)] text-[var(--backup-muted)] hover:text-destructive"
-                          title="Remove attachment"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
-
-            <div className="space-y-1.5">
-              <Label>Summary <span className="text-destructive">*</span></Label>
-              <Textarea
-                value={blogSummary}
-                onChange={e => setBlogSummary(e.target.value)}
-                placeholder="Short summary shown on the Home Page blog card..."
-                rows={2}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Content <span className="text-destructive">*</span> <span className="text-xs font-normal text-[var(--backup-muted)]">(Markdown supported)</span></Label>
-                <div className="inline-flex rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setEditorMode("write")}
-                    className={`rounded px-2.5 py-1 font-medium ${
-                      editorMode === "write"
-                        ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                        : "text-[var(--backup-muted)]"
-                    }`}
-                  >
-                    Write
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditorMode("preview")}
-                    className={`inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium ${
-                      editorMode === "preview"
-                        ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                        : "text-[var(--backup-muted)]"
-                    }`}
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Preview
-                  </button>
-                </div>
+          </div>
+        </form>
+      ) : (
+        <>
+          {/* HERO HEADER BANNER (Matches Mockup 1 in Monochrome) */}
+          <div className="backup-hero-header">
+            <div className="backup-hero-title">
+              <span className="backup-hero-icon">
+                <BookOpen />
+              </span>
+              <div className="min-w-0">
+                <h2>Blog Posts</h2>
+                <p>Manage and update your portfolio blog and reader comments.</p>
               </div>
-
-              {editorMode === "write" ? (
-                <Textarea
-                  className="backup-scroll min-h-[260px] font-mono text-xs leading-relaxed"
-                  value={blogContent}
-                  onChange={e => setBlogContent(e.target.value)}
-                  placeholder="## Introduction&#10;&#10;Write your article in Markdown..."
-                  required
-                />
-              ) : (
-                <div className="backup-scroll prose dark:prose-invert max-h-[380px] min-h-[260px] max-w-none overflow-y-auto rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-4">
-                  {blogContent.trim() ? (
-                    <Streamdown>{blogContent}</Streamdown>
-                  ) : (
-                    <p className="text-sm italic text-[var(--backup-muted)]">Nothing to preview yet.</p>
-                  )}
-                </div>
-              )}
             </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--backup-line)] pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="backup-outline-btn"
-                onClick={() => {
-                  resetForm();
-                  setView("list");
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" className="backup-primary-btn" disabled={upsertBlogPost.isPending}>
-                {upsertBlogPost.isPending
-                  ? "Saving..."
-                  : blogId
-                    ? "Save Changes"
-                    : blogStatus === "Published"
-                      ? "Publish Article"
-                      : blogStatus === "Archived"
-                        ? "Save as Archived"
-                        : "Save as Draft"}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setView("list")}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    view === "list"
+                      ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                      : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
+                  }`}
+                >
+                  Posts ({stats.total})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView("comments")}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    view === "comments"
+                      ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                      : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
+                  }`}
+                >
+                  Comments ({stats.totalComments})
+                </button>
+              </div>
+              <Button type="button" className="backup-primary-btn" onClick={openCreateForm}>
+                <Plus className="h-4 w-4" />
+                <span>Add New Post</span>
               </Button>
             </div>
-          </form>
-        </section>
-      )}
-
-      {/* COMMENTS MODERATION VIEW */}
-      {view === "comments" && (
-        <section className="backup-panel">
-          <div className="flex flex-col gap-3 border-b border-[var(--backup-line)] p-4 md:flex-row md:items-center">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--backup-muted)]" />
-              <Input
-                value={commentSearch}
-                onChange={e => setCommentSearch(e.target.value)}
-                placeholder="Search comments by reader name, text, or post..."
-                className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] pl-9 text-sm"
-              />
-            </div>
-            <Select value={commentPostFilter} onValueChange={setCommentPostFilter}>
-              <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[260px]">
-                <SelectValue placeholder="Filter by article" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Articles</SelectItem>
-                {blogPosts.map(p => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.title} ({p.commentCount ?? 0})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
-          {commentPostFilter !== "all" && (
-            <form onSubmit={handleReplySubmit} className="border-b border-[var(--backup-line)] bg-[var(--backup-soft)] p-4">
-              <Label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--backup-muted)]">
-                Post an Author Reply
-              </Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Textarea
-                  value={replyContent}
-                  onChange={e => setReplyContent(e.target.value)}
-                  placeholder="Write an official reply (displays with an Author badge)..."
-                  rows={2}
-                  maxLength={1000}
-                  className="flex-1 resize-none bg-[var(--backup-surface)] text-sm"
-                />
-                <Button
-                  type="submit"
-                  className="backup-primary-btn self-end"
-                  disabled={addAdminReply.isPending || !replyContent.trim()}
-                >
-                  <Send className="h-4 w-4" />
-                  <span>{addAdminReply.isPending ? "Posting..." : "Post Reply"}</span>
-                </Button>
+          {/* 5 SEPARATE STAT CARDS (Draft & Archived divided into two boxes) */}
+          <div className="blog-stats-grid">
+            <div className="backup-stat-card">
+              <span className="backup-stat-icon"><FileText /></span>
+              <div className="min-w-0">
+                <strong>{stats.total}</strong>
+                <span>Total Posts</span>
               </div>
-            </form>
-          )}
+            </div>
+            <div className="backup-stat-card">
+              <span className="backup-stat-icon"><Eye /></span>
+              <div className="min-w-0">
+                <strong>{stats.published}</strong>
+                <span>Published</span>
+              </div>
+            </div>
+            <div className="backup-stat-card">
+              <span className="backup-stat-icon"><Pencil /></span>
+              <div className="min-w-0">
+                <strong>{stats.drafts}</strong>
+                <span>Draft</span>
+              </div>
+            </div>
+            <div className="backup-stat-card">
+              <span className="backup-stat-icon"><Archive /></span>
+              <div className="min-w-0">
+                <strong>{stats.archived}</strong>
+                <span>Archived</span>
+              </div>
+            </div>
+            <div className="backup-stat-card">
+              <span className="backup-stat-icon"><MessageSquare /></span>
+              <div className="min-w-0">
+                <strong>{stats.totalComments}</strong>
+                <span>Comments · {stats.totalLikes} likes</span>
+              </div>
+            </div>
+          </div>
 
-          <div className="divide-y divide-[var(--backup-line)]">
-            {commentsQuery.isLoading ? (
-              <div className="space-y-3 p-4">
-                {Array.from({ length: 3 }, (_, i) => (
-                  <div key={i} className="h-16 animate-pulse rounded-lg bg-[var(--backup-soft)]" />
-                ))}
-              </div>
-            ) : filteredComments.length === 0 ? (
-              <div className="p-10 text-center text-sm text-[var(--backup-muted)]">
-                No comments found{commentPostFilter !== "all" ? " for this article yet." : "."}
-              </div>
-            ) : (
-              filteredComments.map(comment => (
-                <div key={comment.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-semibold text-[var(--backup-text)]">{comment.name}</span>
-                      {comment.isAuthor && (
-                        <span className="rounded bg-[var(--backup-primary-bg)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--backup-primary-fg)]">
-                          Author
-                        </span>
-                      )}
-                      <span className="text-[var(--backup-muted)]">on</span>
-                      <span className="truncate font-medium text-[var(--backup-text)]">{comment.postTitle}</span>
-                      <span className="inline-flex items-center gap-1 text-[var(--backup-muted)]">
-                        <Clock className="h-3 w-3" />
-                        {new Date(comment.createdAt).toLocaleString()}
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--backup-text)]/90">
-                      {comment.content}
-                    </p>
-                    <div className="flex items-center gap-4 pt-1 text-xs text-[var(--backup-muted)]">
-                      <span className="inline-flex items-center gap-1">
-                        <ThumbsUp className="h-3.5 w-3.5" /> {comment.likes}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <ThumbsDown className="h-3.5 w-3.5" /> {comment.dislikes}
-                      </span>
+          {/* POSTS LIST VIEW (2-Column Split: Posts List + Featured Post Preview) */}
+          {view === "list" && (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              {/* LEFT: Blog Posts List Panel */}
+              <section className="backup-panel xl:col-span-7 2xl:col-span-8">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--backup-line)] px-4 py-3.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
+                      <Pencil className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-[var(--backup-text)]">Recent Blog Posts</h3>
+                      <p className="text-xs text-[var(--backup-muted)]">Click any post to edit, or use the quick actions.</p>
                     </div>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="backup-outline-btn shrink-0 self-start hover:text-destructive"
-                    disabled={deleteComment.isPending}
-                    onClick={() => deleteComment.mutate({ id: comment.id })}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Delete</span>
-                  </Button>
+                  {(search || statusFilter !== "all" || categoryFilter !== "all") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch("");
+                        setStatusFilter("all");
+                        setCategoryFilter("all");
+                      }}
+                      className="text-xs font-medium text-[var(--backup-muted)] hover:text-[var(--backup-text)] hover:underline"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                 </div>
-              ))
-            )}
-          </div>
-        </section>
+
+                {/* Search & Filters */}
+                <div className="flex flex-col gap-2 border-b border-[var(--backup-line)] bg-[var(--backup-soft)]/50 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="relative min-w-[180px] flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--backup-muted)]" />
+                    <Input
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                      placeholder="Search posts..."
+                      className="h-8 border-[var(--backup-line)] bg-[var(--backup-surface)] pl-8 text-xs text-[var(--backup-text)]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center">
+                    <Select value={statusFilter} onValueChange={(v: "all" | BlogStatus) => setStatusFilter(v)}>
+                      <SelectTrigger className="h-8 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-xs sm:w-[115px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="Published">Published</SelectItem>
+                        <SelectItem value="Draft">Draft</SelectItem>
+                        <SelectItem value="Archived">Archived</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                      <SelectTrigger className="h-8 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-xs sm:w-[155px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Categories</SelectItem>
+                        {BLOG_CATEGORIES.map(cat => (
+                          <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <Select value={sortBy} onValueChange={(v: "latest" | "likes" | "comments" | "title") => setSortBy(v)}>
+                      <SelectTrigger className="h-8 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-xs sm:w-[125px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="latest">Latest First</SelectItem>
+                        <SelectItem value="likes">Most Liked</SelectItem>
+                        <SelectItem value="comments">Most Discussed</SelectItem>
+                        <SelectItem value="title">Title A-Z</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Posts Rows */}
+                {filteredPosts.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-[var(--backup-muted)]">
+                    {blogPosts.length === 0
+                      ? "No blog posts yet. Click \"Add New Post\" to publish your first article."
+                      : "No blog posts match your current filters."}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--backup-line)]">
+                    {filteredPosts.map(post => {
+                      const status = resolveStatus(post);
+                      const isPublished = status === "Published";
+                      const showImg = Boolean(post.coverImage && !failedImages[post.id]);
+                      const attachmentCount = Array.isArray(post.attachments) ? post.attachments.length : 0;
+
+                      return (
+                        <div
+                          key={post.id}
+                          onClick={() => openEditForm(post)}
+                          className="flex flex-col gap-3 p-3.5 cursor-pointer transition-colors hover:bg-[var(--backup-soft)]/70 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                            <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
+                              {showImg ? (
+                                <img
+                                  src={post.coverImage!}
+                                  alt={post.title}
+                                  className="h-full w-full object-cover"
+                                  onError={() => setFailedImages(prev => ({ ...prev, [post.id]: true }))}
+                                />
+                              ) : (
+                                <ImageIcon className="h-4 w-4 text-[var(--backup-muted)]" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="truncate text-sm font-semibold text-[var(--backup-text)]">
+                                  {post.title}
+                                </p>
+                                <span
+                                  className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    status === "Published"
+                                      ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                                      : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
+                                  }`}
+                                >
+                                  {status}
+                                </span>
+                                <span className="hidden sm:inline-flex shrink-0 items-center rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--backup-muted)]">
+                                  {normalizeBlogCategory(post.category)}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--backup-muted)]">
+                                <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                                <span>·</span>
+                                <span>{post.readTime}</span>
+                                <span className="inline-flex items-center gap-1" title="Likes">
+                                  <ThumbsUp className="h-3 w-3" /> {post.likes ?? 0}
+                                </span>
+                                <span className="inline-flex items-center gap-1" title="Dislikes">
+                                  <ThumbsDown className="h-3 w-3" /> {post.dislikes ?? 0}
+                                </span>
+                                <span className="inline-flex items-center gap-1" title="Comments">
+                                  <MessageSquare className="h-3 w-3" /> {post.commentCount ?? 0}
+                                </span>
+                                {attachmentCount > 0 && (
+                                  <span className="inline-flex items-center gap-1" title="Attachments">
+                                    <Paperclip className="h-3 w-3" /> {attachmentCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* 3 Icon Action Buttons (No 3-dot menu) */}
+                          <div
+                            className="flex shrink-0 items-center justify-end gap-1.5"
+                            onClick={e => e.stopPropagation()}
+                          >
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8 border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                              disabled={!isPublished}
+                              title={isPublished ? "Open published article" : "Publish to open"}
+                              onClick={() => window.open(`/?blog=${encodeURIComponent(post.slug)}#blog`, "_blank", "noopener,noreferrer")}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8 border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                              title="Moderate comments"
+                              onClick={() => {
+                                setCommentPostFilter(String(post.id));
+                                setView("comments");
+                              }}
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8 border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-destructive"
+                              title="Delete article"
+                              onClick={() => setDeleteTarget(post)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* RIGHT: Featured Post Preview Panel */}
+              <section className="backup-panel flex flex-col xl:col-span-5 2xl:col-span-4">
+                <div className="flex items-center gap-2.5 border-b border-[var(--backup-line)] px-4 py-3.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
+                    <ImageIcon className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--backup-text)]">Featured Post Preview</h3>
+                    <p className="text-xs text-[var(--backup-muted)]">Latest article card snapshot</p>
+                  </div>
+                </div>
+
+                {featuredPost ? (
+                  <div className="flex flex-1 flex-col p-4 space-y-3.5">
+                    <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] aspect-[16/9]">
+                      {featuredPost.coverImage && !failedImages[featuredPost.id] ? (
+                        <img
+                          src={featuredPost.coverImage}
+                          alt={featuredPost.title}
+                          className="h-full w-full object-cover"
+                          onError={() => setFailedImages(prev => ({ ...prev, [featuredPost.id]: true }))}
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <FileText className="h-10 w-10 text-[var(--backup-muted)]/50" />
+                        </div>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="backup-primary-btn absolute right-2.5 top-2.5 h-8 px-3 text-xs shadow-sm"
+                        onClick={() => openEditForm(featuredPost)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </Button>
+                      <span className="absolute left-2.5 top-2.5 rounded-md border border-[var(--backup-line)] bg-[var(--backup-surface)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--backup-text)] backdrop-blur-sm">
+                        {normalizeBlogCategory(featuredPost.category)}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 space-y-2">
+                      <h4 className="text-base font-bold leading-snug text-[var(--backup-text)] line-clamp-2">
+                        {featuredPost.title}
+                      </h4>
+                      <p className="text-xs leading-relaxed text-[var(--backup-muted)] line-clamp-3">
+                        {featuredPost.summary}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[var(--backup-line)] pt-3 text-xs text-[var(--backup-muted)]">
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3.5 w-3.5" />
+                          {new Date(featuredPost.createdAt).toLocaleDateString()}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          {featuredPost.readTime}
+                        </span>
+                      </div>
+
+                      {resolveStatus(featuredPost) === "Published" ? (
+                        <a
+                          href={`/?blog=${encodeURIComponent(featuredPost.slug)}#blog`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[var(--backup-text)] hover:underline"
+                        >
+                          <span>Read More</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(featuredPost)}
+                          className="inline-flex items-center gap-1 font-semibold text-[var(--backup-text)] hover:underline"
+                        >
+                          <span>Edit Draft</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center p-10 text-center text-xs text-[var(--backup-muted)]">
+                    <FileText className="mb-2 h-8 w-8 opacity-40" />
+                    <p>Publish or save a post to see its preview here.</p>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* COMMENTS MODERATION VIEW */}
+          {view === "comments" && (
+            <section className="backup-panel">
+              <div className="flex flex-col gap-3 border-b border-[var(--backup-line)] p-4 md:flex-row md:items-center">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--backup-muted)]" />
+                  <Input
+                    value={commentSearch}
+                    onChange={e => setCommentSearch(e.target.value)}
+                    placeholder="Search comments by reader name, text, or post..."
+                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] pl-9 text-sm"
+                  />
+                </div>
+                <Select value={commentPostFilter} onValueChange={setCommentPostFilter}>
+                  <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[260px]">
+                    <SelectValue placeholder="Filter by article" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Articles</SelectItem>
+                    {blogPosts.map(p => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.title} ({p.commentCount ?? 0})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {commentPostFilter !== "all" && (
+                <form onSubmit={handleReplySubmit} className="border-b border-[var(--backup-line)] bg-[var(--backup-soft)] p-4">
+                  <Label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--backup-muted)]">
+                    Post an Author Reply
+                  </Label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Textarea
+                      value={replyContent}
+                      onChange={e => setReplyContent(e.target.value)}
+                      placeholder="Write an official reply (displays with an Author badge)..."
+                      rows={2}
+                      maxLength={1000}
+                      className="flex-1 resize-none bg-[var(--backup-surface)] text-sm"
+                    />
+                    <Button
+                      type="submit"
+                      className="backup-primary-btn self-end"
+                      disabled={addAdminReply.isPending || !replyContent.trim()}
+                    >
+                      <Send className="h-4 w-4" />
+                      <span>{addAdminReply.isPending ? "Posting..." : "Post Reply"}</span>
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <div className="divide-y divide-[var(--backup-line)]">
+                {commentsQuery.isLoading ? (
+                  <div className="space-y-3 p-4">
+                    {Array.from({ length: 3 }, (_, i) => (
+                      <div key={i} className="h-16 animate-pulse rounded-lg bg-[var(--backup-soft)]" />
+                    ))}
+                  </div>
+                ) : filteredComments.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-[var(--backup-muted)]">
+                    No comments found{commentPostFilter !== "all" ? " for this article yet." : "."}
+                  </div>
+                ) : (
+                  filteredComments.map(comment => (
+                    <div key={comment.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-semibold text-[var(--backup-text)]">{comment.name}</span>
+                          {comment.isAuthor && (
+                            <span className="rounded bg-[var(--backup-primary-bg)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--backup-primary-fg)]">
+                              Author
+                            </span>
+                          )}
+                          <span className="text-[var(--backup-muted)]">on</span>
+                          <span className="truncate font-medium text-[var(--backup-text)]">{comment.postTitle}</span>
+                          <span className="inline-flex items-center gap-1 text-[var(--backup-muted)]">
+                            <Clock className="h-3 w-3" />
+                            {new Date(comment.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--backup-text)]/90">
+                          {comment.content}
+                        </p>
+                        <div className="flex items-center gap-4 pt-1 text-xs text-[var(--backup-muted)]">
+                          <span className="inline-flex items-center gap-1">
+                            <ThumbsUp className="h-3.5 w-3.5" /> {comment.likes}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <ThumbsDown className="h-3.5 w-3.5" /> {comment.dislikes}
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="backup-outline-btn shrink-0 self-start hover:text-destructive"
+                        disabled={deleteComment.isPending}
+                        onClick={() => deleteComment.mutate({ id: comment.id })}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete</span>
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          )}
+        </>
       )}
 
       {/* DELETE CONFIRMATION DIALOG */}
