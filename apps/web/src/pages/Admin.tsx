@@ -22,7 +22,7 @@ import { BlogTab } from "@/features/admin/tabs/BlogTab";
 const SECTION_TO_SLUG: Record<string, string> = {
   overview: "dashboard",
   profile: "profile",
-  skills: "skills",
+  skills: "milestones",
   projects: "projects",
   certificates: "certificates",
   blog: "blog",
@@ -35,8 +35,9 @@ const SLUG_TO_SECTION: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(SECTION_TO_SLUG).map(([section, slug]) => [slug, section]),
   ),
-  // Keep legacy /admin/database URL working
+  // Keep legacy URLs working
   database: "database",
+  skills: "skills",
 };
 
 export default function Admin() {

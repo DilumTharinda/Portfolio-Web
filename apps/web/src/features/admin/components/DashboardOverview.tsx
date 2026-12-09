@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowUpRight, Award, Clock3, Code2, Database, FileText, FolderGit2, History, Home as HomeIcon, LayoutDashboard, Layers, Mail, UserRound } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Clock3, Code2, Database, FileText, FolderGit2, History, Home as HomeIcon, LayoutDashboard, Layers, Mail, Milestone, UserRound } from "lucide-react";
 
 type StatCardProps = {
   label: string;
@@ -51,7 +51,7 @@ function getRecordTimestamp(record: Record<string, any>) {
 export const navigationItems = [
   { value: "overview", label: "Dashboard Overview", icon: LayoutDashboard },
   { value: "profile", label: "Profile & Theme", icon: UserRound },
-  { value: "skills", label: "Skills", icon: Code2 },
+  { value: "skills", label: "Milestones", icon: Milestone },
   { value: "projects", label: "Projects", icon: FolderGit2 },
   { value: "certificates", label: "Certificates", icon: Award },
   { value: "blog", label: "Blog Posts", icon: FileText },
