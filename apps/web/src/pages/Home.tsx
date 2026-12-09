@@ -106,6 +106,23 @@ export default function Home() {
   // Blog modal state
   const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPostItem | null>(null);
   const [blogModalOpen, setBlogModalOpen] = useState(false);
+  const handledBlogParam = useRef(false);
+
+  // Deep-link: open a specific published blog post when navigating to /?blog=<slug>#blog
+  useEffect(() => {
+    if (handledBlogParam.current || !blogPosts.length) return;
+    const slug = new URLSearchParams(window.location.search).get("blog");
+    if (!slug) return;
+    const match = blogPosts.find(b => b.slug === slug);
+    if (!match) return;
+    handledBlogParam.current = true;
+    setSelectedBlogPost(match);
+    setBlogModalOpen(true);
+    if (typeof match.id === "number") {
+      recordContentOpen.mutate({ type: "blog_post", id: match.id, title: match.title });
+    }
+    document.getElementById("blog")?.scrollIntoView({ behavior: "smooth" });
+  }, [blogPosts]);
 
   // Loading state handler
   if (profileLoading) {

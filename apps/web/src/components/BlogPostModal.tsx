@@ -1,12 +1,22 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Streamdown } from "streamdown";
-import { Calendar, Clock, Tag, Heart, MessageSquare } from "lucide-react";
-import { useState, useEffect } from "react";
+import {
+  Calendar,
+  Clock,
+  Link2,
+  MessageSquare,
+  Tag,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { normalizeBlogCategory, type BlogCategory } from "@shared/const";
+import { toast } from "sonner";
 
 export type BlogPostItem = {
   id: number;
@@ -14,13 +24,42 @@ export type BlogPostItem = {
   slug: string;
   summary: string;
   content: string;
-  category: "DevOps" | "IoT" | "Full Stack" | "Architecture";
-  tags: string;
+  category: BlogCategory | string;
+  tags: string | null;
   coverImage?: string | null;
   readTime: string;
   likes: number;
+  dislikes?: number;
+  commentCount?: number;
   createdAt: Date | string;
 };
+
+type ReactionChoice = "like" | "dislike" | null;
+
+function readStoredReaction(key: string): ReactionChoice {
+  try {
+    const val = window.localStorage.getItem(key);
+    return val === "like" || val === "dislike" ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredReaction(key: string, val: ReactionChoice) {
+  try {
+    if (val) window.localStorage.setItem(key, val);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors in private browsing
+  }
+}
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 interface BlogPostModalProps {
   post: BlogPostItem | null;
@@ -29,46 +68,136 @@ interface BlogPostModalProps {
 }
 
 export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
-  const [localLikes, setLocalLikes] = useState(post?.likes || 0);
-  const [hasLiked, setHasLiked] = useState(false);
+  const [localLikes, setLocalLikes] = useState(post?.likes ?? 0);
+  const [localDislikes, setLocalDislikes] = useState(post?.dislikes ?? 0);
+  const [postReaction, setPostReaction] = useState<ReactionChoice>(null);
+
   const [commentName, setCommentName] = useState("");
   const [commentBody, setCommentBody] = useState("");
-  
+  const [commentSort, setCommentSort] = useState<"newest" | "top">("newest");
+  const [commentReactions, setCommentReactions] = useState<Record<number, ReactionChoice>>({});
+  const [commentCounts, setCommentCounts] = useState<Record<number, { likes: number; dislikes: number }>>({});
+
   const utils = trpc.useUtils();
-  
+
   const { data: comments, refetch: refetchComments } = trpc.portfolio.getBlogComments.useQuery(
     { blogId: post?.id || 0 },
     { enabled: !!post?.id && isOpen }
   );
-  
-  const likeMutation = trpc.portfolio.likeBlogPost.useMutation({
+
+  const reactPostMutation = trpc.portfolio.reactToBlogPost.useMutation({
     onSuccess: (data) => {
       setLocalLikes(data.likes);
-      utils.portfolio.getBlogPosts.invalidate();
-    }
+      setLocalDislikes(data.dislikes);
+      void utils.portfolio.getBlogPosts.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message || "Could not update reaction");
+    },
   });
-  
+
+  const reactCommentMutation = trpc.portfolio.reactToBlogComment.useMutation({
+    onSuccess: (data, variables) => {
+      setCommentCounts(prev => ({
+        ...prev,
+        [variables.commentId]: { likes: data.likes, dislikes: data.dislikes },
+      }));
+    },
+    onError: (err) => {
+      toast.error(err.message || "Could not update comment reaction");
+    },
+  });
+
   const commentMutation = trpc.portfolio.addBlogComment.useMutation({
     onSuccess: () => {
+      toast.success("Comment posted!");
       setCommentName("");
       setCommentBody("");
-      refetchComments();
-    }
+      void refetchComments();
+      void utils.portfolio.getBlogPosts.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message || "Could not post comment");
+    },
   });
 
   useEffect(() => {
     if (post && isOpen) {
-      setLocalLikes(post.likes);
-      setHasLiked(false);
+      setLocalLikes(post.likes ?? 0);
+      setLocalDislikes(post.dislikes ?? 0);
+      setPostReaction(readStoredReaction(`portfolio_blog_post_reaction_${post.id}`));
     }
   }, [post, isOpen]);
 
-  const handleLike = () => {
-    if (post && !hasLiked) {
-      setHasLiked(true);
-      setLocalLikes(prev => prev + 1);
-      likeMutation.mutate({ id: post.id });
+  useEffect(() => {
+    if (!comments) return;
+    const stored: Record<number, ReactionChoice> = {};
+    const counts: Record<number, { likes: number; dislikes: number }> = {};
+    for (const c of comments) {
+      stored[c.id] = readStoredReaction(`portfolio_blog_comment_reaction_${c.id}`);
+      counts[c.id] = { likes: c.likes ?? 0, dislikes: c.dislikes ?? 0 };
     }
+    setCommentReactions(stored);
+    setCommentCounts(counts);
+  }, [comments]);
+
+  const sortedComments = useMemo(() => {
+    if (!comments) return [];
+    const list = [...comments];
+    if (commentSort === "top") {
+      list.sort((a, b) => {
+        const aLikes = commentCounts[a.id]?.likes ?? a.likes ?? 0;
+        const bLikes = commentCounts[b.id]?.likes ?? b.likes ?? 0;
+        if (bLikes !== aLikes) return bLikes - aLikes;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+    }
+    return list;
+  }, [comments, commentSort, commentCounts]);
+
+  const handlePostReact = (target: "like" | "dislike") => {
+    if (!post || reactPostMutation.isPending) return;
+    const previous = postReaction;
+    const next: ReactionChoice = previous === target ? null : target;
+    const likeDelta = (next === "like" ? 1 : 0) - (previous === "like" ? 1 : 0);
+    const dislikeDelta = (next === "dislike" ? 1 : 0) - (previous === "dislike" ? 1 : 0);
+
+    setPostReaction(next);
+    setLocalLikes(prev => Math.max(0, prev + likeDelta));
+    setLocalDislikes(prev => Math.max(0, prev + dislikeDelta));
+    writeStoredReaction(`portfolio_blog_post_reaction_${post.id}`, next);
+
+    reactPostMutation.mutate({
+      id: post.id,
+      action: next ?? "none",
+      previous,
+    });
+  };
+
+  const handleCommentReact = (commentId: number, target: "like" | "dislike") => {
+    const previous = commentReactions[commentId] ?? null;
+    const next: ReactionChoice = previous === target ? null : target;
+    const likeDelta = (next === "like" ? 1 : 0) - (previous === "like" ? 1 : 0);
+    const dislikeDelta = (next === "dislike" ? 1 : 0) - (previous === "dislike" ? 1 : 0);
+
+    setCommentReactions(prev => ({ ...prev, [commentId]: next }));
+    setCommentCounts(prev => {
+      const curr = prev[commentId] ?? { likes: 0, dislikes: 0 };
+      return {
+        ...prev,
+        [commentId]: {
+          likes: Math.max(0, curr.likes + likeDelta),
+          dislikes: Math.max(0, curr.dislikes + dislikeDelta),
+        },
+      };
+    });
+    writeStoredReaction(`portfolio_blog_comment_reaction_${commentId}`, next);
+
+    reactCommentMutation.mutate({
+      commentId,
+      action: next ?? "none",
+      previous,
+    });
   };
 
   const handleCommentSubmit = (e: React.FormEvent) => {
@@ -82,9 +211,20 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
     }
   };
 
+  const handleCopyLink = async () => {
+    if (!post) return;
+    const shareUrl = `${window.location.origin}/?blog=${encodeURIComponent(post.slug)}#blog`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success("Article link copied to clipboard");
+    } catch {
+      toast.error("Could not copy link");
+    }
+  };
+
   if (!post) return null;
 
-  const tagList = post.tags.split(",").map(t => t.trim()).filter(Boolean);
+  const tagList = (post.tags ?? "").split(",").map(t => t.trim()).filter(Boolean);
   const dateFormatted = new Date(post.createdAt).toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
@@ -93,11 +233,11 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-[90vw] md:max-w-[80vw] lg:max-w-[70vw] xl:max-w-6xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="backup-scroll w-[95vw] max-w-[95vw] sm:max-w-[90vw] md:max-w-[80vw] lg:max-w-[70vw] xl:max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-3 mb-2">
             <Badge variant="outline" className="text-xs font-mono uppercase tracking-wider">
-              {post.category}
+              {normalizeBlogCategory(post.category)}
             </Badge>
             <span className="flex items-center gap-1 text-xs text-muted-foreground font-mono">
               <Calendar className="w-3.5 h-3.5" /> {dateFormatted}
@@ -106,20 +246,20 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
               <Clock className="w-3.5 h-3.5" /> {post.readTime}
             </span>
           </div>
-          <DialogTitle className="text-3xl font-serif font-bold tracking-tight text-left">
+          <DialogTitle className="text-2xl sm:text-3xl font-serif font-bold tracking-tight text-left">
             {post.title}
           </DialogTitle>
-          <DialogDescription className="text-muted-foreground text-base pt-2 text-left">
+          <DialogDescription className="text-muted-foreground text-sm sm:text-base pt-2 text-left">
             {post.summary}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-6 space-y-6">
+        <div className="mt-5 space-y-6">
           {post.coverImage && (
             <div className="rounded-lg overflow-hidden border border-border shadow-md aspect-[21/9] relative">
-              <img 
-                src={post.coverImage} 
-                alt={post.title} 
+              <img
+                src={post.coverImage}
+                alt={post.title}
                 loading="lazy"
                 decoding="async"
                 className="w-full h-full object-cover"
@@ -133,43 +273,95 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
           </div>
 
           {/* Tags footer */}
-          <div className="flex flex-wrap items-center gap-2 pt-6 border-t border-border">
-            <span className="text-xs text-muted-foreground font-mono flex items-center gap-1 mr-2">
-              <Tag className="w-3.5 h-3.5" /> Tags:
-            </span>
-            {tagList.map((tag, i) => (
-              <Badge key={i} variant="secondary" className="font-mono text-xs">
-                #{tag}
-              </Badge>
-            ))}
-          </div>
+          {tagList.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-5 border-t border-border">
+              <span className="text-xs text-muted-foreground font-mono flex items-center gap-1 mr-1">
+                <Tag className="w-3.5 h-3.5" /> Tags:
+              </span>
+              {tagList.map((tag, i) => (
+                <Badge key={i} variant="secondary" className="font-mono text-xs">
+                  #{tag}
+                </Badge>
+              ))}
+            </div>
+          )}
 
-          {/* Interaction Section */}
-          <div className="pt-6 mt-4 border-t border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+          {/* Post Reaction & Share Bar */}
+          <div className="pt-5 border-t border-border flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant="outline"
+                type="button"
+                variant={postReaction === "like" ? "default" : "outline"}
                 size="sm"
-                onClick={handleLike}
-                disabled={hasLiked}
-                className={`gap-2 ${hasLiked ? 'text-red-500 border-red-500/50 bg-red-500/10' : ''}`}
+                onClick={() => handlePostReact("like")}
+                className="gap-1.5"
               >
-                <Heart className={`w-4 h-4 ${hasLiked ? 'fill-current' : ''}`} />
-                {localLikes} {localLikes === 1 ? 'Like' : 'Likes'}
+                <ThumbsUp className={`w-4 h-4 ${postReaction === "like" ? "fill-current" : ""}`} />
+                <span>{localLikes}</span>
+                <span className="hidden sm:inline">{localLikes === 1 ? "Like" : "Likes"}</span>
               </Button>
-              <div className="text-sm text-muted-foreground flex items-center gap-1.5">
+
+              <Button
+                type="button"
+                variant={postReaction === "dislike" ? "default" : "outline"}
+                size="sm"
+                onClick={() => handlePostReact("dislike")}
+                className="gap-1.5"
+              >
+                <ThumbsDown className={`w-4 h-4 ${postReaction === "dislike" ? "fill-current" : ""}`} />
+                <span>{localDislikes}</span>
+                <span className="hidden sm:inline">{localDislikes === 1 ? "Dislike" : "Dislikes"}</span>
+              </Button>
+
+              <div className="ml-2 text-sm text-muted-foreground flex items-center gap-1.5">
                 <MessageSquare className="w-4 h-4" />
-                {comments?.length || 0} Comments
+                <span>{comments?.length ?? 0} {comments?.length === 1 ? "Comment" : "Comments"}</span>
               </div>
             </div>
+
+            <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyLink()} className="gap-1.5">
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Copy Link</span>
+            </Button>
           </div>
 
           {/* Comments Section */}
-          <div className="pt-8">
-            <h3 className="text-xl font-serif font-semibold mb-6">Discussion</h3>
-            
-            <form onSubmit={handleCommentSubmit} className="space-y-4 mb-8 bg-muted/30 p-4 sm:p-6 rounded-lg border border-border">
-              <div className="space-y-2">
+          <div className="pt-6 border-t border-border">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <h3 className="text-xl font-serif font-semibold">
+                Discussion ({comments?.length ?? 0})
+              </h3>
+              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCommentSort("newest")}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    commentSort === "newest"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Newest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommentSort("top")}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    commentSort === "top"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Most Liked
+                </button>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleCommentSubmit}
+              className="space-y-3.5 mb-7 bg-muted/30 p-4 sm:p-5 rounded-xl border border-border"
+            >
+              <div>
                 <Input
                   placeholder="Your Name"
                   value={commentName}
@@ -179,9 +371,9 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
                   className="max-w-xs bg-background"
                 />
               </div>
-              <div className="space-y-2">
+              <div>
                 <Textarea
-                  placeholder="Share your thoughts..."
+                  placeholder="Share your thoughts or ask a question..."
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
                   maxLength={1000}
@@ -190,28 +382,94 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
                   className="bg-background resize-none"
                 />
               </div>
-              <Button type="submit" disabled={commentMutation.isPending || !commentName.trim() || !commentBody.trim()}>
-                {commentMutation.isPending ? 'Posting...' : 'Post Comment'}
-              </Button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-muted-foreground">
+                  {commentBody.length} / 1000
+                </span>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={commentMutation.isPending || !commentName.trim() || !commentBody.trim()}
+                >
+                  {commentMutation.isPending ? "Posting..." : "Post Comment"}
+                </Button>
+              </div>
             </form>
 
-            <div className="space-y-6">
-              {comments && comments.length > 0 ? (
-                comments.map((comment) => (
-                  <div key={comment.id} className="border-b border-border/50 pb-6 last:border-0">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-semibold text-foreground">{comment.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(comment.createdAt).toLocaleDateString()}
-                      </span>
+            <div className="space-y-4">
+              {sortedComments.length > 0 ? (
+                sortedComments.map((comment) => {
+                  const reaction = commentReactions[comment.id] ?? null;
+                  const counts = commentCounts[comment.id] ?? {
+                    likes: comment.likes ?? 0,
+                    dislikes: comment.dislikes ?? 0,
+                  };
+                  return (
+                    <div
+                      key={comment.id}
+                      className="rounded-xl border border-border/70 bg-card/60 p-4 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-semibold text-foreground">
+                            {getInitials(comment.name)}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="font-semibold text-sm text-foreground truncate">
+                              {comment.name}
+                            </span>
+                            {comment.isAuthor && (
+                              <Badge variant="default" className="text-[10px] px-1.5 py-0 h-4 uppercase tracking-wider">
+                                Author
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-xs text-muted-foreground shrink-0">
+                          {new Date(comment.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+
+                      <p className="text-muted-foreground text-sm whitespace-pre-wrap leading-relaxed pl-10">
+                        {comment.content}
+                      </p>
+
+                      <div className="flex items-center gap-2 pl-10 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCommentReact(comment.id, "like")}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            reaction === "like"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground"
+                          }`}
+                          aria-label="Like comment"
+                        >
+                          <ThumbsUp className={`w-3.5 h-3.5 ${reaction === "like" ? "fill-current" : ""}`} />
+                          <span>{counts.likes}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleCommentReact(comment.id, "dislike")}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            reaction === "dislike"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground"
+                          }`}
+                          aria-label="Dislike comment"
+                        >
+                          <ThumbsDown className={`w-3.5 h-3.5 ${reaction === "dislike" ? "fill-current" : ""}`} />
+                          <span>{counts.dislikes}</span>
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-muted-foreground text-sm whitespace-pre-wrap leading-relaxed">
-                      {comment.content}
-                    </p>
-                  </div>
-                ))
+                  );
+                })
               ) : (
-                <p className="text-muted-foreground text-sm italic">No comments yet. Be the first to start the discussion!</p>
+                <p className="text-muted-foreground text-sm italic text-center py-4">
+                  No comments yet. Be the first to start the discussion!
+                </p>
               )}
             </div>
           </div>

@@ -93,6 +93,7 @@ export const blogPosts = pgTable("blog_posts", {
   published: boolean("published").notNull().default(true),
   readTime: varchar("read_time", { length: 32 }).notNull().default("5 min read"),
   likes: integer("likes").notNull().default(0),
+  dislikes: integer("dislikes").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
 });
@@ -103,6 +104,9 @@ export const blogComments = pgTable("blog_comments", {
   blogId: integer("blog_id").notNull(),
   name: varchar("name", { length: 255 }).notNull(),
   content: text("content").notNull(),
+  likes: integer("likes").notNull().default(0),
+  dislikes: integer("dislikes").notNull().default(0),
+  isAuthor: boolean("is_author").notNull().default(false),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
 }, (table) => [
   index("blog_comments_blog_created_idx").on(table.blogId, table.createdAt),
