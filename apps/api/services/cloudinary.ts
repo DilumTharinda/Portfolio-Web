@@ -1,6 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 
-export const MEDIA_FOLDERS = ["profile", "cv", "projects", "certificates", "blog"] as const;
+export const MEDIA_FOLDERS = ["profile", "cv", "projects", "certificates", "blog", "blog_attachments"] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
 
 function getCloudinaryConfig() {

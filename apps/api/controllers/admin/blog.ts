@@ -6,9 +6,17 @@ import { desc, eq, sql } from "drizzle-orm";
 import { deleteFromCloudinaryByUrl } from "../../services/cloudinary";
 import { clearPublicCache } from "../../services/publicCache";
 import { getProfileSettings } from "../../models/ProfileSetting";
-import { BLOG_CATEGORIES, normalizeBlogCategory } from "../../../../packages/shared/const";
+import { BLOG_CATEGORIES, normalizeBlogCategory, type BlogAttachment } from "../../../../packages/shared/const";
 import { TRPCError } from "@trpc/server";
 import { safeUrl } from "./common";
+
+const attachmentSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  url: safeUrl,
+  mimeType: z.string().trim().max(160).default("application/octet-stream"),
+  size: z.number().int().min(0).max(50 * 1024 * 1024).default(0),
+  kind: z.enum(["image", "pdf", "word", "excel", "powerpoint", "file"]).default("file"),
+});
 
 function slugifyTitle(title: string) {
   const base = title
@@ -41,6 +49,7 @@ export const blogRouter = router({
       category: normalizeBlogCategory(post.category),
       status: (post.status as "Draft" | "Published" | "Archived") || (post.published ? "Published" : "Draft"),
       externalUrl: post.externalUrl ?? null,
+      attachments: Array.isArray(post.attachments) ? post.attachments : ([] as BlogAttachment[]),
       dislikes: post.dislikes ?? 0,
       commentCount: countMap.get(post.id) ?? 0,
     }));
@@ -57,6 +66,7 @@ export const blogRouter = router({
       tags: z.string().max(500).optional().nullable(),
       coverImage: safeUrl.optional().nullable(),
       externalUrl: safeUrl.optional().nullable(),
+      attachments: z.array(attachmentSchema).max(15).optional().default([]),
       status: z.enum(["Draft", "Published", "Archived"]).default("Published"),
       published: z.boolean().optional(),
       readTime: z.string().trim().max(32).optional().nullable(),
@@ -67,10 +77,15 @@ export const blogRouter = router({
       const published = status === "Published";
       const estimatedMins = Math.max(1, Math.ceil(input.content.trim().split(/\s+/).filter(Boolean).length / 200));
       const readTime = input.readTime?.trim() || `${estimatedMins} min read`;
+      const attachments: BlogAttachment[] = input.attachments ?? [];
 
       if (input.id) {
         const [existing] = await db
-          .select({ coverImage: blogPosts.coverImage, slug: blogPosts.slug })
+          .select({
+            coverImage: blogPosts.coverImage,
+            slug: blogPosts.slug,
+            attachments: blogPosts.attachments,
+          })
           .from(blogPosts)
           .where(eq(blogPosts.id, input.id))
           .limit(1);
@@ -84,6 +99,7 @@ export const blogRouter = router({
           tags: input.tags?.trim() || null,
           coverImage: input.coverImage || null,
           externalUrl: input.externalUrl || null,
+          attachments,
           status,
           published,
           readTime,
@@ -94,6 +110,13 @@ export const blogRouter = router({
           .where(eq(blogPosts.id, input.id));
         if (existing?.coverImage && existing.coverImage !== values.coverImage) {
           await deleteFromCloudinaryByUrl(existing.coverImage);
+        }
+        const prevAttachments = Array.isArray(existing?.attachments) ? existing.attachments : [];
+        const nextUrlSet = new Set(attachments.map(a => a.url));
+        for (const prev of prevAttachments) {
+          if (prev?.url && !nextUrlSet.has(prev.url)) {
+            await deleteFromCloudinaryByUrl(prev.url);
+          }
         }
         clearPublicCache();
         return { success: true, id: input.id };
@@ -119,6 +142,7 @@ export const blogRouter = router({
           tags: input.tags?.trim() || null,
           coverImage: input.coverImage || null,
           externalUrl: input.externalUrl || null,
+          attachments,
           status,
           published,
           readTime,
@@ -133,13 +157,22 @@ export const blogRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       const [existing] = await db
-        .select({ coverImage: blogPosts.coverImage })
+        .select({
+          coverImage: blogPosts.coverImage,
+          attachments: blogPosts.attachments,
+        })
         .from(blogPosts)
         .where(eq(blogPosts.id, input.id))
         .limit(1);
       await db.delete(blogComments).where(eq(blogComments.blogId, input.id));
       await db.delete(blogPosts).where(eq(blogPosts.id, input.id));
       await deleteFromCloudinaryByUrl(existing?.coverImage);
+      const prevAttachments = Array.isArray(existing?.attachments) ? existing.attachments : [];
+      for (const att of prevAttachments) {
+        if (att?.url) {
+          await deleteFromCloudinaryByUrl(att.url);
+        }
+      }
       clearPublicCache();
       return { success: true };
     }),

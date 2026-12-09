@@ -126,6 +126,7 @@ export const portfolioRouter = router({
           ...post,
           category: normalizeBlogCategory(post.category),
           externalUrl: post.externalUrl ?? null,
+          attachments: Array.isArray(post.attachments) ? post.attachments : [],
           dislikes: post.dislikes ?? 0,
           commentCount: countMap.get(post.id) ?? 0,
         }));
@@ -137,6 +138,7 @@ export const portfolioRouter = router({
             ...post,
             category: normalizeBlogCategory(post.category),
             externalUrl: post.externalUrl ?? null,
+            attachments: Array.isArray(post.attachments) ? post.attachments : [],
             dislikes: post.dislikes ?? 0,
             commentCount: 0,
           }))
@@ -152,6 +154,8 @@ export const portfolioRouter = router({
         return {
           ...post,
           category: normalizeBlogCategory(post.category),
+          externalUrl: post.externalUrl ?? null,
+          attachments: Array.isArray(post.attachments) ? post.attachments : [],
           dislikes: post.dislikes ?? 0,
         };
       },
@@ -161,6 +165,8 @@ export const portfolioRouter = router({
         return {
           ...post,
           category: normalizeBlogCategory(post.category),
+          externalUrl: post.externalUrl ?? null,
+          attachments: Array.isArray(post.attachments) ? post.attachments : [],
           dislikes: post.dislikes ?? 0,
         };
       }

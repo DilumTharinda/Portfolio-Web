@@ -1,4 +1,5 @@
 import { pgTable, serial, text, varchar, timestamp, boolean, integer, jsonb, index } from "drizzle-orm/pg-core";
+import type { BlogAttachment } from "../packages/shared/const";
 
 // Users table (for authentication)
 export const users = pgTable("users", {
@@ -91,6 +92,7 @@ export const blogPosts = pgTable("blog_posts", {
   tags: text("tags"),
   coverImage: text("cover_image"),
   externalUrl: text("external_url"),
+  attachments: jsonb("attachments").$type<BlogAttachment[]>().notNull().default([]),
   status: varchar("status", { length: 16 }).notNull().default("Published"),
   published: boolean("published").notNull().default(true),
   readTime: varchar("read_time", { length: 32 }).notNull().default("5 min read"),

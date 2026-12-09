@@ -1,6 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
-import { BLOG_CATEGORIES, normalizeBlogCategory, type BlogCategory } from "@shared/const";
+import {
+  BLOG_CATEGORIES,
+  normalizeBlogCategory,
+  type BlogAttachment,
+  type BlogAttachmentKind,
+  type BlogCategory,
+} from "@shared/const";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,6 +32,7 @@ import {
   FileText,
   Image as ImageIcon,
   MessageSquare,
+  Paperclip,
   Pencil,
   Plus,
   Search,
@@ -33,6 +40,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Upload,
 } from "lucide-react";
 
 type AdminBlogPost = RouterOutputs["portfolio"]["getAdminBlogPosts"][number];
@@ -49,6 +57,41 @@ function estimateReadTime(content: string) {
   const words = content.trim().split(/\s+/).filter(Boolean).length;
   const mins = Math.max(1, Math.ceil(words / 200));
   return `${mins} min read`;
+}
+
+const ATTACHMENT_ACCEPT =
+  "image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_ATTACHMENTS_PER_POST = 15;
+
+function detectAttachmentKind(file: File): BlogAttachmentKind | null {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (file.type.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(ext)) return "image";
+  if (file.type === "application/pdf" || ext === "pdf") return "pdf";
+  if (ext === "doc" || ext === "docx" || file.type.includes("word")) return "word";
+  if (ext === "xls" || ext === "xlsx" || ext === "csv" || file.type.includes("spreadsheet") || file.type.includes("excel")) return "excel";
+  if (ext === "ppt" || ext === "pptx" || file.type.includes("presentation") || file.type.includes("powerpoint")) return "powerpoint";
+  return null;
+}
+
+function attachmentBadgeLabel(kind: BlogAttachmentKind) {
+  switch (kind) {
+    case "pdf": return "PDF";
+    case "word": return "DOCX";
+    case "excel": return "XLSX";
+    case "powerpoint": return "PPTX";
+    case "image": return "IMG";
+    default: return "FILE";
+  }
+}
+
+function formatBytes(bytes: number) {
+  if (!bytes || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const val = bytes / 1024 ** idx;
+  return `${val >= 10 || idx === 0 ? Math.round(val) : val.toFixed(1)} ${units[idx]}`;
 }
 
 export function BlogTab({
@@ -77,9 +120,15 @@ export function BlogTab({
   const [blogCategory, setBlogCategory] = useState<BlogCategory>("DevOps & Cloud");
   const [blogTags, setBlogTags] = useState("");
   const [blogCoverImage, setBlogCoverImage] = useState("");
+  const [blogAttachments, setBlogAttachments] = useState<BlogAttachment[]>([]);
+  const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const [blogReadTime, setBlogReadTime] = useState("");
   const [blogStatus, setBlogStatus] = useState<BlogStatus>("Published");
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
+
+  const getUploadSignature = trpc.portfolio.getMediaUploadSignature.useMutation();
+  const deleteMediaByUrl = trpc.portfolio.deleteMediaByUrl.useMutation();
 
   // Comments moderation state
   const [commentPostFilter, setCommentPostFilter] = useState<string>("all");
@@ -101,6 +150,7 @@ export function BlogTab({
     setBlogCategory("DevOps & Cloud");
     setBlogTags("");
     setBlogCoverImage("");
+    setBlogAttachments([]);
     setCoverPreviewError(false);
     setBlogReadTime("");
     setBlogStatus("Published");
@@ -122,11 +172,95 @@ export function BlogTab({
     setBlogCategory(normalizeBlogCategory(post.category));
     setBlogTags(post.tags ?? "");
     setBlogCoverImage(post.coverImage ?? "");
+    setBlogAttachments(Array.isArray(post.attachments) ? post.attachments : []);
     setCoverPreviewError(false);
     setBlogReadTime(post.readTime || "");
     setBlogStatus(resolveStatus(post));
     setEditorMode("write");
     setView("form");
+  };
+
+  const handleUploadAttachments = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    if (blogAttachments.length + files.length > MAX_ATTACHMENTS_PER_POST) {
+      toast.error(`You can attach up to ${MAX_ATTACHMENTS_PER_POST} files per blog post.`);
+      return;
+    }
+
+    setIsUploadingAttachments(true);
+    const uploaded: BlogAttachment[] = [];
+    try {
+      for (const file of files) {
+        const kind = detectAttachmentKind(file);
+        if (!kind) {
+          toast.error(`Unsupported file type: ${file.name}. Allowed: Image, PDF, Word, Excel, PowerPoint.`);
+          continue;
+        }
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          toast.error(`${file.name} exceeds the 20 MB limit.`);
+          continue;
+        }
+
+        const sig = await getUploadSignature.mutateAsync({ folder: "blog_attachments" });
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("api_key", sig.apiKey);
+        formData.append("timestamp", String(sig.timestamp));
+        formData.append("signature", sig.signature);
+        formData.append("folder", sig.folder);
+
+        const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/auto/upload`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody?.error?.message || `Failed to upload ${file.name}`);
+        }
+        const data = await res.json();
+        const prefix = `${sig.folder}/`;
+        const rawId =
+          typeof data.public_id === "string" && data.public_id.startsWith(prefix)
+            ? data.public_id.slice(prefix.length)
+            : String(data.public_id ?? "").split("/").pop() ?? "";
+        const resourceType = String(data.resource_type ?? "raw");
+        const format = typeof data.format === "string" ? data.format : "";
+        const filename =
+          resourceType === "raw" || !format || rawId.endsWith(`.${format}`)
+            ? rawId
+            : `${rawId}.${format}`;
+        const rtQuery = resourceType !== "image" ? `?rt=${resourceType}` : "";
+        const cleanUrl = filename
+          ? `/media/blog_attachments/${filename.split("/").map(encodeURIComponent).join("/")}${rtQuery}`
+          : String(data.secure_url ?? "");
+
+        uploaded.push({
+          name: file.name,
+          url: cleanUrl,
+          mimeType: file.type || "application/octet-stream",
+          size: file.size,
+          kind,
+        });
+      }
+
+      if (uploaded.length > 0) {
+        setBlogAttachments(prev => [...prev, ...uploaded]);
+        toast.success(`Attached ${uploaded.length} file${uploaded.length === 1 ? "" : "s"}`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not upload attachment");
+    } finally {
+      setIsUploadingAttachments(false);
+    }
+  };
+
+  const handleRemoveAttachment = async (target: BlogAttachment) => {
+    setBlogAttachments(prev => prev.filter(item => item.url !== target.url));
+    // If creating a new post, clean up from storage right away; for existing posts, cleanup runs on Save
+    if (!blogId) {
+      await deleteMediaByUrl.mutateAsync({ url: target.url }).catch(() => {});
+    }
   };
 
   const upsertBlogPost = trpc.portfolio.upsertBlogPost.useMutation({
@@ -219,6 +353,7 @@ export function BlogTab({
       tags: blogTags.trim() || null,
       coverImage: blogCoverImage.trim() || null,
       externalUrl: blogExternalUrl.trim() || null,
+      attachments: blogAttachments,
       status: blogStatus,
       readTime: blogReadTime.trim() || estimateReadTime(blogContent),
     });
@@ -735,7 +870,7 @@ export function BlogTab({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Cover Image <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span></Label>
+                <Label>Cover Image <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional · Crop &amp; Resize)</span></Label>
                 <MediaUploadInput
                   value={blogCoverImage}
                   onChange={(url) => {
@@ -744,6 +879,12 @@ export function BlogTab({
                   }}
                   folder="blog"
                   accept="image/*"
+                  cropImage
+                  circleCrop={false}
+                  cropAspectRatio={16 / 9}
+                  cropOutputSizes={[960, 1280, 1600]}
+                  cropTitle="Crop & resize blog cover image"
+                  cropDescription="Move the image to frame a 16:9 blog cover, adjust the zoom, and choose the output resolution."
                   placeholder="Upload or paste image URL..."
                 />
               </div>
@@ -769,6 +910,96 @@ export function BlogTab({
                 </div>
               </div>
             )}
+
+            {/* Attached Documents (Optional) */}
+            <div className="space-y-2 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <Label className="flex items-center gap-1.5 text-sm">
+                    <Paperclip className="h-3.5 w-3.5" />
+                    Attached Documents &amp; Files{" "}
+                    <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span>
+                  </Label>
+                  <p className="mt-0.5 text-[11px] text-[var(--backup-muted)]">
+                    Attach images, PDF, Word (.docx), Excel (.xlsx), or PowerPoint (.pptx) files (up to 20 MB each).
+                  </p>
+                </div>
+                <div>
+                  <input
+                    ref={attachmentInputRef}
+                    type="file"
+                    multiple
+                    accept={ATTACHMENT_ACCEPT}
+                    className="hidden"
+                    onChange={e => {
+                      void handleUploadAttachments(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="backup-outline-btn h-8 text-xs"
+                    disabled={isUploadingAttachments}
+                    onClick={() => attachmentInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{isUploadingAttachments ? "Uploading..." : "Attach Files"}</span>
+                  </Button>
+                </div>
+              </div>
+
+              {blogAttachments.length > 0 && (
+                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                  {blogAttachments.map((att) => (
+                    <div
+                      key={att.url}
+                      className="flex items-center justify-between gap-2.5 rounded-md border border-[var(--backup-line)] bg-[var(--backup-surface)] p-2"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {att.kind === "image" ? (
+                          <img
+                            src={att.url}
+                            alt={att.name}
+                            className="h-9 w-9 shrink-0 rounded border border-[var(--backup-line)] object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[10px] font-bold tracking-wider text-[var(--backup-text)]">
+                            {attachmentBadgeLabel(att.kind)}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-[var(--backup-text)]" title={att.name}>
+                            {att.name}
+                          </p>
+                          <p className="text-[11px] text-[var(--backup-muted)]">{formatBytes(att.size)}</p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <a
+                          href={att.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--backup-line)] text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
+                          title="Open file"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveAttachment(att)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--backup-line)] text-[var(--backup-muted)] hover:text-destructive"
+                          title="Remove attachment"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="space-y-1.5">
               <Label>Summary <span className="text-destructive">*</span></Label>

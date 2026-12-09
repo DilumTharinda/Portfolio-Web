@@ -4,9 +4,11 @@ import { Streamdown } from "streamdown";
 import {
   Calendar,
   Clock,
+  Download,
   ExternalLink,
   Link2,
   MessageSquare,
+  Paperclip,
   Tag,
   ThumbsDown,
   ThumbsUp,
@@ -16,8 +18,27 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { normalizeBlogCategory, type BlogCategory } from "@shared/const";
+import { normalizeBlogCategory, type BlogAttachment, type BlogAttachmentKind, type BlogCategory } from "@shared/const";
 import { toast } from "sonner";
+
+function formatAttachmentBytes(bytes: number) {
+  if (!bytes || bytes <= 0) return "";
+  const units = ["B", "KB", "MB", "GB"];
+  const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const val = bytes / 1024 ** idx;
+  return `${val >= 10 || idx === 0 ? Math.round(val) : val.toFixed(1)} ${units[idx]}`;
+}
+
+function getAttachmentBadge(kind: BlogAttachmentKind) {
+  switch (kind) {
+    case "pdf": return "PDF";
+    case "word": return "DOCX";
+    case "excel": return "XLSX";
+    case "powerpoint": return "PPTX";
+    case "image": return "IMG";
+    default: return "FILE";
+  }
+}
 
 export type BlogPostItem = {
   id: number;
@@ -29,6 +50,7 @@ export type BlogPostItem = {
   tags: string | null;
   coverImage?: string | null;
   externalUrl?: string | null;
+  attachments?: BlogAttachment[] | null;
   readTime: string;
   likes: number;
   dislikes?: number;
@@ -273,6 +295,54 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
           <div className="prose dark:prose-invert max-w-none pt-4 border-t border-border text-foreground">
             <Streamdown>{post.content}</Streamdown>
           </div>
+
+          {/* Attached Documents & Files */}
+          {Array.isArray(post.attachments) && post.attachments.length > 0 && (
+            <div className="pt-5 border-t border-border space-y-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Paperclip className="w-4 h-4 text-muted-foreground" />
+                <span>Attached Files ({post.attachments.length})</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {post.attachments.map((att) => (
+                  <a
+                    key={att.url}
+                    href={att.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3 transition-colors hover:border-primary/40 hover:bg-muted/60"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {att.kind === "image" ? (
+                        <img
+                          src={att.url}
+                          alt={att.name}
+                          loading="lazy"
+                          className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-[11px] font-bold tracking-wider text-foreground">
+                          {getAttachmentBadge(att.kind)}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors" title={att.name}>
+                          {att.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {getAttachmentBadge(att.kind)}
+                          {att.size > 0 ? ` · ${formatAttachmentBytes(att.size)}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground group-hover:text-foreground">
+                      <Download className="w-4 h-4" />
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Tags footer */}
           {tagList.length > 0 && (

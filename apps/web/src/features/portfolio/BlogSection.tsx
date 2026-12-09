@@ -4,7 +4,7 @@ import { BlogPostItem } from "@/components/BlogPostModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
-import { ArrowRight, Calendar, Clock, FileText, MessageSquare, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowRight, Calendar, Clock, FileText, MessageSquare, Paperclip, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { RouterOutputs } from "@/lib/trpc";
 
 export function BlogSection({
@@ -189,6 +189,11 @@ export function BlogSection({
                         <span className="inline-flex items-center gap-1" title="Comments">
                           <MessageSquare className="w-3.5 h-3.5" /> {b.commentCount ?? 0}
                         </span>
+                        {Array.isArray(b.attachments) && b.attachments.length > 0 && (
+                          <span className="inline-flex items-center gap-1" title="Attachments">
+                            <Paperclip className="w-3.5 h-3.5" /> {b.attachments.length}
+                          </span>
+                        )}
                       </div>
                       <span className="inline-flex items-center gap-1 font-bold text-primary">
                         Read

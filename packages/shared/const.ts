@@ -32,3 +32,13 @@ export function normalizeBlogCategory(raw: string | null | undefined): BlogCateg
   const mapped = LEGACY_BLOG_CATEGORY_MAP[raw.trim().toLowerCase()];
   return mapped ?? "Other";
 }
+
+export type BlogAttachmentKind = "image" | "pdf" | "word" | "excel" | "powerpoint" | "file";
+
+export type BlogAttachment = {
+  name: string;
+  url: string;
+  mimeType: string;
+  size: number;
+  kind: BlogAttachmentKind;
+};
