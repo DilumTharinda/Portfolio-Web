@@ -1,8 +1,19 @@
 import type { Request } from "express";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import geoip from "geoip-lite";
-import { auditLogs, blogComments, blogPosts, certificates, contactMessages, projects, skills, type User } from "../../../drizzle/schema";
+import {
+  appSettings,
+  auditLogs,
+  blogComments,
+  blogPosts,
+  certificates,
+  contactMessages,
+  profileSettings,
+  projects,
+  skills,
+  type User,
+} from "../../../drizzle/schema";
 import { getDb } from "../models/db";
 
 export const AUDIT_CATEGORIES = [
@@ -16,11 +27,116 @@ export const AUDIT_CATEGORIES = [
 ] as const;
 export const AUDIT_SEVERITIES = ["normal", "warning", "dangerous"] as const;
 export const AUDIT_OUTCOMES = ["success", "failure"] as const;
+export const AUDIT_RETENTION_POLICIES = ["3m", "6m", "1y", "never"] as const;
 
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 export type AuditSeverity = (typeof AUDIT_SEVERITIES)[number];
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 export type AuditActorType = "authenticated" | "anonymous" | "system";
+export type AuditRetentionPolicy = (typeof AUDIT_RETENTION_POLICIES)[number];
+
+const AUDIT_RETENTION_KEY = "audit_log_retention";
+const recentAuditEvents = new Map<string, number>();
+
+/** Returns true if an identical event was already recorded within windowMs. */
+export function shouldDeduplicateAuditEvent(key: string, windowMs = 15_000, now = Date.now()): boolean {
+  if (recentAuditEvents.size > 5_000) {
+    recentAuditEvents.forEach((expiresAt, k) => {
+      if (expiresAt <= now) recentAuditEvents.delete(k);
+    });
+  }
+  const expiresAt = recentAuditEvents.get(key);
+  if (expiresAt && expiresAt > now) return true;
+  recentAuditEvents.set(key, now + windowMs);
+  return false;
+}
+
+export function getAuditRetentionCutoff(policy: AuditRetentionPolicy, now = new Date()): Date | null {
+  if (policy === "never") return null;
+  const cutoff = new Date(now.getTime());
+  const months = policy === "3m" ? 3 : policy === "6m" ? 6 : 12;
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+  return cutoff;
+}
+
+export async function getAuditRetentionPolicy(dbArg?: Awaited<ReturnType<typeof getDb>>): Promise<AuditRetentionPolicy> {
+  const db = dbArg ?? await getDb();
+  const [row] = await db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, AUDIT_RETENTION_KEY))
+    .limit(1);
+  if (row && (AUDIT_RETENTION_POLICIES as readonly string[]).includes(row.value)) {
+    return row.value as AuditRetentionPolicy;
+  }
+  return "never";
+}
+
+export async function setAuditRetentionPolicy(
+  policy: AuditRetentionPolicy,
+  dbArg?: Awaited<ReturnType<typeof getDb>>,
+): Promise<AuditRetentionPolicy> {
+  const db = dbArg ?? await getDb();
+  const now = new Date().toISOString();
+  await db
+    .insert(appSettings)
+    .values({ key: AUDIT_RETENTION_KEY, value: policy, updatedAt: now })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: policy, updatedAt: now },
+    });
+  return policy;
+}
+
+export async function cleanupExpiredAuditLogs(
+  dbArg?: Awaited<ReturnType<typeof getDb>>,
+): Promise<{ policy: AuditRetentionPolicy; deletedCount: number }> {
+  const db = dbArg ?? await getDb();
+  const policy = await getAuditRetentionPolicy(db);
+  const cutoff = getAuditRetentionCutoff(policy);
+  if (!cutoff) return { policy, deletedCount: 0 };
+
+  const deleted = await db
+    .delete(auditLogs)
+    .where(lt(auditLogs.occurredAt, cutoff.toISOString()))
+    .returning({ id: auditLogs.id });
+
+  if (deleted.length > 0) {
+    await writeAuditLog({
+      actorType: "system",
+      actorName: "Retention Policy",
+      action: "audit_log.retention_cleanup",
+      category: "system",
+      severity: "normal",
+      outcome: "success",
+      resourceType: "audit_log",
+      details: {
+        policy,
+        cutoff: cutoff.toISOString(),
+        deletedCount: deleted.length,
+      },
+    });
+  }
+
+  return { policy, deletedCount: deleted.length };
+}
+
+/** Computes only the keys whose values actually changed between beforeData and afterData. */
+export function computeChangedFields(
+  beforeData: Record<string, unknown> | null | undefined,
+  afterData: Record<string, unknown> | null | undefined,
+  fallbackKeys: string[] = [],
+): string[] | null {
+  if (beforeData && afterData) {
+    const keys = Array.from(new Set([...Object.keys(beforeData), ...Object.keys(afterData)]));
+    const changed = keys.filter(key => {
+      if (key === "updatedAt" || key === "createdAt") return false;
+      return JSON.stringify(beforeData[key] ?? null) !== JSON.stringify(afterData[key] ?? null);
+    });
+    return changed;
+  }
+  return fallbackKeys.length > 0 ? fallbackKeys : null;
+}
 
 export type AuditRequestContext = {
   req?: Request;
@@ -54,13 +170,17 @@ export function getAuditRequestId(req?: Request) {
 }
 
 export function shouldAuditTrpcRequest(path: string, type: string) {
+  // Never audit automatic background read queries (e.g. Home page initial load or Admin list refetches)
+  // or telemetry/self-auditing endpoints. Intentional visitor reads (CV download, project/blog modal opens)
+  // are logged explicitly with deduplication instead.
+  if (type !== "mutation") return false;
   if (
     path === "portfolio.recordTrafficVisit" ||
-    path === "portfolio.getAuditLogs" ||
-    path === "portfolio.getAuditLogEntry"
-  ) return false;
-  if (type === "mutation") return true;
-  return type === "query" && path !== "auth.me" && path !== "system.health";
+    path === "portfolio.recordContentOpen"
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function sanitizeAuditValue(
@@ -153,7 +273,7 @@ function classifyAction(path: string, input: unknown, outcome: AuditOutcome, isR
     getAuditLogs: { resource: "audit_log", category: "access" },
     getAuditLogEntry: { resource: "audit_log", category: "access" },
     exportAuditReport: { resource: "audit_report", category: "access" },
-    notifyOwner: { resource: "notification", category: "system" },
+    updateAuditRetention: { resource: "audit_retention", category: "system" },
   };
 
   const mapping = resourceByProcedure[procedure] ?? {
@@ -296,15 +416,20 @@ export async function recordTrpcAuditEvent({
   const returnedId = typeof outputObject.id === "number" ? outputObject.id : undefined;
   if (!resourceId && returnedId !== undefined) resourceId = String(returnedId);
 
-  if (outcome === "success" && table && returnedId !== undefined) {
+  const isDelete = path.split(".").at(-1)?.toLowerCase().startsWith("delete") ?? false;
+  if (outcome === "success" && !isDelete && table && returnedId !== undefined) {
     try {
       afterData = await getResourceSnapshot(path, returnedId, isContactSubmission);
     } catch (error) {
       console.error("[Audit] Failed to read after snapshot", { path, id: returnedId, error });
     }
-  } else if (outcome === "success" && classification.category === "content" && Object.keys(safeInput).length) {
+  } else if (outcome === "success" && !isDelete && classification.category === "content" && Object.keys(safeInput).length) {
     afterData = safeInput;
   }
+
+  const changedFields = isRead || isDelete
+    ? null
+    : computeChangedFields(beforeData, afterData, Object.keys(safeInput));
 
   await writeAuditLog({
     ...context,
@@ -313,7 +438,7 @@ export async function recordTrpcAuditEvent({
     outcome,
     beforeData,
     afterData,
-    changedFields: Object.keys(safeInput),
+    changedFields: changedFields ?? undefined,
     details: {
       input: safeInput,
       ...(errorCode ? { errorCode } : {}),
@@ -324,6 +449,18 @@ export async function recordTrpcAuditEvent({
 export async function captureTrpcBeforeSnapshot(path: string, input: unknown) {
   if (!path.startsWith("portfolio.") || !input || typeof input !== "object") return null;
   const procedure = path.split(".").at(-1);
+
+  if (procedure === "updateProfile") {
+    try {
+      const db = await getDb();
+      const [record] = await db.select().from(profileSettings).limit(1);
+      return record ? sanitizeAuditValue({ ...record }) as Record<string, unknown> : null;
+    } catch (error) {
+      console.error("[Audit] Failed to capture profile before snapshot", { path, error });
+      return null;
+    }
+  }
+
   if (!procedure?.toLowerCase().startsWith("upsert") && !procedure?.toLowerCase().startsWith("delete")) {
     return null;
   }

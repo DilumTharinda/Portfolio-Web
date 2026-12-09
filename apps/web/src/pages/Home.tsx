@@ -28,6 +28,9 @@ export default function Home() {
   const recordTrafficVisit = trpc.portfolio.recordTrafficVisit.useMutation({
     onError: error => console.warn("[Analytics] Could not record portfolio visit:", error.message),
   });
+  const recordContentOpen = trpc.portfolio.recordContentOpen.useMutation({
+    onError: () => {},
+  });
 
   useEffect(() => {
     const trackLocation = () => {
@@ -190,9 +193,27 @@ export default function Home() {
       </motion.section>
 
       <SkillsSection skills={skills} />
-      <ProjectsSection projects={projects} onSelectProject={(p) => { setSelectedProject(p); setProjectModalOpen(true); }} />
+      <ProjectsSection
+        projects={projects}
+        onSelectProject={(p) => {
+          setSelectedProject(p);
+          setProjectModalOpen(true);
+          if (typeof p.id === "number") {
+            recordContentOpen.mutate({ type: "project", id: p.id, title: p.title });
+          }
+        }}
+      />
       <CertificatesSection certificates={certificates} />
-      <BlogSection blogPosts={blogPosts} onSelectPost={(b) => { setSelectedBlogPost(b); setBlogModalOpen(true); }} />
+      <BlogSection
+        blogPosts={blogPosts}
+        onSelectPost={(b) => {
+          setSelectedBlogPost(b);
+          setBlogModalOpen(true);
+          if (typeof b.id === "number") {
+            recordContentOpen.mutate({ type: "blog_post", id: b.id, title: b.title });
+          }
+        }}
+      />
       <ContactSection profile={typedProfile} />
       {/* Footer */}
       <footer className="border-t border-border py-12 bg-card/50">

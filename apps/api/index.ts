@@ -5,7 +5,14 @@ import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
 import { createSessionToken } from "./services/session";
 import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
-import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
+import {
+  cleanupExpiredAuditLogs,
+  getAuditRequestId,
+  recordTrpcAuditEvent,
+  shouldAuditTrpcRequest,
+  shouldDeduplicateAuditEvent,
+  writeAuditLog,
+} from "./services/audit";
 import cors from "cors";
 import { Readable } from "node:stream";
 import { consumeRateLimit, getAllowedOrigins, securityHeaders, verifyBearerSecret } from "./middleware/security";
@@ -56,7 +63,8 @@ app.get("/api/cron/cleanup", async (req, res) => {
     const { cleanupExpiredTrafficVisits } = await import("./services/trafficAnalytics");
     const db = await getDb();
     await cleanupExpiredTrafficVisits(db);
-    return res.status(200).json({ ok: true });
+    const auditCleanup = await cleanupExpiredAuditLogs(db);
+    return res.status(200).json({ ok: true, auditCleanup });
   } catch (err) {
     console.error("[Cron] Cleanup failed:", err);
     return res.status(500).json({ ok: false, error: "Cleanup failed" });
@@ -104,6 +112,27 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
     if (len) res.setHeader("Content-Length", len);
 
     if (!upstream.body) return res.status(502).send("Media fetch failed");
+
+    // Log intentional CV downloads once (ignore PDF viewer follow-up byte-range requests)
+    if (folder === "cv") {
+      const rangeHeader = req.headers.range;
+      const isInitialRequest = !rangeHeader || rangeHeader.startsWith("bytes=0-");
+      const ip = req.ip || req.socket?.remoteAddress || "unknown";
+      if (isInitialRequest && !shouldDeduplicateAuditEvent(`cv:${ip}:${filePath}`, 15_000)) {
+        void writeAuditLog({
+          req,
+          requestId: getAuditRequestId(req),
+          actorType: "anonymous",
+          action: "cv.downloaded",
+          category: "access",
+          severity: "normal",
+          outcome: "success",
+          resourceType: "cv",
+          resourceId: filePath.slice(-128),
+        });
+      }
+    }
+
     res.status(200);
     Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream).on("error", () => res.destroy()).pipe(res);
     return;

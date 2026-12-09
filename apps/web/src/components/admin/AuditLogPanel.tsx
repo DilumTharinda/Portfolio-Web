@@ -1,18 +1,43 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import {
-  Activity, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink,
+  Activity, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, ExternalLink,
   FileText, Folder, Layers, MapPin, RefreshCw, ShieldCheck, SlidersHorizontal, UserRound,
 } from "lucide-react";
 
 const categories = ["authentication", "content", "media", "messages", "backups", "access", "system"] as const;
 const severities = ["normal", "warning", "dangerous"] as const;
+const retentionOptions = [
+  { value: "never", label: "Never (Keep All)" },
+  { value: "3m", label: "3 Months" },
+  { value: "6m", label: "6 Months" },
+  { value: "1y", label: "1 Year" },
+] as const;
+type RetentionPolicy = (typeof retentionOptions)[number]["value"];
+
+function toLocalDayIso(dateStr: string, endOfDay: boolean): string | undefined {
+  if (!dateStr) return undefined;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return undefined;
+  const dt = endOfDay
+    ? new Date(y, m - 1, d, 23, 59, 59, 999)
+    : new Date(y, m - 1, d, 0, 0, 0, 0);
+  return dt.toISOString();
+}
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString();
@@ -31,18 +56,25 @@ export function AuditLogPanel() {
   const [severity, setSeverity] = useState<(typeof severities)[number] | "">("");
   const [outcome, setOutcome] = useState<"success" | "failure" | "">("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [pendingRetention, setPendingRetention] = useState<RetentionPolicy | null>(null);
   const pageSize = 50;
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const filters = {
-    from: fromDate ? new Date(`${fromDate}T00:00:00.000Z`).toISOString() : undefined,
-    to: toDate ? new Date(`${toDate}T23:59:59.999Z`).toISOString() : undefined,
+    from: toLocalDayIso(fromDate, false),
+    to: toLocalDayIso(toDate, true),
     category: category || undefined,
     severity: severity || undefined,
     outcome: outcome || undefined,
-    search: search.trim() || undefined,
+    search: debouncedSearch || undefined,
   };
   const utils = trpc.useUtils();
   const logs = trpc.portfolio.getAuditLogs.useQuery(
@@ -50,9 +82,42 @@ export function AuditLogPanel() {
     {
       placeholderData: previous => previous,
       staleTime: 10_000,
-      refetchInterval: selectedId === null ? 5_000 : false,
+      refetchInterval: selectedId === null ? 30_000 : false,
+      refetchIntervalInBackground: false,
     },
   );
+  const retentionQuery = trpc.portfolio.getAuditRetention.useQuery(undefined, {
+    staleTime: 60_000,
+  });
+  const updateRetention = trpc.portfolio.updateAuditRetention.useMutation({
+    onSuccess: (res) => {
+      const label = retentionOptions.find(o => o.value === res.policy)?.label ?? res.policy;
+      const cleanupMsg = res.deletedCount > 0 ? ` Deleted ${res.deletedCount} expired log(s).` : "";
+      toast.success(`Audit retention set to ${label}.${cleanupMsg}`);
+      void retentionQuery.refetch();
+      void logs.refetch();
+    },
+    onError: (err) => {
+      toast.error(`Could not update retention policy: ${err.message}`);
+    },
+  });
+  const currentRetention: RetentionPolicy = retentionQuery.data?.policy ?? "never";
+
+  const handleRetentionSelect = (next: RetentionPolicy) => {
+    if (next === currentRetention) return;
+    if (next === "never") {
+      updateRetention.mutate({ policy: "never", applyNow: false });
+      return;
+    }
+    setPendingRetention(next);
+  };
+
+  const confirmRetentionChange = () => {
+    if (!pendingRetention) return;
+    const chosen = pendingRetention;
+    setPendingRetention(null);
+    updateRetention.mutate({ policy: chosen, applyNow: true });
+  };
   const selectedEntry = trpc.portfolio.getAuditLogEntry.useQuery(
     { id: selectedId ?? 1 },
     { enabled: selectedId !== null, staleTime: 60_000 },
@@ -134,6 +199,23 @@ export function AuditLogPanel() {
             </div>
           </div>
           <div className="audit-header-actions">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-muted-foreground" />
+              <select
+                aria-label="Audit log retention policy"
+                value={currentRetention}
+                disabled={retentionQuery.isLoading || updateRetention.isPending}
+                onChange={event => {
+                  const val = event.target.value as RetentionPolicy;
+                  if (retentionOptions.some(o => o.value === val)) handleRetentionSelect(val);
+                }}
+                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+              >
+                {retentionOptions.map(opt => (
+                  <option key={opt.value} value={opt.value}>Keep: {opt.label}</option>
+                ))}
+              </select>
+            </div>
             <Button type="button" variant="outline" onClick={() => void refreshAuditLog()} disabled={logs.isFetching || selectedEntry.isFetching}>
               <RefreshCw className={`h-4 w-4 ${(logs.isFetching || selectedEntry.isFetching) ? "animate-spin" : ""}`} />
               <span>Refresh</span>
@@ -389,6 +471,28 @@ export function AuditLogPanel() {
           )}
         </div>
       </section>
+
+      <Dialog open={pendingRetention !== null} onOpenChange={open => { if (!open) setPendingRetention(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Update Audit Log Retention?</DialogTitle>
+            <DialogDescription>
+              Setting retention to{" "}
+              <strong>{retentionOptions.find(o => o.value === pendingRetention)?.label}</strong> will
+              immediately delete any audit log records older than that period, and automatically clean up
+              expired records every day.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingRetention(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={confirmRetentionChange} disabled={updateRetention.isPending}>
+              {updateRetention.isPending ? "Applying..." : "Save & Clean Up Old Logs"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
