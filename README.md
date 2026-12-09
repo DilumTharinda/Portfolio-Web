@@ -30,3 +30,15 @@ node scripts/hash-password.mjs '<password>'   # put output in ADMIN_PASSWORD_HAS
 ## Security notes
 Admin login is rate limited; sessions last 14 days; `/api/dev-login` requires
 `NODE_ENV=development` and `ENABLE_DEV_LOGIN=true`. Set `CORS_ORIGIN` in production.
+
+## Syncing after PR / Dependabot merges
+After merging a Pull Request or Dependabot updates into `main` on GitHub, pull the latest code and sync `node_modules` to match `package-lock.json`:
+```bash
+git checkout main
+git pull origin main
+npm ci
+```
+Optional — delete a merged local feature branch:
+```bash
+git branch -d <branch-name>
+```
