@@ -89,9 +89,10 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
   const rtParam = req.query.rt;
   const resourceType =
     rtParam === "raw" || rtParam === "video" || rtParam === "image" ? rtParam : "image";
+  const wantsPreview = req.query.preview === "1";
 
   try {
-    const targetUrl = buildCloudinaryDeliveryUrl(folder, filePath, resourceType);
+    const targetUrl = buildCloudinaryDeliveryUrl(folder, filePath, resourceType, wantsPreview);
     const upstream = await fetch(targetUrl);
     if (!upstream.ok) {
       return res.status(upstream.status).send("Media not found");

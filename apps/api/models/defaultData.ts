@@ -57,6 +57,14 @@ export function getDefaultBlogPosts() {
   return readJsonData<any[]>("blogPosts.json", []);
 }
 
+function formatDbError(err: unknown): string {
+  const e = err as Error & { code?: string; cause?: Error & { code?: string } };
+  const root = e?.cause ?? e;
+  const code = root?.code || e?.code;
+  const msg = root?.message || e?.message || String(err);
+  return code ? `[${code}] ${msg}` : msg;
+}
+
 /**
  * Runs a query against Supabase PostgreSQL.
  * If the database connects and the query succeeds, only Supabase data is returned.
@@ -70,7 +78,7 @@ export async function withDbOrDefault<T>(
     const db = await getDb();
     return await queryFn(db);
   } catch (err) {
-    console.warn("[Database] Not connected, loading default data:", (err as Error).message);
+    console.warn("[Database] Not connected, loading default data:", formatDbError(err));
     return await fallbackFn();
   }
 }
@@ -87,7 +95,7 @@ export async function cachedWithDbOrDefault<T>(
   try {
     return await cached(key, async () => queryFn(await getDb()));
   } catch (err) {
-    console.warn("[Database] Not connected, loading default data:", (err as Error).message);
+    console.warn("[Database] Not connected, loading default data:", formatDbError(err));
     return await fallbackFn();
   }
 }

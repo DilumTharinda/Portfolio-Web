@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Link2, Trash2, Upload } from "lucide-react";
 import { AvatarCropDialog } from "./AvatarCropDialog";
 
-export type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog";
+export type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog" | "blog_attachments";
 
 export const MediaUploadInput = ({
   value,
@@ -25,6 +25,8 @@ export const MediaUploadInput = ({
   cropAspectRatio = 1,
   circleCrop = true,
   cropOutputSizes = [256, 512, 1024],
+  cropTitle,
+  cropDescription,
 }: {
   value: string;
   onChange: (url: string) => void;
@@ -42,6 +44,8 @@ export const MediaUploadInput = ({
   cropAspectRatio?: number;
   circleCrop?: boolean;
   cropOutputSizes?: number[];
+  cropTitle?: string;
+  cropDescription?: string;
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -149,10 +153,10 @@ export const MediaUploadInput = ({
           aspectRatio={cropAspectRatio}
           circleCrop={circleCrop}
           outputSizes={cropOutputSizes}
-          title={circleCrop ? "Crop profile picture" : "Crop project image"}
-          description={circleCrop
+          title={cropTitle ?? (circleCrop ? "Crop profile picture" : "Crop project image")}
+          description={cropDescription ?? (circleCrop
             ? "Move the image to position it in the circle, adjust the zoom, and choose the output resolution."
-            : "Move the image to frame a 16:9 project cover, adjust the zoom, and choose the output size."}
+            : "Move the image to frame a 16:9 cover, adjust the zoom, and choose the output size.")}
           onCancel={() => setFileToCrop(null)}
           onCrop={file => {
             setFileToCrop(null);

@@ -79,13 +79,32 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         category VARCHAR(32) NOT NULL,
         tags TEXT,
         cover_image TEXT,
+        external_url TEXT,
+        attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+        status VARCHAR(16) NOT NULL DEFAULT 'Published',
         published BOOLEAN NOT NULL DEFAULT TRUE,
         read_time VARCHAR(32) NOT NULL DEFAULT '5 min read',
         likes INT NOT NULL DEFAULT 0,
+        dislikes INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS dislikes INT NOT NULL DEFAULT 0"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS external_url TEXT"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'Published'"
+    ));
+    await db.execute(sql.raw(
+      "UPDATE blog_posts SET status = 'Draft' WHERE published = FALSE AND status = 'Published'"
+    ));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS blog_comments (
@@ -93,9 +112,21 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         blog_id INT NOT NULL,
         name VARCHAR(255) NOT NULL,
         content TEXT NOT NULL,
+        likes INT NOT NULL DEFAULT 0,
+        dislikes INT NOT NULL DEFAULT 0,
+        is_author BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_comments ADD COLUMN IF NOT EXISTS likes INT NOT NULL DEFAULT 0"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_comments ADD COLUMN IF NOT EXISTS dislikes INT NOT NULL DEFAULT 0"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_comments ADD COLUMN IF NOT EXISTS is_author BOOLEAN NOT NULL DEFAULT FALSE"
+    ));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS contact_messages (

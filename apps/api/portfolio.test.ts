@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appRouter } from "./routes";
 import type { TrpcContext } from "./middleware/context";
+import { BLOG_CATEGORIES, normalizeBlogCategory } from "../../packages/shared/const";
 
 function createTestContext(role: "user" | "admin" = "user"): TrpcContext {
   return {
@@ -82,5 +83,30 @@ describe("portfolio tRPC procedures", () => {
   it("denies traffic analytics reads for non-admin users", async () => {
     const caller = appRouter.createCaller(createTestContext("user"));
     await expect(caller.portfolio.getTrafficSources({ days: 7 })).rejects.toThrow();
+  });
+
+  it("denies admin blog comment moderation for non-admin users", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    await expect(caller.portfolio.getAdminBlogComments()).rejects.toThrow();
+    await expect(caller.portfolio.deleteBlogComment({ id: 1 })).rejects.toThrow();
+    await expect(caller.portfolio.addAdminBlogComment({ blogId: 1, content: "Hello" })).rejects.toThrow();
+  });
+
+  it("normalizes legacy and new blog categories accurately", () => {
+    expect(BLOG_CATEGORIES).toEqual([
+      "DevOps & Cloud",
+      "IoT & Embedded",
+      "Software Development",
+      "AI",
+      "UI/UX",
+      "Other",
+    ]);
+    expect(normalizeBlogCategory("DevOps")).toBe("DevOps & Cloud");
+    expect(normalizeBlogCategory("IoT")).toBe("IoT & Embedded");
+    expect(normalizeBlogCategory("Full Stack")).toBe("Software Development");
+    expect(normalizeBlogCategory("Architecture")).toBe("Software Development");
+    expect(normalizeBlogCategory("AI")).toBe("AI");
+    expect(normalizeBlogCategory("UI/UX")).toBe("UI/UX");
+    expect(normalizeBlogCategory("Unknown")).toBe("Other");
   });
 });

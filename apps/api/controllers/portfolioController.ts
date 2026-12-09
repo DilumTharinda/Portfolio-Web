@@ -9,6 +9,7 @@ import { shouldDeduplicateAuditEvent, writeAuditLog } from "../services/audit";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
+import { normalizeBlogCategory } from "../../../packages/shared/const";
 import {
   getDefaultBlogPosts,
   getDefaultCertificates,
@@ -94,16 +95,56 @@ export const portfolioRouter = router({
   getCertificates: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
       "certificates",
-      (db) => db.select().from(certificates).orderBy(certificates.orderIndex),
-      getDefaultCertificates
+      async (db) => {
+        const rows = await db.select().from(certificates).orderBy(certificates.orderIndex);
+        return rows.map(c => ({ ...c, category: normalizeBlogCategory(c.category) }));
+      },
+      () => getDefaultCertificates().map(c => ({ ...c, category: normalizeBlogCategory(c.category) }))
     );
   }),
 
   getBlogPosts: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
       "blogPosts",
-      (db) => db.select().from(blogPosts).where(eq(blogPosts.published, true)).orderBy(desc(blogPosts.createdAt)),
-      () => getDefaultBlogPosts().filter((post) => post.published !== false)
+      async (db) => {
+        const [posts, commentCounts] = await Promise.all([
+          db
+            .select()
+            .from(blogPosts)
+            .where(and(eq(blogPosts.published, true), eq(blogPosts.status, "Published")))
+            .orderBy(desc(blogPosts.createdAt)),
+          db
+            .select({
+              blogId: blogComments.blogId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(blogComments)
+            .groupBy(blogComments.blogId),
+        ]);
+        const countMap = new Map<number, number>();
+        for (const row of commentCounts) {
+          countMap.set(row.blogId, Number(row.count) || 0);
+        }
+        return posts.map(post => ({
+          ...post,
+          category: normalizeBlogCategory(post.category),
+          externalUrl: post.externalUrl ?? null,
+          attachments: Array.isArray(post.attachments) ? post.attachments : [],
+          dislikes: post.dislikes ?? 0,
+          commentCount: countMap.get(post.id) ?? 0,
+        }));
+      },
+      () =>
+        getDefaultBlogPosts()
+          .filter((post) => post.published !== false && (!post.status || post.status === "Published"))
+          .map((post) => ({
+            ...post,
+            category: normalizeBlogCategory(post.category),
+            externalUrl: post.externalUrl ?? null,
+            attachments: Array.isArray(post.attachments) ? post.attachments : [],
+            dislikes: post.dislikes ?? 0,
+            commentCount: 0,
+          }))
     );
   }),
 
@@ -111,9 +152,27 @@ export const portfolioRouter = router({
     return withDbOrDefault(
       async (db) => {
         const res = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, input.slug), eq(blogPosts.published, true))).limit(1);
-        return res[0] || null;
+        const post = res[0];
+        if (!post) return null;
+        return {
+          ...post,
+          category: normalizeBlogCategory(post.category),
+          externalUrl: post.externalUrl ?? null,
+          attachments: Array.isArray(post.attachments) ? post.attachments : [],
+          dislikes: post.dislikes ?? 0,
+        };
       },
-      () => getDefaultBlogPosts().find((p) => p.slug === input.slug && p.published !== false) ?? null
+      () => {
+        const post = getDefaultBlogPosts().find((p) => p.slug === input.slug && p.published !== false);
+        if (!post) return null;
+        return {
+          ...post,
+          category: normalizeBlogCategory(post.category),
+          externalUrl: post.externalUrl ?? null,
+          attachments: Array.isArray(post.attachments) ? post.attachments : [],
+          dislikes: post.dislikes ?? 0,
+        };
+      }
     );
   }),
 
@@ -129,6 +188,29 @@ export const portfolioRouter = router({
       if (!row) throw new TRPCError({ code: 'NOT_FOUND' });
       clearPublicCache();
       return { success: true, likes: row.likes };
+    }),
+
+  reactToBlogPost: publicProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      action: z.enum(["like", "dislike", "none"]),
+      previous: z.enum(["like", "dislike"]).nullable().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "blog-react", 60, 60 * 60 * 1000);
+      const likeDelta = (input.action === "like" ? 1 : 0) - (input.previous === "like" ? 1 : 0);
+      const dislikeDelta = (input.action === "dislike" ? 1 : 0) - (input.previous === "dislike" ? 1 : 0);
+      const db = await getDbOrUnavailable();
+      const [row] = await db.update(blogPosts)
+        .set({
+          likes: sql`GREATEST(0, ${blogPosts.likes} + ${likeDelta})`,
+          dislikes: sql`GREATEST(0, ${blogPosts.dislikes} + ${dislikeDelta})`,
+        })
+        .where(and(eq(blogPosts.id, input.id), eq(blogPosts.published, true)))
+        .returning({ likes: blogPosts.likes, dislikes: blogPosts.dislikes });
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Blog post not found" });
+      clearPublicCache();
+      return { success: true, likes: row.likes, dislikes: row.dislikes };
     }),
 
   getBlogComments: publicProcedure.input(z.object({ blogId: z.number() })).query(async ({ input }) => {
@@ -147,14 +229,42 @@ export const portfolioRouter = router({
     .mutation(async ({ input, ctx }) => {
       assertRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
       const db = await getDbOrUnavailable();
-      const [post] = await db.select({ id: blogPosts.id }).from(blogPosts).where(eq(blogPosts.id, input.blogId)).limit(1);
+      const [post] = await db
+        .select({ id: blogPosts.id })
+        .from(blogPosts)
+        .where(and(eq(blogPosts.id, input.blogId), eq(blogPosts.published, true)))
+        .limit(1);
       if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: "Blog post not found" });
       await db.insert(blogComments).values({
         blogId: input.blogId,
         name: input.name,
         content: input.content,
+        isAuthor: false,
       });
+      clearPublicCache();
       return { success: true };
+    }),
+
+  reactToBlogComment: publicProcedure
+    .input(z.object({
+      commentId: z.number().int().positive(),
+      action: z.enum(["like", "dislike", "none"]),
+      previous: z.enum(["like", "dislike"]).nullable().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "comment-react", 60, 60 * 60 * 1000);
+      const likeDelta = (input.action === "like" ? 1 : 0) - (input.previous === "like" ? 1 : 0);
+      const dislikeDelta = (input.action === "dislike" ? 1 : 0) - (input.previous === "dislike" ? 1 : 0);
+      const db = await getDbOrUnavailable();
+      const [row] = await db.update(blogComments)
+        .set({
+          likes: sql`GREATEST(0, ${blogComments.likes} + ${likeDelta})`,
+          dislikes: sql`GREATEST(0, ${blogComments.dislikes} + ${dislikeDelta})`,
+        })
+        .where(eq(blogComments.id, input.commentId))
+        .returning({ likes: blogComments.likes, dislikes: blogComments.dislikes });
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Comment not found" });
+      return { success: true, likes: row.likes, dislikes: row.dislikes };
     }),
 
   getSkills: publicProcedure.query(async () => {

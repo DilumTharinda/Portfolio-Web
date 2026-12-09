@@ -1,4 +1,5 @@
 import { pgTable, serial, text, varchar, timestamp, boolean, integer, jsonb, index } from "drizzle-orm/pg-core";
+import type { BlogAttachment } from "../packages/shared/const";
 
 // Users table (for authentication)
 export const users = pgTable("users", {
@@ -90,9 +91,13 @@ export const blogPosts = pgTable("blog_posts", {
   category: varchar("category", { length: 32 }).notNull(),
   tags: text("tags"),
   coverImage: text("cover_image"),
+  externalUrl: text("external_url"),
+  attachments: jsonb("attachments").$type<BlogAttachment[]>().notNull().default([]),
+  status: varchar("status", { length: 16 }).notNull().default("Published"),
   published: boolean("published").notNull().default(true),
   readTime: varchar("read_time", { length: 32 }).notNull().default("5 min read"),
   likes: integer("likes").notNull().default(0),
+  dislikes: integer("dislikes").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
 });
@@ -103,6 +108,9 @@ export const blogComments = pgTable("blog_comments", {
   blogId: integer("blog_id").notNull(),
   name: varchar("name", { length: 255 }).notNull(),
   content: text("content").notNull(),
+  likes: integer("likes").notNull().default(0),
+  dislikes: integer("dislikes").notNull().default(0),
+  isAuthor: boolean("is_author").notNull().default(false),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
 }, (table) => [
   index("blog_comments_blog_created_idx").on(table.blogId, table.createdAt),

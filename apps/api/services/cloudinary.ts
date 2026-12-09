@@ -1,6 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 
-export const MEDIA_FOLDERS = ["profile", "cv", "projects", "certificates", "blog"] as const;
+export const MEDIA_FOLDERS = ["profile", "cv", "projects", "certificates", "blog", "blog_attachments"] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
 
 function getCloudinaryConfig() {
@@ -232,10 +232,15 @@ export type CloudinaryAssetRef = {
 export function buildCloudinaryDeliveryUrl(
   folder: string,
   filePath: string,
-  resourceType: "image" | "raw" | "video" = "image"
+  resourceType: "image" | "raw" | "video" = "image",
+  preview = false
 ): string {
   const { cloudName, baseFolder } = getCloudinaryConfig();
   const cleanFile = filePath.replace(/^\/+/, "");
+  if (preview && resourceType === "image" && /\.pdf$/i.test(cleanFile)) {
+    const jpgFile = cleanFile.replace(/\.pdf$/i, ".jpg");
+    return `https://res.cloudinary.com/${cloudName}/image/upload/pg_1,w_1200,q_auto,f_jpg/${baseFolder}/${folder}/${jpgFile}`;
+  }
   return `https://res.cloudinary.com/${cloudName}/${resourceType}/upload/${baseFolder}/${folder}/${cleanFile}`;
 }
 
