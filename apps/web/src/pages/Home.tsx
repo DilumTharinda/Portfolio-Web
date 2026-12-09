@@ -85,6 +85,20 @@ export default function Home() {
   // Project filtering and modal state
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const handledProjectParam = useRef(false);
+
+  // Deep-link: open a specific published project when navigating to /?project=<slug>#projects
+  useEffect(() => {
+    if (handledProjectParam.current || !projects.length) return;
+    const slug = new URLSearchParams(window.location.search).get("project");
+    if (!slug) return;
+    const match = projects.find(p => p.slug === slug);
+    if (!match) return;
+    handledProjectParam.current = true;
+    setSelectedProject(match);
+    setProjectModalOpen(true);
+    document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
+  }, [projects]);
 
   // Blog modal state
   const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPostItem | null>(null);

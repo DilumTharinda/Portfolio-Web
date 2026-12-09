@@ -243,7 +243,11 @@ export function ProjectsTab({
                 {paginatedProjects.map((project, index) => {
                   const technologies = (project.technologies ?? "").split(",").map((value: string) => value.trim()).filter(Boolean);
                   const status = project.status ?? "Published";
+                  const isPublished = status === "Published";
                   const showImage = Boolean(project.imageUrl) && !failedImages[project.id];
+                  const openOnHome = () => {
+                    window.open(`/?project=${encodeURIComponent(project.slug)}#projects`, "_blank", "noopener,noreferrer");
+                  };
                   return (
                     <tr key={project.id}>
                       <td className="projects-row-number">{(currentProjectPage - 1) * projectsPerPage + index + 1}</td>
@@ -266,10 +270,15 @@ export function ProjectsTab({
                       <td><span className={`projects-status-pill projects-status-${status.toLowerCase()}`}>{status === "Published" && <Check />}{status}</span></td>
                       <td>{project.updatedAt ? new Date(project.updatedAt).toLocaleDateString() : "—"}</td>
                       <td><div className="projects-row-actions">
-                        <Button type="button" variant="outline" size="icon" aria-label={`Preview ${project.title}`} title="Open project" disabled={!project.liveUrl && !project.githubUrl} onClick={() => {
-                          const url = project.liveUrl || project.githubUrl;
-                          if (url) window.open(url, "_blank", "noopener,noreferrer");
-                        }}><Eye /></Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={`Open ${project.title} on home page`}
+                          title={isPublished ? "Open project on portfolio home page" : "Publish project to open on home page"}
+                          disabled={!isPublished}
+                          onClick={openOnHome}
+                        ><Eye /></Button>
                         <Button type="button" variant="outline" size="icon" aria-label={`Edit ${project.title}`} title="Edit project" onClick={() => startEditingProject(project)}><Pencil /></Button>
                         <Button type="button" variant="outline" size="icon" aria-label={`Delete ${project.title}`} title="Delete project" onClick={() => {
                           if (window.confirm(`Delete "${project.title}"? This cannot be undone.`)) deleteProject.mutate({ id: project.id });
@@ -287,8 +296,12 @@ export function ProjectsTab({
             {paginatedProjects.map((project, index) => {
               const technologies = (project.technologies ?? "").split(",").map((value: string) => value.trim()).filter(Boolean);
               const status = project.status ?? "Published";
+              const isPublished = status === "Published";
               const showImage = Boolean(project.imageUrl) && !failedImages[project.id];
               const rowNumber = (currentProjectPage - 1) * projectsPerPage + index + 1;
+              const openOnHome = () => {
+                window.open(`/?project=${encodeURIComponent(project.slug)}#projects`, "_blank", "noopener,noreferrer");
+              };
               return (
                 <article key={project.id} className="projects-mobile-card">
                   <div className="projects-mobile-card-top">
@@ -332,11 +345,9 @@ export function ProjectsTab({
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={!project.liveUrl && !project.githubUrl}
-                      onClick={() => {
-                        const url = project.liveUrl || project.githubUrl;
-                        if (url) window.open(url, "_blank", "noopener,noreferrer");
-                      }}
+                      title={isPublished ? "Open project on portfolio home page" : "Publish project to open on home page"}
+                      disabled={!isPublished}
+                      onClick={openOnHome}
                     >
                       <Eye /> Open
                     </Button>
