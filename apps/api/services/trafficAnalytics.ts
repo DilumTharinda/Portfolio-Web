@@ -56,6 +56,7 @@ let lastRetentionCleanupAt = 0;
 
 function cleanLabel(value: string | undefined) {
   const cleaned = value
+  // eslint-disable-next-line no-control-regex
     ?.replace(/[\u0000-\u001f\u007f]/g, "")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted]")
     .replace(/https?:\/\/\S+/gi, "[redacted]")

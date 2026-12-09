@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Cpu, Wifi, Activity, ShieldAlert, Bot } from "lucide-react";
+import { ArrowRight, Cpu, Activity, Bot } from "lucide-react";
 
 interface IoTHeroProps {
   profile: any;
 }
 
 export function IoTHero({ profile }: IoTHeroProps) {
-  const [telemetryStream, setTelemetryStream] = useState([
+  const [, setTelemetryStream] = useState([
     { id: "NODE_ALPHA", stat: "Online", val: "99.9%" },
     { id: "EDGE_TPU_1", stat: "Inference", val: "14ms" },
     { id: "MEM_BUFFER", stat: "Allocated", val: "2.4GB" },

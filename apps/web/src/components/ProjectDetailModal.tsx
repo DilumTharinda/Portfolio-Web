@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ExternalLink, Github, Image as ImageIcon, Layers, ShieldCheck, Zap } from "lucide-react";
+import { ExternalLink, Github, Image as ImageIcon, Layers } from "lucide-react";
 
 export type ProjectItem = {
   id: number;

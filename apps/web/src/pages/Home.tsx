@@ -12,17 +12,9 @@ import { DevOpsHero } from "@/components/heroes/DevOpsHero";
 import { IoTHero } from "@/components/heroes/IoTHero";
 import { FullStackHero } from "@/components/heroes/FullStackHero";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
 import {
-  Terminal, Server, Cpu, Cloud, Database, Shield, Layers,
-  ExternalLink, Github, ArrowRight, Award, Calendar, Clock,
-  CheckCircle2, Mail, Send, Sparkles, FileText, Code2, Network,
-  Radio, CpuIcon, Webhook
+  Terminal, Cpu, Cloud, Layers,
+  ArrowRight, FileText, Code2, Radio
 } from "lucide-react";
 import { Profile } from "@/types/profile";
 import { SkillsSection } from "@/features/portfolio/SkillsSection";
