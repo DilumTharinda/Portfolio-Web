@@ -17,7 +17,6 @@ import {
   ArrowRight, FileText, Code2, Radio
 } from "lucide-react";
 import { Profile } from "@/types/profile";
-import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
 import { ExperienceSection } from "@/features/portfolio/ExperienceSection";
 import { ProjectsSection } from "@/features/portfolio/ProjectsSection";
 import { CertificatesSection } from "@/features/portfolio/CertificatesSection";
@@ -71,7 +70,6 @@ export default function Home() {
   // Data queries
   const { data: profile, isLoading: profileLoading } = trpc.portfolio.getProfile.useQuery();
   const typedProfile = profile as Profile | undefined;
-  const { data: skills = [] } = trpc.portfolio.getSkills.useQuery();
   const { data: experiences = [] } = trpc.portfolio.getExperiences.useQuery();
   const { data: projects = [] } = trpc.portfolio.getProjects.useQuery();
   const { data: certificates = [] } = trpc.portfolio.getCertificates.useQuery();
@@ -225,41 +223,6 @@ export default function Home() {
               </p>
             </div>
           </div>
-
-          {/* Compact Tech Stack Strip */}
-          {skills.length > 0 && (
-            <div className="mt-12 rounded-xl border border-border bg-card/70 p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
-                  Core Tech Stack
-                </span>
-                <span className="text-xs text-muted-foreground font-mono">
-                  {skills.length} tools &amp; technologies
-                </span>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {BLOG_CATEGORIES.map(category => {
-                  const items = skills.filter(s => normalizeBlogCategory(s.category) === category);
-                  if (items.length === 0) return null;
-                  return (
-                    <div key={category} className="space-y-2">
-                      <p className="text-xs font-semibold text-foreground">{category}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {items.map(skill => (
-                          <span
-                            key={skill.id}
-                            className="rounded-md border border-border bg-background px-2.5 py-1 font-mono text-xs text-muted-foreground"
-                          >
-                            {skill.name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       </motion.section>
 
