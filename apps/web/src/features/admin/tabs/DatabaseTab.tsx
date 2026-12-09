@@ -15,7 +15,6 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import {
   AlertTriangle,
-  Archive,
   Clock,
   Database,
   Download,
@@ -24,7 +23,6 @@ import {
   FileText,
   Folder,
   HardDrive,
-  Image as ImageIcon,
   RefreshCw,
   RotateCcw,
   Search,
@@ -99,6 +97,20 @@ function formatBytes(bytes: number): string {
   return `${val < 10 && idx > 0 ? val.toFixed(1) : Math.round(val)} ${units[idx]}`;
 }
 
+function isPreviewableImage(item: { resourceType: string; format?: string; filename: string }) {
+  if (item.resourceType !== "image") return false;
+  const fmt = (item.format ?? "").toLowerCase();
+  const name = item.filename.toLowerCase();
+  if (fmt === "pdf" || name.endsWith(".pdf")) return false;
+  const imageExts = ["png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp", "ico"];
+  if (fmt && imageExts.includes(fmt)) return true;
+  return imageExts.some(ext => name.endsWith(`.${ext}`));
+}
+
+function isPdfFile(item: { format?: string; filename: string }) {
+  return (item.format ?? "").toLowerCase() === "pdf" || item.filename.toLowerCase().endsWith(".pdf");
+}
+
 function formatPreviewCell(value: unknown): string {
   if (value == null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -146,6 +158,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
   const [previewTableName, setPreviewTableName] = useState<string | null>(null);
   const [previewTableSearch, setPreviewTableSearch] = useState("");
   const [previewFolder, setPreviewFolder] = useState<MediaFolderInfo | null>(null);
+  const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, boolean>>({});
 
   // Export progress
   const [exportStatus, setExportStatus] = useState<{ label: string; current: number; total: number } | null>(null);
@@ -482,131 +495,99 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
   });
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-            <Database className="h-5 w-5" />
+    <div className="backup-page space-y-4">
+      {/* Header Banner */}
+      <div className="backup-hero-header">
+        <div className="backup-hero-title">
+          <span className="backup-hero-icon">
+            <Database />
           </span>
           <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-foreground">Backup &amp; Restore</h2>
-            <p className="text-xs text-muted-foreground sm:text-sm">
-              Save a copy of your portfolio content and media files, or restore from an earlier backup.
-            </p>
+            <h2>Backup &amp; Restore</h2>
+            <p>Save a copy of your portfolio content and media files, or restore from an earlier backup.</p>
           </div>
         </div>
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          className="gap-2"
+          className="backup-outline-btn"
           onClick={() => void overview.refetch()}
           disabled={overview.isFetching}
         >
           <RefreshCw className={`h-4 w-4 ${overview.isFetching ? "animate-spin" : ""}`} />
-          Refresh
+          <span>Refresh</span>
         </Button>
       </div>
 
       {/* 4 Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-            <HardDrive className="h-4 w-4" />
-          </span>
+      <div className="backup-stats-grid">
+        <div className="backup-stat-card">
+          <span className="backup-stat-icon"><HardDrive /></span>
           <div className="min-w-0">
-            <p className="text-lg font-bold leading-tight text-foreground">
-              {overview.isLoading ? "—" : (data?.totalRecords ?? 0).toLocaleString()}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">
-              Website Records ({liveTables.length} sections)
-            </p>
+            <strong>{overview.isLoading ? "—" : (data?.totalRecords ?? 0).toLocaleString()}</strong>
+            <span>Website Records ({liveTables.length} sections)</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-            <ImageIcon className="h-4 w-4" />
-          </span>
+        <div className="backup-stat-card">
+          <span className="backup-stat-icon"><Folder /></span>
           <div className="min-w-0">
-            <p className="truncate text-lg font-bold leading-tight text-foreground">
+            <strong>
               {overview.isLoading
                 ? "—"
                 : data?.media.configured
                   ? `${data.media.totalFiles} (${formatBytes(data.media.totalBytes)})`
                   : "Not connected"}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">
-              Media Files ({liveFolders.length} folders)
-            </p>
+            </strong>
+            <span>Media Files ({liveFolders.length} folders)</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-            <Clock className="h-4 w-4" />
-          </span>
+        <div className="backup-stat-card">
+          <span className="backup-stat-icon"><Clock /></span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold leading-tight text-foreground">
+            <strong>
               {overview.isLoading
                 ? "—"
                 : data?.lastBackupAt
                   ? new Date(data.lastBackupAt).toLocaleDateString()
                   : "No backups yet"}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">Last Backup</p>
+            </strong>
+            <span>Last Backup</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-            <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          </span>
+        <div className="backup-stat-card">
+          <span className="backup-stat-icon"><ShieldCheck /></span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold leading-tight text-foreground">Protected</p>
-            <p className="truncate text-xs text-muted-foreground">Login accounts stay safe</p>
+            <strong>Protected</strong>
+            <span>Login accounts stay safe</span>
           </div>
         </div>
       </div>
 
-      {/* Main 2-column grid: Create Backup & Restore Backup */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* CREATE BACKUP CARD */}
-        <section className="flex flex-col justify-between gap-5 rounded-xl border border-border bg-card p-5">
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-foreground">
-                <Download className="h-4 w-4" />
-              </span>
-              <div>
-                <h3 className="text-base font-semibold text-foreground">Create a Backup</h3>
-                <p className="text-xs text-muted-foreground">
-                  Choose which website sections and media folders to include. Preview any item before downloading.
-                </p>
-              </div>
+      {/* Main 2-column grid */}
+      <div className="backup-main-grid">
+        {/* CREATE A BACKUP CARD */}
+        <section className="backup-panel">
+          <div className="backup-panel-head">
+            <span className="backup-panel-icon"><Upload /></span>
+            <div className="min-w-0">
+              <h3>Create a Backup</h3>
+              <p>Choose which website sections and media folders to include. Preview any content before downloading.</p>
             </div>
+          </div>
 
-            {/* Website Data Table-by-Table Selector */}
-            <div className="rounded-lg border border-border bg-muted/35 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2 pb-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Website Data ({selectedTables.length}/{liveTables.length})
-                </p>
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    className="text-primary hover:underline"
-                    onClick={() => setSelectedTables(liveTables.map(t => t.name))}
-                  >
+          <div className="backup-panel-body">
+            {/* Website Data Section */}
+            <div className="backup-list-section">
+              <div className="backup-list-header">
+                <span>Website Data ({selectedTables.length} / {liveTables.length})</span>
+                <div className="backup-list-actions">
+                  <button type="button" onClick={() => setSelectedTables(liveTables.map(t => t.name))}>
                     Select all
                   </button>
-                  <span className="text-muted-foreground">·</span>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground hover:underline"
-                    onClick={() => setSelectedTables([])}
-                  >
+                  <button type="button" onClick={() => setSelectedTables([])}>
                     Clear
                   </button>
                 </div>
@@ -615,40 +596,36 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
               {overview.isLoading ? (
                 <div className="space-y-2 py-2">
                   {Array.from({ length: 4 }, (_, i) => (
-                    <div key={i} className="h-8 animate-pulse rounded bg-muted/70" />
+                    <div key={i} className="h-7 animate-pulse rounded bg-muted/60" />
                   ))}
                 </div>
               ) : (
-                <div className="max-h-56 divide-y divide-border/50 overflow-y-auto pr-1">
+                <div className="backup-checklist">
                   {liveTables.map(tbl => {
                     const checked = selectedTables.includes(tbl.name);
                     return (
-                      <div key={tbl.name} className="flex items-center justify-between gap-2 py-2">
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
+                      <div key={tbl.name} className="backup-checklist-row">
+                        <label className="backup-check-label">
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleTable(tbl.name)}
-                            className="h-4 w-4 shrink-0 rounded border-border accent-primary"
+                            className="backup-checkbox"
                           />
-                          <span className="truncate font-medium">{tbl.label}</span>
-                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                            {tbl.count.toLocaleString()}
-                          </span>
+                          <span className="backup-row-name">{tbl.label}</span>
+                          <span className="backup-row-meta">({tbl.count.toLocaleString()})</span>
                         </label>
-                        <Button
+                        <button
                           type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          className="backup-view-btn"
                           onClick={() => {
                             setPreviewTableSearch("");
                             setPreviewTableName(tbl.name);
                           }}
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          View
-                        </Button>
+                          <Eye />
+                          <span>View</span>
+                        </button>
                       </div>
                     );
                   })}
@@ -656,27 +633,16 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
               )}
             </div>
 
-            {/* Media Folders Folder-by-Folder Selector */}
-            <div className="rounded-lg border border-border bg-muted/35 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2 pb-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Media Folders ({selectedFolders.length}/{liveFolders.length})
-                </p>
+            {/* Media Folders Section */}
+            <div className="backup-list-section backup-list-section-divider">
+              <div className="backup-list-header">
+                <span>Media Folders ({selectedFolders.length} / {liveFolders.length})</span>
                 {liveFolders.length > 0 && (
-                  <div className="flex items-center gap-2 text-xs">
-                    <button
-                      type="button"
-                      className="text-primary hover:underline"
-                      onClick={() => setSelectedFolders(liveFolders.map(f => f.name))}
-                    >
+                  <div className="backup-list-actions">
+                    <button type="button" onClick={() => setSelectedFolders(liveFolders.map(f => f.name))}>
                       Select all
                     </button>
-                    <span className="text-muted-foreground">·</span>
-                    <button
-                      type="button"
-                      className="text-muted-foreground hover:text-foreground hover:underline"
-                      onClick={() => setSelectedFolders([])}
-                    >
+                    <button type="button" onClick={() => setSelectedFolders([])}>
                       Clear
                     </button>
                   </div>
@@ -686,40 +652,37 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
               {overview.isLoading ? (
                 <div className="space-y-2 py-2">
                   {Array.from({ length: 3 }, (_, i) => (
-                    <div key={i} className="h-8 animate-pulse rounded bg-muted/70" />
+                    <div key={i} className="h-7 animate-pulse rounded bg-muted/60" />
                   ))}
                 </div>
               ) : liveFolders.length === 0 ? (
                 <p className="py-2 text-xs text-muted-foreground">No media folders found.</p>
               ) : (
-                <div className="max-h-48 divide-y divide-border/50 overflow-y-auto pr-1">
+                <div className="backup-checklist backup-checklist-media">
                   {liveFolders.map(folder => {
                     const checked = selectedFolders.includes(folder.name);
                     return (
-                      <div key={folder.name} className="flex items-center justify-between gap-2 py-2">
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
+                      <div key={folder.name} className="backup-checklist-row">
+                        <label className="backup-check-label">
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleFolder(folder.name)}
-                            className="h-4 w-4 shrink-0 rounded border-border accent-primary"
+                            className="backup-checkbox"
                           />
-                          <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate font-medium">{folder.label}</span>
-                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                            {folder.count} {folder.count === 1 ? "file" : "files"} · {formatBytes(folder.totalBytes)}
+                          <span className="backup-row-name">{folder.label}</span>
+                          <span className="backup-row-meta">
+                            ({folder.count} {folder.count === 1 ? "file" : "files"} · {formatBytes(folder.totalBytes)})
                           </span>
                         </label>
-                        <Button
+                        <button
                           type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          className="backup-view-btn"
                           onClick={() => setPreviewFolder(folder)}
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          View
-                        </Button>
+                          <Eye />
+                          <span>View</span>
+                        </button>
                       </div>
                     );
                   })}
@@ -728,16 +691,14 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             </div>
 
             {exportStatus && (
-              <div className="space-y-1.5 rounded-lg border border-border bg-muted/50 p-3">
-                <div className="flex items-center justify-between text-xs text-foreground">
+              <div className="backup-progress-box">
+                <div className="backup-progress-head">
                   <span className="truncate">{exportStatus.label}</span>
-                  <span className="font-mono">
-                    {Math.round((exportStatus.current / Math.max(exportStatus.total, 1)) * 100)}%
-                  </span>
+                  <span>{Math.round((exportStatus.current / Math.max(exportStatus.total, 1)) * 100)}%</span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div className="backup-progress-track">
                   <div
-                    className="h-full bg-primary transition-all duration-200"
+                    className="backup-progress-fill"
                     style={{ width: `${Math.min(100, Math.round((exportStatus.current / Math.max(exportStatus.total, 1)) * 100))}%` }}
                   />
                 </div>
@@ -745,52 +706,48 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="backup-panel-footer">
             <Button
               type="button"
               variant="outline"
-              className="w-full gap-2"
+              className="backup-outline-btn"
               disabled={isExporting || selectedTables.length === 0}
               onClick={() => void handleDownloadDataOnly()}
             >
               <FileText className="h-4 w-4" />
-              Download Data Only
+              <span>Data Only</span>
             </Button>
             <Button
               type="button"
-              className="w-full gap-2"
+              className="backup-primary-btn"
               disabled={isExporting || (selectedTables.length === 0 && selectedFolders.length === 0)}
               onClick={() => void handleDownloadFullBackup()}
             >
-              <Archive className="h-4 w-4" />
-              Download Full Backup
+              <Download className="h-4 w-4" />
+              <span>Download Backup</span>
             </Button>
           </div>
         </section>
 
-        {/* RESTORE BACKUP CARD */}
-        <section className="flex flex-col justify-between gap-5 rounded-xl border border-border bg-card p-5">
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-foreground">
-                <RotateCcw className="h-4 w-4" />
-              </span>
-              <div>
-                <h3 className="text-base font-semibold text-foreground">Restore from a Backup</h3>
-                <p className="text-xs text-muted-foreground">
-                  Upload a backup file previously downloaded from this page. You can choose exactly what to restore.
-                </p>
-              </div>
+        {/* RESTORE FROM A BACKUP CARD */}
+        <section className="backup-panel">
+          <div className="backup-panel-head">
+            <span className="backup-panel-icon"><RotateCcw /></span>
+            <div className="min-w-0">
+              <h3>Restore from a Backup</h3>
+              <p>Upload a backup file previously downloaded from this page. You can choose exactly what to restore.</p>
             </div>
+          </div>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,.zip,application/json,application/zip"
-              className="hidden"
-              onChange={e => void handleSelectFile(e.target.files?.[0] ?? null)}
-            />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.zip,application/json,application/zip"
+            className="hidden"
+            onChange={e => void handleSelectFile(e.target.files?.[0] ?? null)}
+          />
 
+          <div className="backup-panel-body backup-restore-body">
             {!parsedBackup ? (
               <button
                 type="button"
@@ -800,18 +757,18 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
                   e.preventDefault();
                   void handleSelectFile(e.dataTransfer.files?.[0] ?? null);
                 }}
-                className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/30 px-4 py-12 text-center transition-colors hover:border-primary/60 hover:bg-muted/60"
+                className="backup-dropzone"
               >
-                <Upload className="h-6 w-6 text-muted-foreground" />
-                <span className="text-sm font-medium text-foreground">Click or drag your backup file here</span>
-                <span className="text-xs text-muted-foreground">Accepts Data backups and Full Backup archives</span>
+                <span className="backup-dropzone-icon"><Upload /></span>
+                <strong>Click or drag your backup file here</strong>
+                <span>Accepts Data backups and Full Backup archives</span>
               </button>
             ) : (
-              <div className="space-y-3.5 rounded-xl border border-border bg-muted/35 p-3.5">
-                <div className="flex items-start justify-between gap-2">
+              <div className="backup-restore-preview">
+                <div className="backup-restore-file-head">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">{parsedBackup.fileName}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="truncate text-sm font-semibold">{parsedBackup.fileName}</p>
+                    <p className="text-xs opacity-70">
                       {parsedBackup.exportedAt
                         ? `Created on ${new Date(parsedBackup.exportedAt).toLocaleString()}`
                         : "Ready to restore"}
@@ -830,12 +787,9 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
                   </Button>
                 </div>
 
-                {/* Selectable Data Sections in Backup */}
                 {Object.keys(parsedBackup.tables).length > 0 && (
                   <div className="space-y-1.5">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Website Data in Backup
-                    </p>
+                    <p className="backup-restore-sublabel">Website Data in Backup</p>
                     <div className="flex flex-wrap gap-1.5">
                       {Object.entries(parsedBackup.tables).map(([tbl, rows]) => {
                         const active = restoreTables.includes(tbl);
@@ -848,11 +802,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
                                 prev.includes(tbl) ? prev.filter(x => x !== tbl) : [...prev, tbl]
                               )
                             }
-                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                              active
-                                ? "border-primary bg-primary/10 text-foreground"
-                                : "border-border bg-background text-muted-foreground opacity-65"
-                            }`}
+                            className={`backup-chip ${active ? "is-active" : ""}`}
                           >
                             {parsedBackup.tableLabels[tbl] ?? friendlyLabel(tbl)} ({rows.length})
                           </button>
@@ -862,10 +812,9 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
                   </div>
                 )}
 
-                {/* Selectable Media Folders in Backup */}
                 {Object.keys(parsedBackup.mediaFolderCounts).length > 0 && (
-                  <div className="space-y-1.5 border-t border-border/70 pt-2.5">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <div className="space-y-1.5 border-t border-[var(--backup-line)] pt-2.5">
+                    <p className="backup-restore-sublabel">
                       Media Folders in Backup ({formatBytes(parsedBackup.totalMediaBytes)})
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -880,11 +829,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
                                 prev.includes(folder) ? prev.filter(x => x !== folder) : [...prev, folder]
                               )
                             }
-                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                              active
-                                ? "border-primary bg-primary/10 text-foreground"
-                                : "border-border bg-background text-muted-foreground opacity-65"
-                            }`}
+                            className={`backup-chip ${active ? "is-active" : ""}`}
                           >
                             {friendlyLabel(folder)} ({info.count})
                           </button>
@@ -894,41 +839,32 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
                   </div>
                 )}
 
-                {/* Restore Mode Selector */}
-                <div className="grid grid-cols-1 gap-2 border-t border-border/70 pt-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 border-t border-[var(--backup-line)] pt-3 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={() => setRestoreMode("merge")}
-                    className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                      restoreMode === "merge"
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`backup-mode-card ${restoreMode === "merge" ? "is-active" : ""}`}
                   >
-                    <div className="font-semibold">Add &amp; Update Only</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">Safe default. Keeps current items and adds missing ones.</div>
+                    <strong>Add &amp; Update Only</strong>
+                    <span>Safe default. Keeps current items and adds missing ones.</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setRestoreMode("replace")}
-                    className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                      restoreMode === "replace"
-                        ? "border-destructive bg-destructive/10 text-foreground"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`backup-mode-card ${restoreMode === "replace" ? "is-active" : ""}`}
                   >
-                    <div className="font-semibold">Replace Existing</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">Replaces the selected sections with the backup.</div>
+                    <strong>Replace Existing</strong>
+                    <span>Replaces the selected sections with the backup.</span>
                   </button>
                 </div>
 
                 {restoreFolders.length > 0 && restoreMode === "merge" && (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs opacity-80">
                     <input
                       type="checkbox"
                       checked={overwriteMedia}
                       onChange={e => setOverwriteMedia(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-border accent-primary"
+                      className="backup-checkbox"
                     />
                     Replace existing media files that have the same name
                   </label>
@@ -937,16 +873,14 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             )}
 
             {restoreStatus && (
-              <div className="space-y-1.5 rounded-lg border border-border bg-muted/50 p-3">
-                <div className="flex items-center justify-between text-xs text-foreground">
+              <div className="backup-progress-box">
+                <div className="backup-progress-head">
                   <span className="truncate">{restoreStatus.label}</span>
-                  <span className="font-mono">
-                    {Math.round((restoreStatus.current / Math.max(restoreStatus.total, 1)) * 100)}%
-                  </span>
+                  <span>{Math.round((restoreStatus.current / Math.max(restoreStatus.total, 1)) * 100)}%</span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div className="backup-progress-track">
                   <div
-                    className="h-full bg-primary transition-all duration-200"
+                    className="backup-progress-fill"
                     style={{ width: `${Math.min(100, Math.round((restoreStatus.current / Math.max(restoreStatus.total, 1)) * 100))}%` }}
                   />
                 </div>
@@ -954,19 +888,22 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             )}
           </div>
 
-          <Button
-            type="button"
-            variant={restoreMode === "replace" ? "destructive" : "default"}
-            className="w-full gap-2"
-            disabled={!parsedBackup || isRestoring || (restoreTables.length === 0 && restoreFolders.length === 0)}
-            onClick={() => {
-              setConfirmText("");
-              setConfirmOpen(true);
-            }}
-          >
-            <RotateCcw className="h-4 w-4" />
-            {isRestoring ? "Restoring..." : "Review & Restore Backup"}
-          </Button>
+          {parsedBackup && (
+            <div className="backup-panel-footer">
+              <Button
+                type="button"
+                className="backup-primary-btn w-full sm:w-auto"
+                disabled={isRestoring || (restoreTables.length === 0 && restoreFolders.length === 0)}
+                onClick={() => {
+                  setConfirmText("");
+                  setConfirmOpen(true);
+                }}
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>{isRestoring ? "Restoring..." : "Review & Restore Backup"}</span>
+              </Button>
+            </div>
+          )}
         </section>
       </div>
 
@@ -994,7 +931,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             />
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
+          <div className="backup-scroll min-h-0 flex-1 overflow-auto rounded-lg border border-border">
             {tablePreview.isLoading ? (
               <div className="space-y-2 p-4">
                 {Array.from({ length: 5 }, (_, i) => (
@@ -1060,49 +997,61 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="backup-scroll min-h-0 flex-1 overflow-y-auto pr-1">
             {!previewFolder || previewFolder.items.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
                 This folder is currently empty.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-                {previewFolder.items.map(item => (
-                  <div
-                    key={`${item.folder}/${item.filename}`}
-                    className="flex flex-col overflow-hidden rounded-lg border border-border bg-background"
-                  >
-                    <div className="flex aspect-video items-center justify-center overflow-hidden bg-muted/60">
-                      {item.resourceType === "image" ? (
-                        <img
-                          src={item.url}
-                          alt={item.filename}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <FileText className="h-9 w-9 text-muted-foreground" />
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 p-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-foreground" title={item.filename}>
-                          {item.filename}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">{formatBytes(item.bytes)}</p>
+                {previewFolder.items.map(item => {
+                  const showImage = isPreviewableImage(item) && !failedPreviewUrls[item.url];
+                  const isPdf = isPdfFile(item);
+                  return (
+                    <div
+                      key={`${item.folder}/${item.filename}`}
+                      className="flex flex-col overflow-hidden rounded-lg border border-border bg-background"
+                    >
+                      <div className="flex aspect-video items-center justify-center overflow-hidden bg-muted/50">
+                        {showImage ? (
+                          <img
+                            src={item.url}
+                            alt={item.filename}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                            onError={() =>
+                              setFailedPreviewUrls(prev => (prev[item.url] ? prev : { ...prev, [item.url]: true }))
+                            }
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
+                            <FileText className="h-8 w-8" />
+                            <span className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground">
+                              {isPdf ? "PDF Document" : (item.format || "File").toUpperCase()}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                        title="Open file in new tab"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
+                      <div className="flex items-center justify-between gap-2 p-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-foreground" title={item.filename}>
+                            {item.filename}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">{formatBytes(item.bytes)}</p>
+                        </div>
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                          title="Open file in new tab"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
