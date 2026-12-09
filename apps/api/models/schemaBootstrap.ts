@@ -161,9 +161,27 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
       CREATE TABLE IF NOT EXISTS skills (
         id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
-        level VARCHAR(64) NOT NULL,
-        description TEXT NOT NULL,
+        level VARCHAR(64) NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
         category VARCHAR(32) NOT NULL,
+        order_index INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `));
+
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS experiences (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(16) NOT NULL DEFAULT 'work',
+        role VARCHAR(255) NOT NULL,
+        organization VARCHAR(255) NOT NULL,
+        location VARCHAR(128),
+        start_date VARCHAR(32) NOT NULL,
+        end_date VARCHAR(32),
+        is_current BOOLEAN NOT NULL DEFAULT FALSE,
+        summary TEXT NOT NULL,
+        technologies TEXT,
         order_index INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -228,6 +246,38 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
+
+    // One-time sample seed for experiences (generated from current portfolio data)
+    const seedCheck = await db.execute(sql.raw(`
+      SELECT
+        (SELECT COUNT(*)::int FROM experiences) AS exp_count,
+        (SELECT value FROM app_settings WHERE key = 'experiences_seeded' LIMIT 1) AS seeded
+    `));
+    const seedRow = (seedCheck.rows?.[0] ?? {}) as { exp_count?: number; seeded?: string | null };
+    if (Number(seedRow.exp_count ?? 0) === 0 && seedRow.seeded !== "true") {
+      await db.execute(sql.raw(`
+        INSERT INTO experiences (type, role, organization, location, start_date, end_date, is_current, summary, technologies, order_index)
+        VALUES
+          ('work', 'Full Stack & Cloud Engineer', 'Independent & Freelance Projects', 'Remote', '2024-06-01', NULL, TRUE,
+           'Architected and deployed cloud-hosted full-stack platforms including Planora (collaborative task management with real-time notifications and analytics) and automated CI/CD pipelines with Vercel, Supabase, and GitHub Actions.',
+           'React, TypeScript, Node.js, PostgreSQL, Docker, AWS, GitHub Actions', 0),
+          ('work', 'Embedded Systems & Robotics Builder', 'Hardware & IoT Lab Projects', 'Sri Lanka', '2023-08-01', '2024-12-01', FALSE,
+           'Designed bare-metal ATmega328P microcontroller circuits with 5V voltage regulation and ISP flashing, and engineered an autonomous maze-solving micromouse robot with real-time sensor feedback.',
+           'ATmega328P, Arduino, C++, Embedded C, PCB Prototyping, Sensors', 1),
+          ('work', 'Desktop & Web Application Developer', 'Academic & Client Software Projects', 'Sri Lanka', '2022-09-01', '2023-11-01', FALSE,
+           'Built a Supermarket Management desktop POS & inventory system in Java Swing + MySQL, an interactive Flappy Bird 2D remake in C++/SFML, and responsive web portals such as Edu Online.',
+           'Java, Swing GUI, MySQL, C++, SFML, HTML5, CSS3, JavaScript', 2),
+          ('education', 'BSc (Hons) in Software Engineering / Computer Science', 'University Undergraduate Program', 'Sri Lanka', '2022-05-01', NULL, TRUE,
+           'Focused on software architecture, distributed cloud systems, embedded electronics, data structures, and full-stack web engineering alongside AWS Cloud Practitioner Essentials certification.',
+           'Cloud Computing, Embedded Systems, Software Architecture, Databases, AI', 3)
+      `));
+      await db.execute(sql.raw(`
+        INSERT INTO app_settings (key, value)
+        VALUES ('experiences_seeded', 'true')
+        ON CONFLICT (key) DO UPDATE SET value = 'true', updated_at = CURRENT_TIMESTAMP
+      `));
+      console.log("[Database] Seeded sample experiences data.");
+    }
 
     console.log("[Database] Auto-created tables (if not existing).");
   } catch (error) {

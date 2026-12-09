@@ -92,6 +92,19 @@ describe("portfolio tRPC procedures", () => {
     await expect(caller.portfolio.addAdminBlogComment({ blogId: 1, content: "Hello" })).rejects.toThrow();
   });
 
+  it("fetches experiences successfully", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    const list = await caller.portfolio.getExperiences();
+    expect(Array.isArray(list)).toBe(true);
+    expect(list.length).toBeGreaterThan(0);
+  });
+
+  it("denies admin experience management for non-admin users", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    await expect(caller.portfolio.getAdminExperiences()).rejects.toThrow();
+    await expect(caller.portfolio.deleteExperience({ id: 1 })).rejects.toThrow();
+  });
+
   it("normalizes legacy and new blog categories accurately", () => {
     expect(BLOG_CATEGORIES).toEqual([
       "DevOps & Cloud",

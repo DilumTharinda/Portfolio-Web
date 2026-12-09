@@ -35,9 +35,26 @@ export const profileSettings = pgTable("profile_settings", {
 export const skills = pgTable("skills", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
-  level: varchar("level", { length: 64 }).notNull(),
-  description: text("description").notNull(),
+  level: varchar("level", { length: 64 }).notNull().default(""),
+  description: text("description").notNull().default(""),
   category: varchar("category", { length: 32 }).notNull(),
+  orderIndex: integer("order_index").notNull().default(0),
+  createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
+});
+
+// Experience & Education timeline table
+export const experiences = pgTable("experiences", {
+  id: serial("id").primaryKey(),
+  type: varchar("type", { length: 16 }).notNull().default("work"),
+  role: varchar("role", { length: 255 }).notNull(),
+  organization: varchar("organization", { length: 255 }).notNull(),
+  location: varchar("location", { length: 128 }),
+  startDate: varchar("start_date", { length: 32 }).notNull(),
+  endDate: varchar("end_date", { length: 32 }),
+  isCurrent: boolean("is_current").notNull().default(false),
+  summary: text("summary").notNull(),
+  technologies: text("technologies"),
   orderIndex: integer("order_index").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
@@ -187,6 +204,7 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type ProfileSettings = typeof profileSettings.$inferSelect;
 export type Skill = typeof skills.$inferSelect;
+export type Experience = typeof experiences.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Certificate = typeof certificates.$inferSelect;
 export type BlogPost = typeof blogPosts.$inferSelect;

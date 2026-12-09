@@ -311,7 +311,7 @@ export default function Admin() {
             setSidebarCollapsed(true);
           }}
         >
-          {activeSection !== "overview" && activeSection !== "profile" && activeSection !== "audit" && activeSection !== "projects" && activeSection !== "database" && activeSection !== "blog" && activeSection !== "certificates" && (
+          {activeSection !== "overview" && activeSection !== "profile" && activeSection !== "audit" && activeSection !== "projects" && activeSection !== "database" && activeSection !== "blog" && activeSection !== "certificates" && activeSection !== "skills" && (
             <div className="mb-6">
               <h1 className="text-2xl font-semibold tracking-tight">{activeSectionLabel}</h1>
               <p className="mt-1 text-sm text-muted-foreground">Manage and update your portfolio {activeSection === "database" ? "data" : activeSection}.</p>

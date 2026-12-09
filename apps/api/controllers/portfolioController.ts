@@ -1,8 +1,8 @@
 import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../models/db";
-import { projects, certificates, blogPosts, contactMessages, skills, blogComments } from "../../../drizzle/schema";
-import { and, eq, desc, sql } from "drizzle-orm";
+import { projects, certificates, blogPosts, contactMessages, skills, blogComments, experiences } from "../../../drizzle/schema";
+import { and, asc, eq, desc, sql } from "drizzle-orm";
 import { assertRateLimit } from "../middleware/security";
 import { clearPublicCache } from "../services/publicCache";
 import { shouldDeduplicateAuditEvent, writeAuditLog } from "../services/audit";
@@ -13,6 +13,7 @@ import { normalizeBlogCategory } from "../../../packages/shared/const";
 import {
   getDefaultBlogPosts,
   getDefaultCertificates,
+  getDefaultExperiences,
   getDefaultProjects,
   withDbOrDefault,
   cachedWithDbOrDefault,
@@ -270,8 +271,23 @@ export const portfolioRouter = router({
   getSkills: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
       "skills",
-      (db) => db.select().from(skills).orderBy(skills.orderIndex),
+      async (db) => {
+        const rows = await db.select().from(skills).orderBy(skills.orderIndex);
+        return rows.map(s => ({ ...s, category: normalizeBlogCategory(s.category) }));
+      },
       () => []
+    );
+  }),
+
+  getExperiences: publicProcedure.query(async () => {
+    return cachedWithDbOrDefault(
+      "experiences",
+      async (db) =>
+        db
+          .select()
+          .from(experiences)
+          .orderBy(desc(experiences.isCurrent), asc(experiences.orderIndex), desc(experiences.startDate)),
+      getDefaultExperiences
     );
   }),
 
