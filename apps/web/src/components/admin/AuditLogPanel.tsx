@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -199,23 +200,32 @@ export function AuditLogPanel() {
             </div>
           </div>
           <div className="audit-header-actions">
-            <label className="audit-retention-control" title="Audit log retention period">
-              <Clock className="h-4 w-4 shrink-0 opacity-80" />
-              <select
+            <Select
+              value={currentRetention}
+              disabled={retentionQuery.isLoading || updateRetention.isPending}
+              onValueChange={val => {
+                if (retentionOptions.some(o => o.value === val)) {
+                  handleRetentionSelect(val as RetentionPolicy);
+                }
+              }}
+            >
+              <SelectTrigger
                 aria-label="Audit log retention policy"
-                value={currentRetention}
-                disabled={retentionQuery.isLoading || updateRetention.isPending}
-                onChange={event => {
-                  const val = event.target.value as RetentionPolicy;
-                  if (retentionOptions.some(o => o.value === val)) handleRetentionSelect(val);
-                }}
+                className="audit-retention-trigger"
               >
+                <Clock className="h-4 w-4 shrink-0 opacity-80" />
+                <SelectValue>
+                  Keep: {retentionOptions.find(o => o.value === currentRetention)?.label}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end">
                 {retentionOptions.map(opt => (
-                  <option key={opt.value} value={opt.value}>Keep: {opt.label}</option>
+                  <SelectItem key={opt.value} value={opt.value}>
+                    Keep: {opt.label}
+                  </SelectItem>
                 ))}
-              </select>
-              <ChevronDown className="pointer-events-none h-3.5 w-3.5 shrink-0 opacity-70" />
-            </label>
+              </SelectContent>
+            </Select>
             <Button type="button" variant="outline" onClick={() => void refreshAuditLog()} disabled={logs.isFetching || selectedEntry.isFetching}>
               <RefreshCw className={`h-4 w-4 ${(logs.isFetching || selectedEntry.isFetching) ? "animate-spin" : ""}`} />
               <span>Refresh</span>

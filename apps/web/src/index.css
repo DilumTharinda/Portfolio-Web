@@ -2104,43 +2104,24 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
   height: 1rem;
 }
 
-.admin-panel .admin-audit-page .audit-retention-control {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
+.admin-panel .admin-audit-page .audit-retention-trigger {
   min-height: 2.25rem;
+  height: 2.25rem;
+  width: auto;
+  gap: 0.45rem;
   border: 1px solid var(--audit-line);
   border-radius: 0.55rem;
-  padding: 0 0.65rem 0 0.75rem;
+  padding: 0 0.75rem;
   color: var(--audit-text);
   background: var(--audit-surface);
-  font-size: 0.8125rem;
-  line-height: 1rem;
-  cursor: pointer;
-  transition: background-color 150ms ease;
-}
-
-.admin-panel .admin-audit-page .audit-retention-control:hover {
-  background: var(--audit-surface-soft);
-}
-
-.admin-panel .admin-audit-page .audit-retention-control select {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  outline: none;
-  color: var(--audit-text);
   font-size: 0.8125rem;
   line-height: 1rem;
   font-weight: 500;
-  padding-right: 0.15rem;
-  cursor: pointer;
+  box-shadow: none;
 }
 
-.admin-panel .admin-audit-page .audit-retention-control select option {
-  background: var(--audit-surface);
-  color: var(--audit-text);
+.admin-panel .admin-audit-page .audit-retention-trigger:hover {
+  background: var(--audit-surface-soft);
 }
 
 .audit-summary-grid {
@@ -2754,9 +2735,16 @@ html:not(.dark) .admin-panel .audit-list-row.is-selected {
 
   .audit-header-actions {
     width: 100%;
+    flex-wrap: wrap;
   }
 
-  .audit-header-actions button {
+  .admin-panel .admin-audit-page .audit-retention-trigger {
+    width: 100%;
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+
+  .audit-header-actions > button {
     flex: 1;
     justify-content: center;
   }
@@ -2823,9 +2811,25 @@ html:not(.dark) .admin-panel .audit-list-row.is-selected {
     gap: 0.25rem;
   }
 
-  .admin-panel .audit-list-header,
+  .admin-panel .audit-list-header {
+    display: none;
+  }
+
   .admin-panel .audit-list-row {
-    min-width: 900px;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+    padding: 0.9rem 0.85rem;
+  }
+
+  .admin-panel .audit-list-action {
+    justify-content: stretch;
+    padding-top: 0.25rem;
+  }
+
+  .admin-panel .audit-list-action button {
+    width: 100%;
+    justify-content: center;
   }
 }
 
