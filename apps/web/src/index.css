@@ -3793,8 +3793,10 @@ html:not(.dark) .admin-panel .audit-list-row.is-selected {
   }
 
   .projects-table-footer {
-    align-items: flex-start;
+    align-items: center;
     flex-direction: column;
+    gap: 0.55rem;
+    text-align: center;
   }
 
   .projects-form-fields,
@@ -3813,4 +3815,120 @@ html:not(.dark) .admin-panel .audit-list-row.is-selected {
   .projects-form-actions > button {
     flex: 1;
   }
+}
+
+.projects-mobile-list {
+  display: flex;
+  flex-direction: column;
+  divide-color: var(--projects-line);
+}
+
+.projects-mobile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem 0.85rem;
+  border-bottom: 1px solid var(--projects-line);
+  color: var(--projects-text);
+  background: var(--projects-surface);
+}
+
+.projects-mobile-card:last-child {
+  border-bottom: 0;
+}
+
+.projects-mobile-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.projects-mobile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.projects-mobile-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.projects-mobile-index {
+  flex: none;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--projects-muted);
+}
+
+.projects-mobile-copy strong {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--projects-text);
+  word-break: break-word;
+}
+
+.projects-mobile-copy p {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--projects-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.projects-mobile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.projects-mobile-date {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--projects-muted);
+}
+
+.projects-mobile-actions {
+  display: flex;
+  gap: 0.45rem;
+  padding-top: 0.2rem;
+}
+
+.admin-panel .projects-admin .projects-mobile-actions button {
+  flex: 1;
+  min-height: 2.1rem;
+  gap: 0.35rem;
+  border: 1px solid var(--projects-line);
+  border-radius: 0.5rem;
+  background: var(--projects-soft);
+  color: var(--projects-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.admin-panel .projects-admin .projects-mobile-actions button svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.admin-panel .projects-admin .projects-mobile-actions .projects-mobile-delete:hover {
+  border-color: rgb(239 68 68 / 0.4);
+  color: #ef4444;
+}
+
+.projects-mobile-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--projects-muted);
 }
