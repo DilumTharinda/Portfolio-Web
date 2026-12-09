@@ -43,6 +43,14 @@ function isPdfUrl(url?: string | null) {
   return clean.endsWith(".pdf");
 }
 
+function getCertificatePreviewSrc(url: string) {
+  if (!isPdfUrl(url)) return url;
+  if (url.startsWith("/media/")) {
+    return url.includes("?") ? `${url}&preview=1` : `${url}?preview=1`;
+  }
+  return url;
+}
+
 function toDateInputValue(value?: string | null): string {
   if (!value) return "";
   const trimmed = value.trim();
@@ -234,7 +242,9 @@ export function CertificatesTab({
     if (!url) {
       return <Award className="h-4 w-4 text-[var(--backup-muted)]" />;
     }
-    if (isPdfUrl(url) || (typeof id === "number" && failedImages[id])) {
+    const isPdf = isPdfUrl(url);
+    const canPreviewImg = !isPdf || url.startsWith("/media/");
+    if (!canPreviewImg || (typeof id === "number" && failedImages[id])) {
       return (
         <span className="flex flex-col items-center justify-center text-[0.65rem] font-bold tracking-wider text-[var(--backup-text)]">
           <FileText className="h-4 w-4 mb-0.5 text-[var(--backup-muted)]" />
@@ -244,7 +254,7 @@ export function CertificatesTab({
     }
     return (
       <img
-        src={url}
+        src={getCertificatePreviewSrc(url)}
         alt={alt}
         className="h-full w-full object-cover"
         onError={() => {
@@ -377,7 +387,33 @@ export function CertificatesTab({
 
                 {certBadgeUrl.trim() && (
                   <div className="mt-2 overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
-                    {isPdfUrl(certBadgeUrl) || previewError ? (
+                    {(!isPdfUrl(certBadgeUrl) || certBadgeUrl.startsWith("/media/")) && !previewError ? (
+                      <div>
+                        <img
+                          src={getCertificatePreviewSrc(certBadgeUrl)}
+                          alt={certTitle || "Certificate preview"}
+                          className="block h-auto w-full bg-white object-contain"
+                          onError={() => setPreviewError(true)}
+                        />
+                        {isPdfUrl(certBadgeUrl) && (
+                          <div className="flex items-center justify-between gap-2 border-t border-[var(--backup-line)] bg-[var(--backup-surface)] px-3 py-2">
+                            <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-[var(--backup-muted)]">
+                              <FileText className="h-3.5 w-3.5" />
+                              PDF Certificate Preview
+                            </span>
+                            <a
+                              href={certBadgeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2.5 text-[0.75rem] font-medium text-[var(--backup-text)] hover:bg-[var(--backup-surface)]"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open Full PDF</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
                       <div className="flex items-center justify-between gap-3 p-4">
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-text)]">
@@ -385,7 +421,7 @@ export function CertificatesTab({
                           </span>
                           <div className="min-w-0">
                             <p className="truncate text-[0.8125rem] font-semibold text-[var(--backup-text)]">
-                              {isPdfUrl(certBadgeUrl) ? "PDF Certificate Uploaded" : "Certificate File Attached"}
+                              {isPdfUrl(certBadgeUrl) ? "PDF Certificate Attached" : "Certificate File Attached"}
                             </p>
                             <p className="truncate text-[0.72rem] text-[var(--backup-muted)]">
                               {certBadgeUrl}
@@ -402,13 +438,6 @@ export function CertificatesTab({
                           <span>Open</span>
                         </a>
                       </div>
-                    ) : (
-                      <img
-                        src={certBadgeUrl}
-                        alt="Certificate preview"
-                        className="max-h-64 w-full object-contain bg-[var(--backup-soft)]"
-                        onError={() => setPreviewError(true)}
-                      />
                     )}
                   </div>
                 )}
@@ -512,7 +541,7 @@ export function CertificatesTab({
           </div>
 
           {/* Bottom Form Action Bar */}
-          <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-[var(--backup-line)] bg-[var(--backup-surface)] px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
@@ -828,16 +857,16 @@ export function CertificatesTab({
 
               {featuredCert ? (
                 <div className="flex flex-1 flex-col space-y-3.5 p-4">
-                  <div className="relative flex aspect-[16/9] items-center justify-center overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
-                    {featuredCert.badgeUrl && !isPdfUrl(featuredCert.badgeUrl) && !failedImages[featuredCert.id] ? (
+                  <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
+                    {featuredCert.badgeUrl && (!isPdfUrl(featuredCert.badgeUrl) || featuredCert.badgeUrl.startsWith("/media/")) && !failedImages[featuredCert.id] ? (
                       <img
-                        src={featuredCert.badgeUrl}
+                        src={getCertificatePreviewSrc(featuredCert.badgeUrl)}
                         alt={featuredCert.title}
-                        className="h-full w-full object-cover"
+                        className="block h-auto w-full bg-white object-contain"
                         onError={() => setFailedImages(prev => ({ ...prev, [featuredCert.id]: true }))}
                       />
                     ) : (
-                      <div className="flex flex-col items-center justify-center gap-1.5 text-[var(--backup-muted)]">
+                      <div className="flex aspect-[16/9] flex-col items-center justify-center gap-1.5 text-[var(--backup-muted)]">
                         <FileText className="h-9 w-9" />
                         <span className="rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wider text-[var(--backup-text)]">
                           {featuredCert.badgeUrl ? "PDF Certificate" : "No File"}
