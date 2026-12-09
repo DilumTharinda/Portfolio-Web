@@ -46,6 +46,180 @@ export function createUploadSignature(folder: MediaFolder) {
   };
 }
 
+export type CloudinaryMediaItem = {
+  publicId: string;
+  folder: string;
+  filename: string;
+  resourceType: "image" | "raw" | "video";
+  bytes: number;
+  format: string;
+  url: string;
+};
+
+export type MediaFolderSummary = {
+  name: string;
+  label: string;
+  count: number;
+  totalBytes: number;
+  items: CloudinaryMediaItem[];
+};
+
+const SAFE_FOLDER_PATTERN = /^[a-z0-9_-]{1,64}$/i;
+
+export function isValidMediaFolder(folder: string): boolean {
+  return SAFE_FOLDER_PATTERN.test(folder);
+}
+
+export function formatMediaFolderLabel(name: string): string {
+  if (name.toLowerCase() === "cv") return "CV";
+  return name
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+/**
+ * Dynamically discovers all subfolders and media assets under CLOUDINARY_FOLDER
+ * across image, raw, and video resource types. Automatically reflects added or removed folders.
+ */
+export async function listCloudinaryMedia(): Promise<{
+  configured: boolean;
+  items: CloudinaryMediaItem[];
+  folders: MediaFolderSummary[];
+  totalBytes: number;
+}> {
+  if (
+    !process.env.CLOUDINARY_CLOUD_NAME?.trim() ||
+    !process.env.CLOUDINARY_API_KEY?.trim() ||
+    !process.env.CLOUDINARY_API_SECRET?.trim()
+  ) {
+    return { configured: false, items: [], folders: [], totalBytes: 0 };
+  }
+
+  const { baseFolder } = getCloudinaryConfig();
+  const prefix = `${baseFolder}/`;
+  const resourceTypes: Array<"image" | "raw" | "video"> = ["image", "raw", "video"];
+  const folderMap = new Map<string, CloudinaryMediaItem[]>();
+
+  // 1. Discover all explicit subfolders (even if currently empty)
+  try {
+    const sub = await cloudinary.api.sub_folders(baseFolder);
+    const list = Array.isArray(sub?.folders) ? sub.folders : [];
+    for (const f of list) {
+      const name = typeof f?.name === "string" ? f.name.trim() : "";
+      if (name && SAFE_FOLDER_PATTERN.test(name) && !folderMap.has(name)) {
+        folderMap.set(name, []);
+      }
+    }
+  } catch (err) {
+    console.warn("[Media] Could not list subfolders:", err);
+  }
+
+  // 2. Fetch all assets under <baseFolder>/ across image, raw, and video
+  const items: CloudinaryMediaItem[] = [];
+  for (const resourceType of resourceTypes) {
+    try {
+      const res = await cloudinary.api.resources({
+        type: "upload",
+        prefix,
+        resource_type: resourceType,
+        max_results: 500,
+      });
+      const resources = Array.isArray(res?.resources) ? res.resources : [];
+      for (const r of resources) {
+        const fullPublicId = String(r.public_id ?? "");
+        if (!fullPublicId.startsWith(prefix)) continue;
+        const rel = fullPublicId.slice(prefix.length);
+        const slashIdx = rel.indexOf("/");
+        if (slashIdx === -1) continue;
+        const folder = rel.slice(0, slashIdx);
+        if (!SAFE_FOLDER_PATTERN.test(folder)) continue;
+        const leafId = rel.slice(slashIdx + 1);
+        const format = typeof r.format === "string" ? r.format : "";
+        const filename =
+          resourceType === "raw" || !format || leafId.endsWith(`.${format}`)
+            ? leafId
+            : `${leafId}.${format}`;
+        const encodedFile = filename.split("/").map(encodeURIComponent).join("/");
+        const rtQuery = resourceType === "image" ? "" : `?rt=${resourceType}`;
+        const url = `/media/${encodeURIComponent(folder)}/${encodedFile}${rtQuery}`;
+        const entry: CloudinaryMediaItem = {
+          publicId: leafId,
+          folder,
+          filename,
+          resourceType,
+          bytes: Number(r.bytes ?? 0),
+          format,
+          url,
+        };
+        items.push(entry);
+        const existing = folderMap.get(folder) ?? [];
+        existing.push(entry);
+        folderMap.set(folder, existing);
+      }
+    } catch (err) {
+      console.warn(`[Media] Failed to list ${resourceType} resources:`, err);
+    }
+  }
+
+  const folders: MediaFolderSummary[] = Array.from(folderMap.entries())
+    .map(([name, folderItems]) => ({
+      name,
+      label: formatMediaFolderLabel(name),
+      count: folderItems.length,
+      totalBytes: folderItems.reduce((sum, item) => sum + item.bytes, 0),
+      items: folderItems,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
+  return { configured: true, items, folders, totalBytes };
+}
+
+/**
+ * Generates a signed upload payload that preserves the exact public_id inside
+ * <CLOUDINARY_FOLDER>/<folder> so restored media keeps existing /media/... URLs working.
+ */
+export function createRestoreUploadSignature(params: {
+  folder: string;
+  publicId: string;
+  resourceType: "image" | "raw" | "video";
+  overwrite: boolean;
+}) {
+  const { cloudName, apiKey, apiSecret, baseFolder } = getCloudinaryConfig();
+  if (!SAFE_FOLDER_PATTERN.test(params.folder)) {
+    throw new Error("Invalid media folder name");
+  }
+  const cleanPublicId = params.publicId.replace(/^\/+|\/+$/g, "");
+  if (!cleanPublicId || cleanPublicId.includes("..")) {
+    throw new Error("Invalid media publicId");
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const targetFolder = `${baseFolder}/${params.folder}`;
+  const overwriteStr = params.overwrite ? "true" : "false";
+
+  const signature = cloudinary.utils.api_sign_request(
+    {
+      timestamp,
+      folder: targetFolder,
+      public_id: cleanPublicId,
+      overwrite: overwriteStr,
+    },
+    apiSecret
+  );
+
+  return {
+    signature,
+    timestamp,
+    cloudName,
+    apiKey,
+    folder: targetFolder,
+    publicId: cleanPublicId,
+    resourceType: params.resourceType,
+    overwrite: overwriteStr,
+  };
+}
+
 export type CloudinaryAssetRef = {
   publicId: string;
   resourceType: "image" | "raw" | "video";
@@ -56,7 +230,7 @@ export type CloudinaryAssetRef = {
  * Builds the Cloudinary delivery URL for a clean /media/<folder>/<file> path.
  */
 export function buildCloudinaryDeliveryUrl(
-  folder: MediaFolder,
+  folder: string,
   filePath: string,
   resourceType: "image" | "raw" | "video" = "image"
 ): string {

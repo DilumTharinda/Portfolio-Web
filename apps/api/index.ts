@@ -4,8 +4,15 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
 import { createSessionToken } from "./services/session";
-import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
-import { getAuditRequestId, recordTrpcAuditEvent, shouldAuditTrpcRequest, writeAuditLog } from "./services/audit";
+import { buildCloudinaryDeliveryUrl, isValidMediaFolder } from "./services/cloudinary";
+import {
+  cleanupExpiredAuditLogs,
+  getAuditRequestId,
+  recordTrpcAuditEvent,
+  shouldAuditTrpcRequest,
+  shouldDeduplicateAuditEvent,
+  writeAuditLog,
+} from "./services/audit";
 import cors from "cors";
 import { Readable } from "node:stream";
 import { consumeRateLimit, getAllowedOrigins, securityHeaders, verifyBearerSecret } from "./middleware/security";
@@ -56,7 +63,8 @@ app.get("/api/cron/cleanup", async (req, res) => {
     const { cleanupExpiredTrafficVisits } = await import("./services/trafficAnalytics");
     const db = await getDb();
     await cleanupExpiredTrafficVisits(db);
-    return res.status(200).json({ ok: true });
+    const auditCleanup = await cleanupExpiredAuditLogs(db);
+    return res.status(200).json({ ok: true, auditCleanup });
   } catch (err) {
     console.error("[Cron] Cleanup failed:", err);
     return res.status(500).json({ ok: false, error: "Cleanup failed" });
@@ -69,12 +77,12 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
 
-// Clean media route: /media/<folder>/<file> -> stream from Cloudinary CDN
+// Clean media route: /media/<folder>/<file> -> stream from media storage under app domain
 app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
-  const folder = req.params[0] as MediaFolder;
+  const folder = req.params[0];
   const filePath = req.params[1];
 
-  if (!MEDIA_FOLDERS.includes(folder) || !filePath) {
+  if (!isValidMediaFolder(folder) || !filePath || filePath.includes("..")) {
     return res.status(404).send("Media not found");
   }
 
@@ -104,6 +112,27 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
     if (len) res.setHeader("Content-Length", len);
 
     if (!upstream.body) return res.status(502).send("Media fetch failed");
+
+    // Log intentional CV downloads once (ignore PDF viewer follow-up byte-range requests)
+    if (folder === "cv") {
+      const rangeHeader = req.headers.range;
+      const isInitialRequest = !rangeHeader || rangeHeader.startsWith("bytes=0-");
+      const ip = req.ip || req.socket?.remoteAddress || "unknown";
+      if (isInitialRequest && !shouldDeduplicateAuditEvent(`cv:${ip}:${filePath}`, 15_000)) {
+        void writeAuditLog({
+          req,
+          requestId: getAuditRequestId(req),
+          actorType: "anonymous",
+          action: "cv.downloaded",
+          category: "access",
+          severity: "normal",
+          outcome: "success",
+          resourceType: "cv",
+          resourceId: filePath.slice(-128),
+        });
+      }
+    }
+
     res.status(200);
     Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream).on("error", () => res.destroy()).pipe(res);
     return;

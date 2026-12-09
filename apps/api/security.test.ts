@@ -12,6 +12,12 @@ import {
   verifyBearerSecret,
 } from "./middleware/security";
 import { safeUrl } from "./controllers/admin/common";
+import {
+  formatTableLabel,
+  isAllowedBackupTable,
+  restoreBackupInputSchema,
+} from "./controllers/admin/backup";
+import { formatMediaFolderLabel } from "./services/cloudinary";
 import { createSessionToken, verifySession } from "./services/session";
 
 function mockReq(ip = "203.0.113.10"): TrpcContext["req"] {
@@ -165,6 +171,40 @@ describe("input validation and auth guards", () => {
     const caller = appRouter.createCaller(createContext(null));
     await expect(caller.portfolio.getAdminProjects()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     await expect(caller.portfolio.getAdminBlogPosts()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.portfolio.getBackupOverview()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      caller.portfolio.restoreBackup({ mode: "merge", tables: {} })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      caller.portfolio.previewBackupTable({ table: "projects" })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      caller.portfolio.getMediaRestoreSignature({ folder: "projects", publicId: "demo", resourceType: "image" })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("dynamic backup table allowlist blocks users and SQL injection identifiers", () => {
+    const discovered = new Set(["projects", "skills", "users", "testimonials"]);
+    expect(isAllowedBackupTable("projects", discovered)).toBe(true);
+    expect(isAllowedBackupTable("testimonials", discovered)).toBe(true);
+    expect(isAllowedBackupTable("users", discovered)).toBe(false);
+    expect(isAllowedBackupTable("projects; DROP TABLE users;--", discovered)).toBe(false);
+    expect(isAllowedBackupTable("nonexistent", discovered)).toBe(false);
+
+    expect(formatTableLabel("blog_posts")).toBe("Blog Posts");
+    expect(formatTableLabel("audit_logs")).toBe("Audit Logs");
+    expect(formatTableLabel("custom_awards")).toBe("Custom Awards");
+    expect(formatMediaFolderLabel("cv")).toBe("CV");
+    expect(formatMediaFolderLabel("projects")).toBe("Projects");
+    expect(formatMediaFolderLabel("team-photos")).toBe("Team Photos");
+
+    const parsed = restoreBackupInputSchema.parse({
+      mode: "merge",
+      tables: {
+        skills: [{ name: "Docker", level: "Expert", description: "Containers", category: "DevOps", orderIndex: 0 }],
+      },
+    });
+    expect(parsed.tables.skills).toHaveLength(1);
   });
 
   it("returns FORBIDDEN for non-admin authenticated callers on admin procedures", async () => {

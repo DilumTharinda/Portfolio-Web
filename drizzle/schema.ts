@@ -167,6 +167,13 @@ export const trafficVisits = pgTable("traffic_visits", {
   index("traffic_visits_source_idx").on(table.sourceCategory, table.sourceName),
 ]);
 
+// App settings table (key-value store for admin/system configuration like audit retention)
+export const appSettings = pgTable("app_settings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
+});
+
 // Types
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

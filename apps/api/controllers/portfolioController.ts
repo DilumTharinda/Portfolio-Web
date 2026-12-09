@@ -5,6 +5,7 @@ import { projects, certificates, blogPosts, contactMessages, skills, blogComment
 import { and, eq, desc, sql } from "drizzle-orm";
 import { assertRateLimit } from "../middleware/security";
 import { clearPublicCache } from "../services/publicCache";
+import { shouldDeduplicateAuditEvent, writeAuditLog } from "../services/audit";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
@@ -41,6 +42,33 @@ export const portfolioRouter = router({
       if (ctx.user?.role === "admin") return { recorded: false };
       assertTrafficRateLimit(ctx.req);
       await recordTrafficVisit(input);
+      return { recorded: true };
+    }),
+
+  recordContentOpen: publicProcedure
+    .input(z.object({
+      type: z.enum(["project", "blog_post"]),
+      id: z.number().int().positive(),
+      title: z.string().trim().max(255).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, "content-open", 30, 60_000);
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+      if (shouldDeduplicateAuditEvent(`open:${ip}:${input.type}:${input.id}`, 15_000)) {
+        return { recorded: false };
+      }
+      await writeAuditLog({
+        req: ctx.req,
+        requestId: ctx.requestId,
+        user: ctx.user,
+        action: `${input.type}.opened`,
+        category: "access",
+        severity: "normal",
+        outcome: "success",
+        resourceType: input.type,
+        resourceId: input.id,
+        details: input.title ? { title: input.title } : undefined,
+      });
       return { recorded: true };
     }),
 

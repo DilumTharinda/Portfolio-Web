@@ -72,8 +72,9 @@ describe("analytics audit handling", () => {
     expect(shouldAuditTrpcRequest("portfolio.getAuditLogEntry", "query")).toBe(false);
   });
 
-  it("continues auditing explicit audit exports and other admin activity", () => {
+  it("continues auditing explicit audit exports and other admin activity while skipping background queries", () => {
     expect(shouldAuditTrpcRequest("portfolio.exportAuditReport", "mutation")).toBe(true);
-    expect(shouldAuditTrpcRequest("portfolio.getProjects", "query")).toBe(true);
+    expect(shouldAuditTrpcRequest("portfolio.upsertProject", "mutation")).toBe(true);
+    expect(shouldAuditTrpcRequest("portfolio.getProjects", "query")).toBe(false);
   });
 });

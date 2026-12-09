@@ -57,7 +57,7 @@ export const navigationItems = [
   { value: "blog", label: "Blog Posts", icon: FileText },
   { value: "messages", label: "Messages", icon: Mail },
   { value: "audit", label: "Audit Log", icon: History },
-  { value: "database", label: "Database Backup", icon: Database },
+  { value: "database", label: "Backup & Restore", icon: Database },
 ];
 
 export function DashboardOverview({

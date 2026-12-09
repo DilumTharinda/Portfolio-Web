@@ -4,7 +4,15 @@ import { getDb } from "../../models/db";
 import { auditLogs } from "../../../../drizzle/schema";
 import { and, count, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { AUDIT_CATEGORIES, AUDIT_OUTCOMES, AUDIT_SEVERITIES } from "../../services/audit";
+import {
+  AUDIT_CATEGORIES,
+  AUDIT_OUTCOMES,
+  AUDIT_RETENTION_POLICIES,
+  AUDIT_SEVERITIES,
+  cleanupExpiredAuditLogs,
+  getAuditRetentionPolicy,
+  setAuditRetentionPolicy,
+} from "../../services/audit";
 
 const auditFilterSchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
@@ -143,6 +151,29 @@ export const auditRouter = router({
         content,
         fileName,
         mimeType: input.format === "json" ? "application/json" : "text/csv",
+      };
+    }),
+
+  getAuditRetention: adminProcedure.query(async () => {
+    const db = await getDb();
+    const policy = await getAuditRetentionPolicy(db);
+    return { policy };
+  }),
+
+  updateAuditRetention: adminProcedure
+    .input(z.object({
+      policy: z.enum(AUDIT_RETENTION_POLICIES),
+      applyNow: z.boolean().default(true),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      await setAuditRetentionPolicy(input.policy, db);
+      const cleanup = input.applyNow
+        ? await cleanupExpiredAuditLogs(db)
+        : { policy: input.policy, deletedCount: 0 };
+      return {
+        policy: input.policy,
+        deletedCount: cleanup.deletedCount,
       };
     }),
 });

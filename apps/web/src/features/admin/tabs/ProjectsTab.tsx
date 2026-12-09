@@ -53,23 +53,34 @@ export function ProjectsTab({
   const currentProjectPage = Math.min(projectPage, totalProjectPages);
   const paginatedProjects = filteredProjects.slice((currentProjectPage - 1) * projectsPerPage, currentProjectPage * projectsPerPage);
 
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+
   useEffect(() => {
     if (!isActive || projectView !== "list") return;
+    const mobileQuery = window.matchMedia("(max-width: 767px)");
     const tableScroll = projectsTableScrollRef.current;
-    if (!tableScroll) return;
 
-    const tableHeader = tableScroll.querySelector("thead");
     const updatePageSize = () => {
+      if (mobileQuery.matches) {
+        setProjectsPerPage(current => (current === 6 ? current : 6));
+        return;
+      }
+      if (!tableScroll || tableScroll.clientHeight === 0) return;
+      const tableHeader = tableScroll.querySelector("thead");
       const headerHeight = tableHeader?.getBoundingClientRect().height ?? 36;
       const availableHeight = tableScroll.clientHeight - headerHeight;
       const nextPageSize = Math.max(1, Math.floor(availableHeight / 72));
-      setProjectsPerPage(current => current === nextPageSize ? current : nextPageSize);
+      setProjectsPerPage(current => (current === nextPageSize ? current : nextPageSize));
     };
 
     updatePageSize();
-    const observer = new ResizeObserver(updatePageSize);
-    observer.observe(tableScroll);
-    return () => observer.disconnect();
+    mobileQuery.addEventListener("change", updatePageSize);
+    const observer = tableScroll ? new ResizeObserver(updatePageSize) : null;
+    if (observer && tableScroll) observer.observe(tableScroll);
+    return () => {
+      mobileQuery.removeEventListener("change", updatePageSize);
+      observer?.disconnect();
+    };
   }, [isActive, projectView]);
 
   useEffect(() => {
@@ -225,18 +236,33 @@ export function ProjectsTab({
         </div>
 
         <div className="projects-table-panel">
-          <div ref={projectsTableScrollRef} className="projects-table-scroll">
+          <div ref={projectsTableScrollRef} className="projects-table-scroll hidden md:block">
             <table className="projects-table">
               <thead><tr><th>#</th><th>Project</th><th>Category</th><th>Technologies</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead>
               <tbody>
                 {paginatedProjects.map((project, index) => {
                   const technologies = (project.technologies ?? "").split(",").map((value: string) => value.trim()).filter(Boolean);
                   const status = project.status ?? "Published";
+                  const isPublished = status === "Published";
+                  const showImage = Boolean(project.imageUrl) && !failedImages[project.id];
+                  const openOnHome = () => {
+                    window.open(`/?project=${encodeURIComponent(project.slug)}#projects`, "_blank", "noopener,noreferrer");
+                  };
                   return (
                     <tr key={project.id}>
                       <td className="projects-row-number">{(currentProjectPage - 1) * projectsPerPage + index + 1}</td>
                       <td><div className="projects-table-project">
-                        <span className="projects-row-image">{project.imageUrl ? <img src={project.imageUrl} alt="" /> : <ImageIcon />}</span>
+                        <span className="projects-row-image">
+                          {showImage ? (
+                            <img
+                              src={project.imageUrl}
+                              alt=""
+                              onError={() => setFailedImages(prev => ({ ...prev, [project.id]: true }))}
+                            />
+                          ) : (
+                            <ImageIcon />
+                          )}
+                        </span>
                         <span className="projects-project-copy"><strong>{project.title}</strong><small>{project.summary || "No description provided."}</small></span>
                       </div></td>
                       <td><span className="projects-category-pill"><Tag />{project.category}</span></td>
@@ -244,10 +270,15 @@ export function ProjectsTab({
                       <td><span className={`projects-status-pill projects-status-${status.toLowerCase()}`}>{status === "Published" && <Check />}{status}</span></td>
                       <td>{project.updatedAt ? new Date(project.updatedAt).toLocaleDateString() : "—"}</td>
                       <td><div className="projects-row-actions">
-                        <Button type="button" variant="outline" size="icon" aria-label={`Preview ${project.title}`} title="Open project" disabled={!project.liveUrl && !project.githubUrl} onClick={() => {
-                          const url = project.liveUrl || project.githubUrl;
-                          if (url) window.open(url, "_blank", "noopener,noreferrer");
-                        }}><Eye /></Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={`Open ${project.title} on home page`}
+                          title={isPublished ? "Open project on portfolio home page" : "Publish project to open on home page"}
+                          disabled={!isPublished}
+                          onClick={openOnHome}
+                        ><Eye /></Button>
                         <Button type="button" variant="outline" size="icon" aria-label={`Edit ${project.title}`} title="Edit project" onClick={() => startEditingProject(project)}><Pencil /></Button>
                         <Button type="button" variant="outline" size="icon" aria-label={`Delete ${project.title}`} title="Delete project" onClick={() => {
                           if (window.confirm(`Delete "${project.title}"? This cannot be undone.`)) deleteProject.mutate({ id: project.id });
@@ -259,6 +290,90 @@ export function ProjectsTab({
                 {!paginatedProjects.length && <tr><td colSpan={7} className="projects-empty-row">{projects.length ? "No projects match these filters." : "No projects yet. Add your first project to get started."}</td></tr>}
               </tbody>
             </table>
+          </div>
+
+          <div className="projects-mobile-list md:hidden">
+            {paginatedProjects.map((project, index) => {
+              const technologies = (project.technologies ?? "").split(",").map((value: string) => value.trim()).filter(Boolean);
+              const status = project.status ?? "Published";
+              const isPublished = status === "Published";
+              const showImage = Boolean(project.imageUrl) && !failedImages[project.id];
+              const rowNumber = (currentProjectPage - 1) * projectsPerPage + index + 1;
+              const openOnHome = () => {
+                window.open(`/?project=${encodeURIComponent(project.slug)}#projects`, "_blank", "noopener,noreferrer");
+              };
+              return (
+                <article key={project.id} className="projects-mobile-card">
+                  <div className="projects-mobile-card-top">
+                    <span className="projects-row-image">
+                      {showImage ? (
+                        <img
+                          src={project.imageUrl}
+                          alt=""
+                          onError={() => setFailedImages(prev => ({ ...prev, [project.id]: true }))}
+                        />
+                      ) : (
+                        <ImageIcon />
+                      )}
+                    </span>
+                    <div className="projects-mobile-copy">
+                      <div className="projects-mobile-title-row">
+                        <span className="projects-mobile-index">#{rowNumber}</span>
+                        <strong>{project.title}</strong>
+                      </div>
+                      <p>{project.summary || "No description provided."}</p>
+                    </div>
+                  </div>
+
+                  <div className="projects-mobile-meta">
+                    <span className="projects-category-pill"><Tag />{project.category}</span>
+                    <span className={`projects-status-pill projects-status-${status.toLowerCase()}`}>{status === "Published" && <Check />}{status}</span>
+                    {project.updatedAt && (
+                      <span className="projects-mobile-date">{new Date(project.updatedAt).toLocaleDateString()}</span>
+                    )}
+                  </div>
+
+                  {technologies.length > 0 && (
+                    <div className="projects-tech-list">
+                      {technologies.slice(0, 4).map((technology: string) => <span key={technology}>{technology}</span>)}
+                      {technologies.length > 4 && <span>+{technologies.length - 4}</span>}
+                    </div>
+                  )}
+
+                  <div className="projects-mobile-actions">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      title={isPublished ? "Open project on portfolio home page" : "Publish project to open on home page"}
+                      disabled={!isPublished}
+                      onClick={openOnHome}
+                    >
+                      <Eye /> Open
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => startEditingProject(project)}>
+                      <Pencil /> Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="projects-mobile-delete"
+                      onClick={() => {
+                        if (window.confirm(`Delete "${project.title}"? This cannot be undone.`)) deleteProject.mutate({ id: project.id });
+                      }}
+                    >
+                      <Trash2 /> Delete
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+            {!paginatedProjects.length && (
+              <div className="projects-mobile-empty">
+                {projects.length ? "No projects match these filters." : "No projects yet. Add your first project to get started."}
+              </div>
+            )}
           </div>
           <div className="projects-table-footer">
             <span>Showing {filteredProjects.length ? (currentProjectPage - 1) * projectsPerPage + 1 : 0}–{Math.min(currentProjectPage * projectsPerPage, filteredProjects.length)} of {filteredProjects.length} projects</span>

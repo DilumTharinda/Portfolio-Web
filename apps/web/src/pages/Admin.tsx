@@ -4,10 +4,9 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ArrowLeft, Bell, Layers, Menu, Moon, MoreHorizontal, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 const AuditLogPanel = lazy(() =>
   import("@/components/admin/AuditLogPanel").then(m => ({ default: m.AuditLogPanel }))
 );
@@ -20,13 +19,51 @@ import { ProjectsTab } from "@/features/admin/tabs/ProjectsTab";
 import { CertificatesTab } from "@/features/admin/tabs/CertificatesTab";
 import { BlogTab } from "@/features/admin/tabs/BlogTab";
 
+const SECTION_TO_SLUG: Record<string, string> = {
+  overview: "dashboard",
+  profile: "profile",
+  skills: "skills",
+  projects: "projects",
+  certificates: "certificates",
+  blog: "blog",
+  messages: "messages",
+  audit: "audit",
+  database: "backup",
+};
+
+const SLUG_TO_SECTION: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(SECTION_TO_SLUG).map(([section, slug]) => [slug, section]),
+  ),
+  // Keep legacy /admin/database URL working
+  database: "database",
+};
+
 export default function Admin() {
   const { user, isAuthenticated, loading } = useAuth({
     redirectOnUnauthenticated: true,
     redirectPath: "/login"
   });
   const { theme, toggleTheme } = useTheme();
-  const [activeSection, setActiveSection] = useState("overview");
+  const [location, setLocation] = useLocation();
+  const [, params] = useRoute("/admin/:section");
+  const activeSection = (params?.section && SLUG_TO_SECTION[params.section]) || "overview";
+
+  const setActiveSection = (section: string) => {
+    const slug = SECTION_TO_SLUG[section] ?? "dashboard";
+    const targetPath = `/admin/${slug}`;
+    if (location !== targetPath) {
+      setLocation(targetPath);
+    }
+  };
+
+  useEffect(() => {
+    const expectedPath = `/admin/${SECTION_TO_SLUG[activeSection] ?? "dashboard"}`;
+    if (location === "/admin" || (params?.section && !SLUG_TO_SECTION[params.section])) {
+      setLocation(expectedPath, { replace: true });
+    }
+  }, [location, params?.section, activeSection, setLocation]);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,52 +104,6 @@ export default function Admin() {
     window.addEventListener("keydown", handleSearchShortcut);
     return () => window.removeEventListener("keydown", handleSearchShortcut);
   }, []);
-
-  // Backup download mutation
-  const downloadBackup = trpc.portfolio.downloadBackup.useMutation({
-    onSuccess: (data: any) => {
-      const backup = {
-        exportedAt: data.exportedAt || new Date().toISOString(),
-        version: data.version || "1.0.0",
-        source: data.source || "supabase-postgresql",
-        users: data.users || [],
-        projects: data.projects || [],
-        certificates: data.certificates || [],
-        blogPosts: data.blogPosts || [],
-        blogComments: data.blogComments || [],
-        contactMessages: data.contactMessages || [],
-        profileSettings: data.profileSettings || [],
-        skills: data.skills || [],
-      };
-
-      const jsonString = JSON.stringify(backup, null, 2);
-      const blob = new Blob([jsonString], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-
-      const fileName = `portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      const totalRecords =
-        backup.users.length +
-        backup.projects.length +
-        backup.certificates.length +
-        backup.blogPosts.length +
-        backup.blogComments.length +
-        backup.contactMessages.length +
-        backup.profileSettings.length +
-        backup.skills.length;
-
-      toast.success(`Backup downloaded: ${fileName} (${totalRecords} records)`);
-    },
-    onError: (err: any) => toast.error(`Backup failed: ${err.message}`),
-  });
 
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center font-mono text-sm text-muted-foreground">Verifying access...</div>;
@@ -320,7 +311,7 @@ export default function Admin() {
             setSidebarCollapsed(true);
           }}
         >
-          {activeSection !== "overview" && activeSection !== "profile" && activeSection !== "audit" && activeSection !== "projects" && (
+          {activeSection !== "overview" && activeSection !== "profile" && activeSection !== "audit" && activeSection !== "projects" && activeSection !== "database" && (
             <div className="mb-6">
               <h1 className="text-2xl font-semibold tracking-tight">{activeSectionLabel}</h1>
               <p className="mt-1 text-sm text-muted-foreground">Manage and update your portfolio {activeSection === "database" ? "data" : activeSection}.</p>
@@ -378,7 +369,15 @@ export default function Admin() {
 
           {/* --- DATABASE BACKUP TAB --- */}
           <TabsContent value="database" className="space-y-6">
-            <DatabaseTab onDownload={() => downloadBackup.mutate()} isPending={downloadBackup.isPending} />
+            <DatabaseTab
+              onRestored={() => {
+                void refetchProfile();
+                void refetchProjects();
+                void refetchCertificates();
+                void refetchBlog();
+                void refetchSkills();
+              }}
+            />
           </TabsContent>
           </Tabs>
         </main>

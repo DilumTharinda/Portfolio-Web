@@ -14,16 +14,25 @@ vi.mock("./models/db", () => ({
   }),
 }));
 
-import { getAuditRequestId, getAuditRequestMetadata, sanitizeAuditValue, shouldAuditTrpcRequest } from "./services/audit";
+import {
+  computeChangedFields,
+  getAuditRequestId,
+  getAuditRequestMetadata,
+  getAuditRetentionCutoff,
+  sanitizeAuditValue,
+  shouldAuditTrpcRequest,
+  shouldDeduplicateAuditEvent,
+} from "./services/audit";
 import { publicProcedure, router } from "./middleware/auth";
 
 const userActivityRouter = router({
   portfolio: router({
     getProfile: publicProcedure.query(() => ({ name: "Profile" })),
+    submitContact: publicProcedure.mutation(() => ({ success: true })),
   }),
 });
 
-describe("audit event sanitization", () => {
+describe("audit event sanitization and filtering", () => {
   it("omits credentials, emails, contact message bodies, and URL query values", () => {
     const clean = sanitizeAuditValue({
       password: "passphrase",
@@ -64,23 +73,33 @@ describe("audit event sanitization", () => {
     });
   });
 
-  it("audits user-facing queries and mutations but skips noisy auth and health checks", () => {
-    expect(shouldAuditTrpcRequest("portfolio.getBlogPosts", "query")).toBe(true);
+  it("audits mutations but skips automatic background read queries and telemetry", () => {
     expect(shouldAuditTrpcRequest("portfolio.submitContact", "mutation")).toBe(true);
+    expect(shouldAuditTrpcRequest("portfolio.upsertProject", "mutation")).toBe(true);
+    expect(shouldAuditTrpcRequest("portfolio.updateAuditRetention", "mutation")).toBe(true);
+
+    // Background page-load queries must NOT generate fake 'viewed' audit rows
+    expect(shouldAuditTrpcRequest("portfolio.getBlogPosts", "query")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.getProjects", "query")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.getProfile", "query")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.getSkills", "query")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.getCertificates", "query")).toBe(false);
     expect(shouldAuditTrpcRequest("auth.me", "query")).toBe(false);
     expect(shouldAuditTrpcRequest("system.health", "query")).toBe(false);
-    expect(shouldAuditTrpcRequest("system.health", "subscription")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.recordTrafficVisit", "mutation")).toBe(false);
+    expect(shouldAuditTrpcRequest("portfolio.recordContentOpen", "mutation")).toBe(false);
   });
 
-  it("writes successful authenticated user read activity with the actor identity", async () => {
+  it("records mutations with actor identity while skipping background queries", async () => {
     auditTestState.rows.length = 0;
     const user = {
       id: 42,
       openId: "regular-user",
       name: "Regular User",
       email: null,
-      loginMethod: "oauth",
+      loginMethod: "password",
       role: "user",
+      tokenVersion: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       lastSignedIn: new Date().toISOString(),
@@ -96,17 +115,41 @@ describe("audit event sanitization", () => {
       res: {},
     } as unknown as TrpcContext;
 
-    await userActivityRouter.createCaller(ctx).portfolio.getProfile();
+    const caller = userActivityRouter.createCaller(ctx);
+    await caller.portfolio.getProfile();
+    expect(auditTestState.rows).toHaveLength(0);
 
+    await caller.portfolio.submitContact();
     expect(auditTestState.rows).toHaveLength(1);
     expect(auditTestState.rows[0]).toMatchObject({
       actorUserId: 42,
       actorIdentifier: "regular-user",
       actorName: "Regular User",
       actorRole: "user",
-      action: "profile.viewed",
-      category: "access",
+      action: "contact_message.submit_contact",
+      category: "messages",
       outcome: "success",
     });
+  });
+
+  it("computes only actually changed fields between before and after snapshots", () => {
+    const before = { title: "Old", summary: "Same", orderIndex: 1, updatedAt: "2026-01-01" };
+    const after = { title: "New", summary: "Same", orderIndex: 1, updatedAt: "2026-01-02" };
+    expect(computeChangedFields(before, after)).toEqual(["title"]);
+  });
+
+  it("deduplicates rapid identical events within the window", () => {
+    const t0 = 1_700_000_000_000;
+    expect(shouldDeduplicateAuditEvent("cv:1.2.3.4:resume.pdf", 15_000, t0)).toBe(false);
+    expect(shouldDeduplicateAuditEvent("cv:1.2.3.4:resume.pdf", 15_000, t0 + 2_000)).toBe(true);
+    expect(shouldDeduplicateAuditEvent("cv:1.2.3.4:resume.pdf", 15_000, t0 + 16_000)).toBe(false);
+  });
+
+  it("calculates retention cutoffs for 3m, 6m, 1y and never", () => {
+    const now = new Date("2026-12-09T00:00:00.000Z");
+    expect(getAuditRetentionCutoff("never", now)).toBeNull();
+    expect(getAuditRetentionCutoff("3m", now)?.toISOString()).toBe("2026-09-09T00:00:00.000Z");
+    expect(getAuditRetentionCutoff("6m", now)?.toISOString()).toBe("2026-06-09T00:00:00.000Z");
+    expect(getAuditRetentionCutoff("1y", now)?.toISOString()).toBe("2025-12-09T00:00:00.000Z");
   });
 });

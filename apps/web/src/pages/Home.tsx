@@ -28,6 +28,9 @@ export default function Home() {
   const recordTrafficVisit = trpc.portfolio.recordTrafficVisit.useMutation({
     onError: error => console.warn("[Analytics] Could not record portfolio visit:", error.message),
   });
+  const recordContentOpen = trpc.portfolio.recordContentOpen.useMutation({
+    onError: () => {},
+  });
 
   useEffect(() => {
     const trackLocation = () => {
@@ -82,6 +85,23 @@ export default function Home() {
   // Project filtering and modal state
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const handledProjectParam = useRef(false);
+
+  // Deep-link: open a specific published project when navigating to /?project=<slug>#projects
+  useEffect(() => {
+    if (handledProjectParam.current || !projects.length) return;
+    const slug = new URLSearchParams(window.location.search).get("project");
+    if (!slug) return;
+    const match = projects.find(p => p.slug === slug);
+    if (!match) return;
+    handledProjectParam.current = true;
+    setSelectedProject(match);
+    setProjectModalOpen(true);
+    if (typeof match.id === "number") {
+      recordContentOpen.mutate({ type: "project", id: match.id, title: match.title });
+    }
+    document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
+  }, [projects]);
 
   // Blog modal state
   const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPostItem | null>(null);
@@ -190,9 +210,27 @@ export default function Home() {
       </motion.section>
 
       <SkillsSection skills={skills} />
-      <ProjectsSection projects={projects} onSelectProject={(p) => { setSelectedProject(p); setProjectModalOpen(true); }} />
+      <ProjectsSection
+        projects={projects}
+        onSelectProject={(p) => {
+          setSelectedProject(p);
+          setProjectModalOpen(true);
+          if (typeof p.id === "number") {
+            recordContentOpen.mutate({ type: "project", id: p.id, title: p.title });
+          }
+        }}
+      />
       <CertificatesSection certificates={certificates} />
-      <BlogSection blogPosts={blogPosts} onSelectPost={(b) => { setSelectedBlogPost(b); setBlogModalOpen(true); }} />
+      <BlogSection
+        blogPosts={blogPosts}
+        onSelectPost={(b) => {
+          setSelectedBlogPost(b);
+          setBlogModalOpen(true);
+          if (typeof b.id === "number") {
+            recordContentOpen.mutate({ type: "blog_post", id: b.id, title: b.title });
+          }
+        }}
+      />
       <ContactSection profile={typedProfile} />
       {/* Footer */}
       <footer className="border-t border-border py-12 bg-card/50">

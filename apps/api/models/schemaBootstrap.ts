@@ -190,6 +190,14 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
     await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS projects_status_order_idx ON projects (status, order_index)"));
     await db.execute(sql.raw("CREATE INDEX IF NOT EXISTS blog_comments_blog_created_idx ON blog_comments (blog_id, created_at DESC)"));
 
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key VARCHAR(64) PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `));
+
     console.log("[Database] Auto-created tables (if not existing).");
   } catch (error) {
     console.error("[Database] Auto table creation failed:", error);
