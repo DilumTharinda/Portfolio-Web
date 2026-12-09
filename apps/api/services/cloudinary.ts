@@ -66,17 +66,12 @@ export type MediaFolderSummary = {
 
 const SAFE_FOLDER_PATTERN = /^[a-z0-9_-]{1,64}$/i;
 
-const FRIENDLY_FOLDER_LABELS: Record<string, string> = {
-  cv: "CV / Resume",
-  profile: "Profile Photos",
-  projects: "Project Media",
-  certificates: "Certificates",
-  blog: "Blog Media",
-};
+export function isValidMediaFolder(folder: string): boolean {
+  return SAFE_FOLDER_PATTERN.test(folder);
+}
 
 export function formatMediaFolderLabel(name: string): string {
-  const lower = name.toLowerCase();
-  if (FRIENDLY_FOLDER_LABELS[lower]) return FRIENDLY_FOLDER_LABELS[lower];
+  if (name.toLowerCase() === "cv") return "CV";
   return name
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, c => c.toUpperCase());
@@ -100,7 +95,7 @@ export async function listCloudinaryMedia(): Promise<{
     return { configured: false, items: [], folders: [], totalBytes: 0 };
   }
 
-  const { cloudName, baseFolder } = getCloudinaryConfig();
+  const { baseFolder } = getCloudinaryConfig();
   const prefix = `${baseFolder}/`;
   const resourceTypes: Array<"image" | "raw" | "video"> = ["image", "raw", "video"];
   const folderMap = new Map<string, CloudinaryMediaItem[]>();
@@ -144,10 +139,9 @@ export async function listCloudinaryMedia(): Promise<{
           resourceType === "raw" || !format || leafId.endsWith(`.${format}`)
             ? leafId
             : `${leafId}.${format}`;
-        const url = String(
-          r.secure_url ??
-            `https://res.cloudinary.com/${cloudName}/${resourceType}/upload/${baseFolder}/${folder}/${filename}`
-        );
+        const encodedFile = filename.split("/").map(encodeURIComponent).join("/");
+        const rtQuery = resourceType === "image" ? "" : `?rt=${resourceType}`;
+        const url = `/media/${encodeURIComponent(folder)}/${encodedFile}${rtQuery}`;
         const entry: CloudinaryMediaItem = {
           publicId: leafId,
           folder,
@@ -236,7 +230,7 @@ export type CloudinaryAssetRef = {
  * Builds the Cloudinary delivery URL for a clean /media/<folder>/<file> path.
  */
 export function buildCloudinaryDeliveryUrl(
-  folder: MediaFolder,
+  folder: string,
   filePath: string,
   resourceType: "image" | "raw" | "video" = "image"
 ): string {

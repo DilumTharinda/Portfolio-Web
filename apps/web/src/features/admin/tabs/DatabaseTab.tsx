@@ -82,24 +82,8 @@ const LEGACY_KEY_MAP: Record<string, string> = {
   appSettings: "app_settings",
 };
 
-const FRIENDLY_NAMES: Record<string, string> = {
-  profile_settings: "Profile Settings",
-  skills: "Skills",
-  projects: "Projects",
-  certificates: "Certificates",
-  blog_posts: "Blog Posts",
-  blog_comments: "Blog Comments",
-  contact_messages: "Contact Messages",
-  audit_logs: "Activity Logs",
-  traffic_visits: "Visitor Analytics",
-  app_settings: "System Preferences",
-  cv: "CV / Resume",
-  profile: "Profile Photos",
-  blog: "Blog Media",
-};
-
 function friendlyLabel(name: string): string {
-  if (FRIENDLY_NAMES[name]) return FRIENDLY_NAMES[name];
+  if (name.toLowerCase() === "cv") return "CV";
   return name.replace(/[_-]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 }
 

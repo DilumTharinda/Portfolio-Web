@@ -4,7 +4,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routes";
 import { createContext } from "./middleware/context";
 import { createSessionToken } from "./services/session";
-import { buildCloudinaryDeliveryUrl, MEDIA_FOLDERS, MediaFolder } from "./services/cloudinary";
+import { buildCloudinaryDeliveryUrl, isValidMediaFolder } from "./services/cloudinary";
 import {
   cleanupExpiredAuditLogs,
   getAuditRequestId,
@@ -77,12 +77,12 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
 
-// Clean media route: /media/<folder>/<file> -> stream from Cloudinary CDN
+// Clean media route: /media/<folder>/<file> -> stream from media storage under app domain
 app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
-  const folder = req.params[0] as MediaFolder;
+  const folder = req.params[0];
   const filePath = req.params[1];
 
-  if (!MEDIA_FOLDERS.includes(folder) || !filePath) {
+  if (!isValidMediaFolder(folder) || !filePath || filePath.includes("..")) {
     return res.status(404).send("Media not found");
   }
 

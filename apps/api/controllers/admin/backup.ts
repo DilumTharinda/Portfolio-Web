@@ -15,19 +15,6 @@ const SAFE_IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const SAFE_FOLDER_REGEX = /^[a-z0-9_-]{1,64}$/i;
 const SENSITIVE_COL = /password|secret|token/i;
 
-const FRIENDLY_TABLE_LABELS: Record<string, string> = {
-  profile_settings: "Profile Settings",
-  skills: "Skills",
-  projects: "Projects",
-  certificates: "Certificates",
-  blog_posts: "Blog Posts",
-  blog_comments: "Blog Comments",
-  contact_messages: "Contact Messages",
-  audit_logs: "Activity Logs",
-  traffic_visits: "Visitor Analytics",
-  app_settings: "System Preferences",
-};
-
 // Maps legacy v1/v2 camelCase backup keys to PostgreSQL table names
 const LEGACY_TABLE_ALIASES: Record<string, string> = {
   profileSettings: "profile_settings",
@@ -40,7 +27,6 @@ const LEGACY_TABLE_ALIASES: Record<string, string> = {
 };
 
 export function formatTableLabel(tableName: string): string {
-  if (FRIENDLY_TABLE_LABELS[tableName]) return FRIENDLY_TABLE_LABELS[tableName];
   return tableName
     .replace(/_/g, " ")
     .replace(/\b\w/g, c => c.toUpperCase());

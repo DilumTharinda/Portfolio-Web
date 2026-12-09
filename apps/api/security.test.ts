@@ -192,8 +192,10 @@ describe("input validation and auth guards", () => {
     expect(isAllowedBackupTable("nonexistent", discovered)).toBe(false);
 
     expect(formatTableLabel("blog_posts")).toBe("Blog Posts");
+    expect(formatTableLabel("audit_logs")).toBe("Audit Logs");
     expect(formatTableLabel("custom_awards")).toBe("Custom Awards");
-    expect(formatMediaFolderLabel("cv")).toBe("CV / Resume");
+    expect(formatMediaFolderLabel("cv")).toBe("CV");
+    expect(formatMediaFolderLabel("projects")).toBe("Projects");
     expect(formatMediaFolderLabel("team-photos")).toBe("Team Photos");
 
     const parsed = restoreBackupInputSchema.parse({
