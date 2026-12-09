@@ -36,13 +36,13 @@ import {
 } from "lucide-react";
 
 type AdminBlogPost = RouterOutputs["portfolio"]["getAdminBlogPosts"][number];
+type BlogStatus = "Draft" | "Published" | "Archived";
 
-function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+function resolveStatus(post: AdminBlogPost): BlogStatus {
+  if (post.status === "Draft" || post.status === "Published" || post.status === "Archived") {
+    return post.status;
+  }
+  return post.published === false ? "Draft" : "Published";
 }
 
 function estimateReadTime(content: string) {
@@ -60,24 +60,25 @@ export function BlogTab({
 }) {
   const [view, setView] = useState<"list" | "form" | "comments">("list");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | BlogStatus>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"latest" | "likes" | "comments" | "title">("latest");
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+  const [coverPreviewError, setCoverPreviewError] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminBlogPost | null>(null);
 
   // Form state
   const [blogId, setBlogId] = useState<number | undefined>();
   const [blogTitle, setBlogTitle] = useState("");
   const [blogSlug, setBlogSlug] = useState("");
-  const [slugTouched, setSlugTouched] = useState(false);
+  const [blogExternalUrl, setBlogExternalUrl] = useState("");
   const [blogSummary, setBlogSummary] = useState("");
   const [blogContent, setBlogContent] = useState("");
   const [blogCategory, setBlogCategory] = useState<BlogCategory>("DevOps & Cloud");
   const [blogTags, setBlogTags] = useState("");
   const [blogCoverImage, setBlogCoverImage] = useState("");
-  const [blogReadTime, setBlogReadTime] = useState("5 min read");
-  const [blogPublished, setBlogPublished] = useState(true);
+  const [blogReadTime, setBlogReadTime] = useState("");
+  const [blogStatus, setBlogStatus] = useState<BlogStatus>("Published");
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
 
   // Comments moderation state
@@ -94,14 +95,15 @@ export function BlogTab({
     setBlogId(undefined);
     setBlogTitle("");
     setBlogSlug("");
-    setSlugTouched(false);
+    setBlogExternalUrl("");
     setBlogSummary("");
     setBlogContent("");
     setBlogCategory("DevOps & Cloud");
     setBlogTags("");
     setBlogCoverImage("");
-    setBlogReadTime("5 min read");
-    setBlogPublished(true);
+    setCoverPreviewError(false);
+    setBlogReadTime("");
+    setBlogStatus("Published");
     setEditorMode("write");
   };
 
@@ -114,14 +116,15 @@ export function BlogTab({
     setBlogId(post.id);
     setBlogTitle(post.title);
     setBlogSlug(post.slug);
-    setSlugTouched(true);
+    setBlogExternalUrl(post.externalUrl ?? "");
     setBlogSummary(post.summary ?? "");
     setBlogContent(post.content ?? "");
     setBlogCategory(normalizeBlogCategory(post.category));
     setBlogTags(post.tags ?? "");
     setBlogCoverImage(post.coverImage ?? "");
-    setBlogReadTime(post.readTime || "5 min read");
-    setBlogPublished(post.published !== false);
+    setCoverPreviewError(false);
+    setBlogReadTime(post.readTime || "");
+    setBlogStatus(resolveStatus(post));
     setEditorMode("write");
     setView("form");
   };
@@ -166,21 +169,18 @@ export function BlogTab({
   });
 
   const stats = useMemo(() => {
-    const published = blogPosts.filter(p => p.published !== false).length;
-    const drafts = blogPosts.length - published;
+    const published = blogPosts.filter(p => resolveStatus(p) === "Published").length;
+    const drafts = blogPosts.filter(p => resolveStatus(p) === "Draft").length;
+    const archived = blogPosts.filter(p => resolveStatus(p) === "Archived").length;
     const totalComments = blogPosts.reduce((sum, p) => sum + (p.commentCount ?? 0), 0);
     const totalLikes = blogPosts.reduce((sum, p) => sum + (p.likes ?? 0), 0);
-    return { total: blogPosts.length, published, drafts, totalComments, totalLikes };
+    return { total: blogPosts.length, published, drafts, archived, totalComments, totalLikes };
   }, [blogPosts]);
 
   const filteredPosts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return blogPosts
-      .filter(p => {
-        if (statusFilter === "published") return p.published !== false;
-        if (statusFilter === "draft") return p.published === false;
-        return true;
-      })
+      .filter(p => statusFilter === "all" || resolveStatus(p) === statusFilter)
       .filter(p => categoryFilter === "all" || normalizeBlogCategory(p.category) === categoryFilter)
       .filter(p => {
         if (!q) return true;
@@ -205,21 +205,21 @@ export function BlogTab({
 
   const handleSavePost = (e: React.FormEvent) => {
     e.preventDefault();
-    const finalSlug = slugify(blogSlug || blogTitle);
-    if (!finalSlug) {
-      toast.error("Please enter a valid title or slug");
+    if (!blogTitle.trim() || !blogSummary.trim() || !blogContent.trim()) {
+      toast.error("Title, Category, Summary, and Content are required");
       return;
     }
     upsertBlogPost.mutate({
       id: blogId,
       title: blogTitle.trim(),
-      slug: finalSlug,
+      slug: blogSlug || undefined,
       summary: blogSummary.trim(),
       content: blogContent,
       category: blogCategory,
-      tags: blogTags.trim() || blogCategory,
+      tags: blogTags.trim() || null,
       coverImage: blogCoverImage.trim() || null,
-      published: blogPublished,
+      externalUrl: blogExternalUrl.trim() || null,
+      status: blogStatus,
       readTime: blogReadTime.trim() || estimateReadTime(blogContent),
     });
   };
@@ -314,8 +314,8 @@ export function BlogTab({
         <div className="backup-stat-card">
           <span className="backup-stat-icon"><Pencil /></span>
           <div className="min-w-0">
-            <strong>{stats.drafts}</strong>
-            <span>Drafts</span>
+            <strong>{stats.drafts} / {stats.archived}</strong>
+            <span>Drafts / Archived</span>
           </div>
         </div>
         <div className="backup-stat-card">
@@ -341,14 +341,15 @@ export function BlogTab({
               />
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:flex md:items-center">
-              <Select value={statusFilter} onValueChange={(v: "all" | "published" | "draft") => setStatusFilter(v)}>
-                <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[130px]">
+              <Select value={statusFilter} onValueChange={(v: "all" | BlogStatus) => setStatusFilter(v)}>
+                <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs md:w-[135px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="draft">Drafts</SelectItem>
+                  <SelectItem value="Published">Published</SelectItem>
+                  <SelectItem value="Draft">Draft</SelectItem>
+                  <SelectItem value="Archived">Archived</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -401,10 +402,15 @@ export function BlogTab({
                   </thead>
                   <tbody className="divide-y divide-[var(--backup-line)]">
                     {filteredPosts.map(post => {
-                      const isPublished = post.published !== false;
+                      const status = resolveStatus(post);
+                      const isPublished = status === "Published";
                       const showImg = Boolean(post.coverImage && !failedImages[post.id]);
                       return (
-                        <tr key={post.id} className="transition-colors hover:bg-[var(--backup-soft)]/60">
+                        <tr
+                          key={post.id}
+                          onClick={() => openEditForm(post)}
+                          className="cursor-pointer transition-colors hover:bg-[var(--backup-soft)]/60"
+                        >
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-3">
                               <div className="flex h-11 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)]">
@@ -433,12 +439,12 @@ export function BlogTab({
                           <td className="whitespace-nowrap px-3 py-3">
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                isPublished
+                                status === "Published"
                                   ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
                                   : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
                               }`}
                             >
-                              {isPublished ? "Published" : "Draft"}
+                              {status}
                             </span>
                           </td>
                           <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--backup-muted)]">
@@ -453,7 +459,8 @@ export function BlogTab({
                                 type="button"
                                 className="inline-flex items-center gap-1 hover:text-[var(--backup-text)]"
                                 title="View comments"
-                                onClick={() => {
+                                onClick={e => {
+                                  e.stopPropagation();
                                   setCommentPostFilter(String(post.id));
                                   setView("comments");
                                 }}
@@ -465,7 +472,10 @@ export function BlogTab({
                           <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--backup-muted)]">
                             {new Date(post.createdAt).toLocaleDateString()}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <td
+                            className="whitespace-nowrap px-4 py-3 text-right"
+                            onClick={e => e.stopPropagation()}
+                          >
                             <div className="inline-flex items-center gap-1">
                               <Button
                                 type="button"
@@ -523,10 +533,15 @@ export function BlogTab({
               {/* Mobile Cards */}
               <div className="divide-y divide-[var(--backup-line)] md:hidden">
                 {filteredPosts.map(post => {
-                  const isPublished = post.published !== false;
+                  const status = resolveStatus(post);
+                  const isPublished = status === "Published";
                   const showImg = Boolean(post.coverImage && !failedImages[post.id]);
                   return (
-                    <div key={post.id} className="space-y-3 p-4">
+                    <div
+                      key={post.id}
+                      onClick={() => openEditForm(post)}
+                      className="cursor-pointer space-y-3 p-4 transition-colors hover:bg-[var(--backup-soft)]/60"
+                    >
                       <div className="flex items-start gap-3">
                         <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)]">
                           {showImg ? (
@@ -553,12 +568,12 @@ export function BlogTab({
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 font-medium ${
-                              isPublished
+                              status === "Published"
                                 ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
                                 : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
                             }`}
                           >
-                            {isPublished ? "Published" : "Draft"}
+                            {status}
                           </span>
                         </div>
                         <span className="text-[var(--backup-muted)]">{new Date(post.createdAt).toLocaleDateString()}</span>
@@ -570,7 +585,7 @@ export function BlogTab({
                         <span className="inline-flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" /> {post.commentCount ?? 0}</span>
                       </div>
 
-                      <div className="grid grid-cols-4 gap-1.5 pt-1">
+                      <div className="grid grid-cols-4 gap-1.5 pt-1" onClick={e => e.stopPropagation()}>
                         <Button
                           type="button"
                           size="sm"
@@ -639,35 +654,29 @@ export function BlogTab({
           <form onSubmit={handleSavePost} className="space-y-4 p-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Title</Label>
+                <Label>Title <span className="text-destructive">*</span></Label>
                 <Input
                   value={blogTitle}
-                  onChange={e => {
-                    const next = e.target.value;
-                    setBlogTitle(next);
-                    if (!slugTouched) setBlogSlug(slugify(next));
-                  }}
+                  onChange={e => setBlogTitle(e.target.value)}
                   placeholder="e.g. Zero-Downtime Kubernetes Deployments"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label>URL Slug</Label>
+                <Label>URL <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span></Label>
                 <Input
-                  value={blogSlug}
-                  onChange={e => {
-                    setSlugTouched(true);
-                    setBlogSlug(e.target.value);
-                  }}
-                  placeholder="zero-downtime-kubernetes-deployments"
+                  type="url"
+                  value={blogExternalUrl}
+                  onChange={e => setBlogExternalUrl(e.target.value)}
+                  placeholder="https://medium.com/... or https://github.com/..."
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label>Category</Label>
+                <Label>Category <span className="text-destructive">*</span></Label>
                 <Select value={blogCategory} onValueChange={(val: BlogCategory) => setBlogCategory(val)}>
                   <SelectTrigger>
                     <SelectValue />
@@ -683,22 +692,23 @@ export function BlogTab({
               <div className="space-y-1.5">
                 <Label>Status</Label>
                 <Select
-                  value={blogPublished ? "published" : "draft"}
-                  onValueChange={val => setBlogPublished(val === "published")}
+                  value={blogStatus}
+                  onValueChange={(val: BlogStatus) => setBlogStatus(val)}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="published">Published (Visible on site)</SelectItem>
-                    <SelectItem value="draft">Draft (Hidden)</SelectItem>
+                    <SelectItem value="Published">Published (Visible on site)</SelectItem>
+                    <SelectItem value="Draft">Draft (Hidden)</SelectItem>
+                    <SelectItem value="Archived">Archived (Hidden)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label>Read Time</Label>
+                  <Label>Read Time <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span></Label>
                   <button
                     type="button"
                     className="text-[11px] text-[var(--backup-muted)] hover:text-[var(--backup-text)] hover:underline"
@@ -710,15 +720,14 @@ export function BlogTab({
                 <Input
                   value={blogReadTime}
                   onChange={e => setBlogReadTime(e.target.value)}
-                  placeholder="5 min read"
-                  required
+                  placeholder="Auto-calculated if left blank"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Tags (comma-separated)</Label>
+                <Label>Tags <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional, comma-separated)</span></Label>
                 <Input
                   value={blogTags}
                   onChange={e => setBlogTags(e.target.value)}
@@ -726,10 +735,13 @@ export function BlogTab({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Cover Image</Label>
+                <Label>Cover Image <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span></Label>
                 <MediaUploadInput
                   value={blogCoverImage}
-                  onChange={setBlogCoverImage}
+                  onChange={(url) => {
+                    setBlogCoverImage(url);
+                    setCoverPreviewError(false);
+                  }}
                   folder="blog"
                   accept="image/*"
                   placeholder="Upload or paste image URL..."
@@ -737,8 +749,29 @@ export function BlogTab({
               </div>
             </div>
 
+            {blogCoverImage.trim() && (
+              <div className="space-y-1.5">
+                <Label className="text-xs text-[var(--backup-muted)]">Cover Image Preview</Label>
+                <div className="relative overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
+                  {coverPreviewError ? (
+                    <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-xs text-[var(--backup-muted)]">
+                      <ImageIcon className="h-6 w-6" />
+                      <span>Could not load image preview. Check the URL or upload another image.</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={blogCoverImage}
+                      alt="Cover preview"
+                      className="max-h-56 w-full object-cover"
+                      onError={() => setCoverPreviewError(true)}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5">
-              <Label>Summary</Label>
+              <Label>Summary <span className="text-destructive">*</span></Label>
               <Textarea
                 value={blogSummary}
                 onChange={e => setBlogSummary(e.target.value)}
@@ -750,7 +783,7 @@ export function BlogTab({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label>Content (Markdown supported)</Label>
+                <Label>Content <span className="text-destructive">*</span> <span className="text-xs font-normal text-[var(--backup-muted)]">(Markdown supported)</span></Label>
                 <div className="inline-flex rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5 text-xs">
                   <button
                     type="button"
@@ -814,9 +847,11 @@ export function BlogTab({
                   ? "Saving..."
                   : blogId
                     ? "Save Changes"
-                    : blogPublished
+                    : blogStatus === "Published"
                       ? "Publish Article"
-                      : "Save as Draft"}
+                      : blogStatus === "Archived"
+                        ? "Save as Archived"
+                        : "Save as Draft"}
               </Button>
             </div>
           </form>

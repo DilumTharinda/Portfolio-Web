@@ -79,6 +79,8 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         category VARCHAR(32) NOT NULL,
         tags TEXT,
         cover_image TEXT,
+        external_url TEXT,
+        status VARCHAR(16) NOT NULL DEFAULT 'Published',
         published BOOLEAN NOT NULL DEFAULT TRUE,
         read_time VARCHAR(32) NOT NULL DEFAULT '5 min read',
         likes INT NOT NULL DEFAULT 0,
@@ -89,6 +91,15 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
     `));
     await db.execute(sql.raw(
       "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS dislikes INT NOT NULL DEFAULT 0"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS external_url TEXT"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'Published'"
+    ));
+    await db.execute(sql.raw(
+      "UPDATE blog_posts SET status = 'Draft' WHERE published = FALSE AND status = 'Published'"
     ));
 
     await db.execute(sql.raw(`

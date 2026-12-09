@@ -90,6 +90,8 @@ export const blogPosts = pgTable("blog_posts", {
   category: varchar("category", { length: 32 }).notNull(),
   tags: text("tags"),
   coverImage: text("cover_image"),
+  externalUrl: text("external_url"),
+  status: varchar("status", { length: 16 }).notNull().default("Published"),
   published: boolean("published").notNull().default(true),
   readTime: varchar("read_time", { length: 32 }).notNull().default("5 min read"),
   likes: integer("likes").notNull().default(0),

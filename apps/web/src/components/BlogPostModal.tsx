@@ -4,6 +4,7 @@ import { Streamdown } from "streamdown";
 import {
   Calendar,
   Clock,
+  ExternalLink,
   Link2,
   MessageSquare,
   Tag,
@@ -27,6 +28,7 @@ export type BlogPostItem = {
   category: BlogCategory | string;
   tags: string | null;
   coverImage?: string | null;
+  externalUrl?: string | null;
   readTime: string;
   likes: number;
   dislikes?: number;
@@ -319,10 +321,20 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
               </div>
             </div>
 
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyLink()} className="gap-1.5">
-              <Link2 className="w-3.5 h-3.5" />
-              <span>Copy Link</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {post.externalUrl && (
+                <Button type="button" variant="outline" size="sm" asChild className="gap-1.5">
+                  <a href={post.externalUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Link</span>
+                  </a>
+                </Button>
+              )}
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyLink()} className="gap-1.5">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Copy Link</span>
+              </Button>
+            </div>
           </div>
 
           {/* Comments Section */}

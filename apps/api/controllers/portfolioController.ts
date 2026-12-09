@@ -105,7 +105,11 @@ export const portfolioRouter = router({
       "blogPosts",
       async (db) => {
         const [posts, commentCounts] = await Promise.all([
-          db.select().from(blogPosts).where(eq(blogPosts.published, true)).orderBy(desc(blogPosts.createdAt)),
+          db
+            .select()
+            .from(blogPosts)
+            .where(and(eq(blogPosts.published, true), eq(blogPosts.status, "Published")))
+            .orderBy(desc(blogPosts.createdAt)),
           db
             .select({
               blogId: blogComments.blogId,
@@ -121,16 +125,18 @@ export const portfolioRouter = router({
         return posts.map(post => ({
           ...post,
           category: normalizeBlogCategory(post.category),
+          externalUrl: post.externalUrl ?? null,
           dislikes: post.dislikes ?? 0,
           commentCount: countMap.get(post.id) ?? 0,
         }));
       },
       () =>
         getDefaultBlogPosts()
-          .filter((post) => post.published !== false)
+          .filter((post) => post.published !== false && (!post.status || post.status === "Published"))
           .map((post) => ({
             ...post,
             category: normalizeBlogCategory(post.category),
+            externalUrl: post.externalUrl ?? null,
             dislikes: post.dislikes ?? 0,
             commentCount: 0,
           }))

@@ -10,6 +10,15 @@ import { BLOG_CATEGORIES, normalizeBlogCategory } from "../../../../packages/sha
 import { TRPCError } from "@trpc/server";
 import { safeUrl } from "./common";
 
+function slugifyTitle(title: string) {
+  const base = title
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return base || `post-${Date.now()}`;
+}
+
 export const blogRouter = router({
   getAdminBlogPosts: adminProcedure.query(async () => {
     const db = await getDb();
@@ -30,6 +39,8 @@ export const blogRouter = router({
     return posts.map(post => ({
       ...post,
       category: normalizeBlogCategory(post.category),
+      status: (post.status as "Draft" | "Published" | "Archived") || (post.published ? "Published" : "Draft"),
+      externalUrl: post.externalUrl ?? null,
       dislikes: post.dislikes ?? 0,
       commentCount: countMap.get(post.id) ?? 0,
     }));
@@ -38,36 +49,45 @@ export const blogRouter = router({
   upsertBlogPost: adminProcedure
     .input(z.object({
       id: z.number().optional(),
-      title: z.string().trim().min(1).max(255),
-      slug: z.string().trim().min(1).max(255).regex(/^[a-z0-9-]+$/i),
-      summary: z.string().trim().max(2000).optional().nullable(),
-      content: z.string().max(200_000),
+      title: z.string().trim().min(1, "Title is required").max(255),
+      slug: z.string().trim().max(255).regex(/^[a-z0-9-]*$/i).optional(),
+      summary: z.string().trim().min(1, "Summary is required").max(2000),
+      content: z.string().trim().min(1, "Content is required").max(200_000),
       category: z.enum(BLOG_CATEGORIES),
       tags: z.string().max(500).optional().nullable(),
       coverImage: safeUrl.optional().nullable(),
-      published: z.boolean().default(true),
-      readTime: z.string().trim().max(32).default("5 min read"),
+      externalUrl: safeUrl.optional().nullable(),
+      status: z.enum(["Draft", "Published", "Archived"]).default("Published"),
+      published: z.boolean().optional(),
+      readTime: z.string().trim().max(32).optional().nullable(),
     }))
     .mutation(async ({ input }) => {
-      const values = {
-        title: input.title,
-        slug: input.slug,
-        summary: input.summary || "",
-        content: input.content,
-        category: input.category,
-        tags: input.tags?.trim() || null,
-        coverImage: input.coverImage || null,
-        published: input.published,
-        readTime: input.readTime || "5 min read",
-      };
-
       const db = await getDb();
+      const status = input.status ?? (input.published === false ? "Draft" : "Published");
+      const published = status === "Published";
+      const estimatedMins = Math.max(1, Math.ceil(input.content.trim().split(/\s+/).filter(Boolean).length / 200));
+      const readTime = input.readTime?.trim() || `${estimatedMins} min read`;
+
       if (input.id) {
         const [existing] = await db
-          .select({ coverImage: blogPosts.coverImage })
+          .select({ coverImage: blogPosts.coverImage, slug: blogPosts.slug })
           .from(blogPosts)
           .where(eq(blogPosts.id, input.id))
           .limit(1);
+        const slug = input.slug?.trim() || existing?.slug || slugifyTitle(input.title);
+        const values = {
+          title: input.title,
+          slug,
+          summary: input.summary,
+          content: input.content,
+          category: input.category,
+          tags: input.tags?.trim() || null,
+          coverImage: input.coverImage || null,
+          externalUrl: input.externalUrl || null,
+          status,
+          published,
+          readTime,
+        };
         await db
           .update(blogPosts)
           .set({ ...values, updatedAt: new Date().toISOString() })
@@ -78,7 +98,32 @@ export const blogRouter = router({
         clearPublicCache();
         return { success: true, id: input.id };
       }
-      const [row] = await db.insert(blogPosts).values(values).returning({ id: blogPosts.id });
+
+      // Generate a unique slug for new posts
+      const baseSlug = input.slug?.trim() || slugifyTitle(input.title);
+      const [slugConflict] = await db
+        .select({ id: blogPosts.id })
+        .from(blogPosts)
+        .where(eq(blogPosts.slug, baseSlug))
+        .limit(1);
+      const finalSlug = slugConflict ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
+
+      const [row] = await db
+        .insert(blogPosts)
+        .values({
+          title: input.title,
+          slug: finalSlug,
+          summary: input.summary,
+          content: input.content,
+          category: input.category,
+          tags: input.tags?.trim() || null,
+          coverImage: input.coverImage || null,
+          externalUrl: input.externalUrl || null,
+          status,
+          published,
+          readTime,
+        })
+        .returning({ id: blogPosts.id });
       clearPublicCache();
       return { success: true, id: row.id };
     }),
