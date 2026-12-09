@@ -38,14 +38,18 @@ export async function getDb() {
           // Important: On Vercel, connection strings may need this setting
           // to handle self-signed Supabase certificates
         },
-        // Fail fast so batched queries never freeze the UI for minutes
-        connectionTimeoutMillis: 8000,
+        keepAlive: true,
+        // Give Supabase pooler enough time on cold start without freezing forever
+        connectionTimeoutMillis: 15000,
         // Maximum number of connections
         // Use smaller pool on Vercel serverless to avoid resource exhaustion
-        max: process.env.VERCEL === "1" ? 2 : 5,
+        max: process.env.VERCEL === "1" ? 3 : 10,
         // Idle timeout - release connections after they've been unused
-        idleTimeoutMillis: 10000,
-        // Queue for connection requests
+        idleTimeoutMillis: 20000,
+      });
+
+      pool.on("error", (poolErr) => {
+        console.warn("[Database] Idle pool client error:", poolErr.message);
       });
 
       const db = drizzle(pool);
