@@ -97,6 +97,9 @@ export default function Home() {
     handledProjectParam.current = true;
     setSelectedProject(match);
     setProjectModalOpen(true);
+    if (typeof match.id === "number") {
+      recordContentOpen.mutate({ type: "project", id: match.id, title: match.title });
+    }
     document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
   }, [projects]);
 

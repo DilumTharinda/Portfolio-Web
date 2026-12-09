@@ -52,7 +52,6 @@ export const portfolioRouter = router({
       title: z.string().trim().max(255).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      if (ctx.user?.role === "admin") return { recorded: false };
       assertRateLimit(ctx.req, "content-open", 30, 60_000);
       const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
       if (shouldDeduplicateAuditEvent(`open:${ip}:${input.type}:${input.id}`, 15_000)) {
