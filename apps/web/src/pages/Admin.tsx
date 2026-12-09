@@ -28,12 +28,16 @@ const SECTION_TO_SLUG: Record<string, string> = {
   blog: "blog",
   messages: "messages",
   audit: "audit",
-  database: "database",
+  database: "backup",
 };
 
-const SLUG_TO_SECTION: Record<string, string> = Object.fromEntries(
-  Object.entries(SECTION_TO_SLUG).map(([section, slug]) => [slug, section]),
-);
+const SLUG_TO_SECTION: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(SECTION_TO_SLUG).map(([section, slug]) => [slug, section]),
+  ),
+  // Keep legacy /admin/database URL working
+  database: "database",
+};
 
 export default function Admin() {
   const { user, isAuthenticated, loading } = useAuth({

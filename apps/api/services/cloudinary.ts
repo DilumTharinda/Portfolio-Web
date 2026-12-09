@@ -48,7 +48,7 @@ export function createUploadSignature(folder: MediaFolder) {
 
 export type CloudinaryMediaItem = {
   publicId: string;
-  folder: MediaFolder;
+  folder: string;
   filename: string;
   resourceType: "image" | "raw" | "video";
   bytes: number;
@@ -56,13 +56,40 @@ export type CloudinaryMediaItem = {
   url: string;
 };
 
+export type MediaFolderSummary = {
+  name: string;
+  label: string;
+  count: number;
+  totalBytes: number;
+  items: CloudinaryMediaItem[];
+};
+
+const SAFE_FOLDER_PATTERN = /^[a-z0-9_-]{1,64}$/i;
+
+const FRIENDLY_FOLDER_LABELS: Record<string, string> = {
+  cv: "CV / Resume",
+  profile: "Profile Photos",
+  projects: "Project Media",
+  certificates: "Certificates",
+  blog: "Blog Media",
+};
+
+export function formatMediaFolderLabel(name: string): string {
+  const lower = name.toLowerCase();
+  if (FRIENDLY_FOLDER_LABELS[lower]) return FRIENDLY_FOLDER_LABELS[lower];
+  return name
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
 /**
- * Lists all portfolio media assets stored under CLOUDINARY_FOLDER across image, raw, and video.
- * Returns { configured: false, items: [], totalBytes: 0 } if Cloudinary credentials are not set.
+ * Dynamically discovers all subfolders and media assets under CLOUDINARY_FOLDER
+ * across image, raw, and video resource types. Automatically reflects added or removed folders.
  */
 export async function listCloudinaryMedia(): Promise<{
   configured: boolean;
   items: CloudinaryMediaItem[];
+  folders: MediaFolderSummary[];
   totalBytes: number;
 }> {
   if (
@@ -70,14 +97,30 @@ export async function listCloudinaryMedia(): Promise<{
     !process.env.CLOUDINARY_API_KEY?.trim() ||
     !process.env.CLOUDINARY_API_SECRET?.trim()
   ) {
-    return { configured: false, items: [], totalBytes: 0 };
+    return { configured: false, items: [], folders: [], totalBytes: 0 };
   }
 
-  const { baseFolder } = getCloudinaryConfig();
+  const { cloudName, baseFolder } = getCloudinaryConfig();
   const prefix = `${baseFolder}/`;
   const resourceTypes: Array<"image" | "raw" | "video"> = ["image", "raw", "video"];
-  const items: CloudinaryMediaItem[] = [];
+  const folderMap = new Map<string, CloudinaryMediaItem[]>();
 
+  // 1. Discover all explicit subfolders (even if currently empty)
+  try {
+    const sub = await cloudinary.api.sub_folders(baseFolder);
+    const list = Array.isArray(sub?.folders) ? sub.folders : [];
+    for (const f of list) {
+      const name = typeof f?.name === "string" ? f.name.trim() : "";
+      if (name && SAFE_FOLDER_PATTERN.test(name) && !folderMap.has(name)) {
+        folderMap.set(name, []);
+      }
+    }
+  } catch (err) {
+    console.warn("[Media] Could not list subfolders:", err);
+  }
+
+  // 2. Fetch all assets under <baseFolder>/ across image, raw, and video
+  const items: CloudinaryMediaItem[] = [];
   for (const resourceType of resourceTypes) {
     try {
       const res = await cloudinary.api.resources({
@@ -93,17 +136,19 @@ export async function listCloudinaryMedia(): Promise<{
         const rel = fullPublicId.slice(prefix.length);
         const slashIdx = rel.indexOf("/");
         if (slashIdx === -1) continue;
-        const folderCandidate = rel.slice(0, slashIdx);
-        if (!(MEDIA_FOLDERS as readonly string[]).includes(folderCandidate)) continue;
-        const folder = folderCandidate as MediaFolder;
+        const folder = rel.slice(0, slashIdx);
+        if (!SAFE_FOLDER_PATTERN.test(folder)) continue;
         const leafId = rel.slice(slashIdx + 1);
         const format = typeof r.format === "string" ? r.format : "";
         const filename =
           resourceType === "raw" || !format || leafId.endsWith(`.${format}`)
             ? leafId
             : `${leafId}.${format}`;
-        const url = String(r.secure_url ?? buildCloudinaryDeliveryUrl(folder, filename, resourceType));
-        items.push({
+        const url = String(
+          r.secure_url ??
+            `https://res.cloudinary.com/${cloudName}/${resourceType}/upload/${baseFolder}/${folder}/${filename}`
+        );
+        const entry: CloudinaryMediaItem = {
           publicId: leafId,
           folder,
           filename,
@@ -111,15 +156,29 @@ export async function listCloudinaryMedia(): Promise<{
           bytes: Number(r.bytes ?? 0),
           format,
           url,
-        });
+        };
+        items.push(entry);
+        const existing = folderMap.get(folder) ?? [];
+        existing.push(entry);
+        folderMap.set(folder, existing);
       }
     } catch (err) {
-      console.warn(`[Cloudinary] Failed to list ${resourceType} resources:`, err);
+      console.warn(`[Media] Failed to list ${resourceType} resources:`, err);
     }
   }
 
+  const folders: MediaFolderSummary[] = Array.from(folderMap.entries())
+    .map(([name, folderItems]) => ({
+      name,
+      label: formatMediaFolderLabel(name),
+      count: folderItems.length,
+      totalBytes: folderItems.reduce((sum, item) => sum + item.bytes, 0),
+      items: folderItems,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
   const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
-  return { configured: true, items, totalBytes };
+  return { configured: true, items, folders, totalBytes };
 }
 
 /**
@@ -127,12 +186,15 @@ export async function listCloudinaryMedia(): Promise<{
  * <CLOUDINARY_FOLDER>/<folder> so restored media keeps existing /media/... URLs working.
  */
 export function createRestoreUploadSignature(params: {
-  folder: MediaFolder;
+  folder: string;
   publicId: string;
   resourceType: "image" | "raw" | "video";
   overwrite: boolean;
 }) {
   const { cloudName, apiKey, apiSecret, baseFolder } = getCloudinaryConfig();
+  if (!SAFE_FOLDER_PATTERN.test(params.folder)) {
+    throw new Error("Invalid media folder name");
+  }
   const cleanPublicId = params.publicId.replace(/^\/+|\/+$/g, "");
   if (!cleanPublicId || cleanPublicId.includes("..")) {
     throw new Error("Invalid media publicId");
