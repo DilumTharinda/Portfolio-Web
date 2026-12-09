@@ -95,8 +95,11 @@ export const portfolioRouter = router({
   getCertificates: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
       "certificates",
-      (db) => db.select().from(certificates).orderBy(certificates.orderIndex),
-      getDefaultCertificates
+      async (db) => {
+        const rows = await db.select().from(certificates).orderBy(certificates.orderIndex);
+        return rows.map(c => ({ ...c, category: normalizeBlogCategory(c.category) }));
+      },
+      () => getDefaultCertificates().map(c => ({ ...c, category: normalizeBlogCategory(c.category) }))
     );
   }),
 

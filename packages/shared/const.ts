@@ -16,6 +16,7 @@ export type BlogCategory = (typeof BLOG_CATEGORIES)[number];
 
 const LEGACY_BLOG_CATEGORY_MAP: Record<string, BlogCategory> = {
   devops: "DevOps & Cloud",
+  cloud: "DevOps & Cloud",
   "devops & cloud": "DevOps & Cloud",
   iot: "IoT & Embedded",
   "iot & embedded": "IoT & Embedded",
@@ -24,6 +25,7 @@ const LEGACY_BLOG_CATEGORY_MAP: Record<string, BlogCategory> = {
   "software development": "Software Development",
   ai: "AI",
   "ui/ux": "UI/UX",
+  general: "Other",
   other: "Other",
 };
 
