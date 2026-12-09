@@ -3283,8 +3283,22 @@ html:not(.dark) .admin-panel .audit-list-row.is-selected {
 }
 
 .projects-row-actions button:hover,
-.projects-pagination button:hover {
+.projects-pagination button:not(.is-current):hover {
   background: var(--projects-soft) !important;
+}
+
+.admin-panel .projects-admin .projects-pagination button.is-current {
+  border-color: #18181b !important;
+  background: #18181b !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.dark .admin-panel .projects-admin .projects-pagination button.is-current {
+  border-color: #f4f4f5 !important;
+  background: #f4f4f5 !important;
+  color: #111111 !important;
+  font-weight: 600;
 }
 
 .projects-row-actions svg,
@@ -3818,9 +3832,29 @@ html:not(.dark) .admin-panel .audit-list-row.is-selected {
 }
 
 .projects-mobile-list {
-  display: flex;
+  display: none;
   flex-direction: column;
-  divide-color: var(--projects-line);
+}
+
+@media (max-width: 767px) {
+  .projects-table-panel {
+    flex: none !important;
+    min-height: auto !important;
+    height: auto !important;
+  }
+
+  .projects-table-scroll {
+    display: none !important;
+  }
+
+  .projects-mobile-list {
+    display: flex;
+  }
+
+  .projects-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
 }
 
 .projects-mobile-card {

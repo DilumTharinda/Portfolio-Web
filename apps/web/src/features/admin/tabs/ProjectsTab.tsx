@@ -57,25 +57,30 @@ export function ProjectsTab({
 
   useEffect(() => {
     if (!isActive || projectView !== "list") return;
-    if (window.matchMedia("(max-width: 767px)").matches) {
-      setProjectsPerPage(6);
-      return;
-    }
+    const mobileQuery = window.matchMedia("(max-width: 767px)");
     const tableScroll = projectsTableScrollRef.current;
-    if (!tableScroll) return;
 
-    const tableHeader = tableScroll.querySelector("thead");
     const updatePageSize = () => {
+      if (mobileQuery.matches) {
+        setProjectsPerPage(current => (current === 6 ? current : 6));
+        return;
+      }
+      if (!tableScroll || tableScroll.clientHeight === 0) return;
+      const tableHeader = tableScroll.querySelector("thead");
       const headerHeight = tableHeader?.getBoundingClientRect().height ?? 36;
       const availableHeight = tableScroll.clientHeight - headerHeight;
       const nextPageSize = Math.max(1, Math.floor(availableHeight / 72));
-      setProjectsPerPage(current => current === nextPageSize ? current : nextPageSize);
+      setProjectsPerPage(current => (current === nextPageSize ? current : nextPageSize));
     };
 
     updatePageSize();
-    const observer = new ResizeObserver(updatePageSize);
-    observer.observe(tableScroll);
-    return () => observer.disconnect();
+    mobileQuery.addEventListener("change", updatePageSize);
+    const observer = tableScroll ? new ResizeObserver(updatePageSize) : null;
+    if (observer && tableScroll) observer.observe(tableScroll);
+    return () => {
+      mobileQuery.removeEventListener("change", updatePageSize);
+      observer?.disconnect();
+    };
   }, [isActive, projectView]);
 
   useEffect(() => {
