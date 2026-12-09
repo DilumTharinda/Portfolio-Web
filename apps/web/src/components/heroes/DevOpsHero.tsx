@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Terminal, Cpu, Cloud, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Terminal } from "lucide-react";
 
 interface DevOpsHeroProps {
   profile: any;

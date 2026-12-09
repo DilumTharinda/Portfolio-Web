@@ -69,7 +69,7 @@ export async function getDb() {
       if (err.message.includes("Invalid connection string")) {
         console.error("[Database] Hint: DATABASE_URL format is invalid - check for special characters like # or $ in password");
       }
-      throw new Error("[Database] Unable to connect to Supabase PostgreSQL.");
+      throw new Error("[Database] Unable to connect to Supabase PostgreSQL.", { cause: error });
     }
   })();
 

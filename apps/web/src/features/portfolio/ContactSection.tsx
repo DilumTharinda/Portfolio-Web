@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Cloud, Github, Mail, Send } from "lucide-react";
+import { Github, Mail, Send } from "lucide-react";
 import { Profile } from "@/types/profile";
 
 export function ContactSection({ profile }: { profile: Profile | undefined }) {

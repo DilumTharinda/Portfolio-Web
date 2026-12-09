@@ -1,4 +1,3 @@
-import { lazy } from "react";
 import { motion } from "framer-motion";
 import { BlogPostItem } from "@/components/BlogPostModal";
 import { Badge } from "@/components/ui/badge";

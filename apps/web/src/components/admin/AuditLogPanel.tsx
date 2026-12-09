@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import {
-  Activity, Award, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink,
-  FileDown, FileText, Folder, Layers, MapPin, RefreshCw, ShieldCheck, SlidersHorizontal, UserRound,
+  Activity, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink,
+  FileText, Folder, Layers, MapPin, RefreshCw, ShieldCheck, SlidersHorizontal, UserRound,
 } from "lucide-react";
 
 const categories = ["authentication", "content", "media", "messages", "backups", "access", "system"] as const;

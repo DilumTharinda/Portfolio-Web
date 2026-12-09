@@ -1,4 +1,4 @@
-import { useState, lazy } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { ProjectItem } from "@/components/ProjectDetailModal";
 import { Button } from "@/components/ui/button";

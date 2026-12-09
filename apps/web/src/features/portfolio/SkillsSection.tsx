@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
-import { Cloud } from "lucide-react";
 import type { RouterOutputs } from "@/lib/trpc";
 
 export function SkillsSection({ skills }: { skills: RouterOutputs["portfolio"]["getSkills"] }) {
