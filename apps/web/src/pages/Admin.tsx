@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ArrowLeft, Bell, Layers, Menu, Moon, MoreHorizontal, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 const AuditLogPanel = lazy(() =>
   import("@/components/admin/AuditLogPanel").then(m => ({ default: m.AuditLogPanel }))
 );
@@ -20,13 +20,47 @@ import { ProjectsTab } from "@/features/admin/tabs/ProjectsTab";
 import { CertificatesTab } from "@/features/admin/tabs/CertificatesTab";
 import { BlogTab } from "@/features/admin/tabs/BlogTab";
 
+const SECTION_TO_SLUG: Record<string, string> = {
+  overview: "dashboard",
+  profile: "profile",
+  skills: "skills",
+  projects: "projects",
+  certificates: "certificates",
+  blog: "blog",
+  messages: "messages",
+  audit: "audit",
+  database: "database",
+};
+
+const SLUG_TO_SECTION: Record<string, string> = Object.fromEntries(
+  Object.entries(SECTION_TO_SLUG).map(([section, slug]) => [slug, section]),
+);
+
 export default function Admin() {
   const { user, isAuthenticated, loading } = useAuth({
     redirectOnUnauthenticated: true,
     redirectPath: "/login"
   });
   const { theme, toggleTheme } = useTheme();
-  const [activeSection, setActiveSection] = useState("overview");
+  const [location, setLocation] = useLocation();
+  const [, params] = useRoute("/admin/:section");
+  const activeSection = (params?.section && SLUG_TO_SECTION[params.section]) || "overview";
+
+  const setActiveSection = (section: string) => {
+    const slug = SECTION_TO_SLUG[section] ?? "dashboard";
+    const targetPath = `/admin/${slug}`;
+    if (location !== targetPath) {
+      setLocation(targetPath);
+    }
+  };
+
+  useEffect(() => {
+    const expectedPath = `/admin/${SECTION_TO_SLUG[activeSection] ?? "dashboard"}`;
+    if (location === "/admin" || (params?.section && !SLUG_TO_SECTION[params.section])) {
+      setLocation(expectedPath, { replace: true });
+    }
+  }, [location, params?.section, activeSection, setLocation]);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
