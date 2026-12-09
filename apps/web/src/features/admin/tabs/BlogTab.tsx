@@ -431,7 +431,7 @@ export function BlogTab({
                   resetForm();
                   setView("list");
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-surface)] px-3 py-1.5 text-xs font-medium text-[var(--backup-text)] transition-colors hover:bg-[var(--backup-soft)]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-surface)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--backup-text)] transition-colors hover:bg-[var(--backup-soft)]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Back to Posts</span>
@@ -441,11 +441,11 @@ export function BlogTab({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-xl font-bold tracking-tight text-[var(--backup-text)] sm:text-2xl">
+                  <h2 className="text-[1.5rem] font-bold leading-[1.8rem] tracking-[-0.025em] text-[var(--backup-text)]">
                     {blogId ? "Edit Blog Post" : "Add Blog Post"}
                   </h2>
                   <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.72rem] font-semibold ${
                       blogStatus === "Published"
                         ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
                         : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
@@ -454,7 +454,7 @@ export function BlogTab({
                     {blogStatus}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[var(--backup-muted)]">
+                <p className="mt-1 text-[0.8125rem] leading-[1.25rem] text-[var(--backup-muted)]">
                   Fill in article details, choose a category, and write Markdown content.
                 </p>
               </div>
@@ -493,20 +493,20 @@ export function BlogTab({
             {/* LEFT COLUMN: Title, Summary, Markdown Content */}
             <section className="backup-panel p-5 space-y-4 lg:col-span-7 xl:col-span-8">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[var(--backup-text)]">
+                <Label className="text-[0.78rem] font-semibold text-[var(--backup-text)]">
                   Title <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   value={blogTitle}
                   onChange={e => setBlogTitle(e.target.value)}
                   placeholder="e.g. Architecting Resilient Multi-Region Kubernetes Failover"
-                  className="border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]"
+                  className="border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem] text-[var(--backup-text)]"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[var(--backup-text)]">
+                <Label className="text-[0.78rem] font-semibold text-[var(--backup-text)]">
                   Summary <span className="text-destructive">*</span>
                 </Label>
                 <Textarea
@@ -514,18 +514,18 @@ export function BlogTab({
                   onChange={e => setBlogSummary(e.target.value)}
                   placeholder="Short summary shown on the Home Page blog card..."
                   rows={3}
-                  className="border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)] resize-none"
+                  className="border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem] text-[var(--backup-text)] resize-none"
                   required
                 />
               </div>
 
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label className="text-xs font-semibold text-[var(--backup-text)]">
+                  <Label className="text-[0.78rem] font-semibold text-[var(--backup-text)]">
                     Content <span className="text-destructive">*</span>{" "}
                     <span className="font-normal text-[var(--backup-muted)]">(Markdown supported)</span>
                   </Label>
-                  <div className="inline-flex rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5 text-xs">
+                  <div className="inline-flex rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5 text-[0.78rem]">
                     <button
                       type="button"
                       onClick={() => setEditorMode("write")}
@@ -626,7 +626,7 @@ export function BlogTab({
 
                     <Textarea
                       ref={contentTextareaRef}
-                      className="backup-scroll min-h-[340px] border-0 bg-transparent font-mono text-xs leading-relaxed text-[var(--backup-text)] focus-visible:ring-0"
+                      className="backup-scroll min-h-[340px] border-0 bg-transparent font-mono text-[0.8125rem] leading-relaxed text-[var(--backup-text)] focus-visible:ring-0"
                       value={blogContent}
                       onChange={e => setBlogContent(e.target.value)}
                       placeholder="## Introduction&#10;&#10;Write your article in Markdown..."
@@ -649,13 +649,13 @@ export function BlogTab({
             <div className="space-y-4 lg:col-span-5 xl:col-span-4">
               {/* Post Settings Card */}
               <section className="backup-panel p-4 space-y-3.5">
-                <h3 className="text-sm font-bold text-[var(--backup-text)]">Post Settings</h3>
+                <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Post Settings</h3>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-[var(--backup-muted)]">Status</Label>
+                    <Label className="text-[0.78rem] text-[var(--backup-muted)]">Status</Label>
                     <Select value={blogStatus} onValueChange={(val: BlogStatus) => setBlogStatus(val)}>
-                      <SelectTrigger className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs">
+                      <SelectTrigger className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -667,11 +667,11 @@ export function BlogTab({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-[var(--backup-muted)]">
+                    <Label className="text-[0.78rem] text-[var(--backup-muted)]">
                       Category <span className="text-destructive">*</span>
                     </Label>
                     <Select value={blogCategory} onValueChange={(val: BlogCategory) => setBlogCategory(val)}>
-                      <SelectTrigger className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs">
+                      <SelectTrigger className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -685,18 +685,18 @@ export function BlogTab({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-[var(--backup-muted)]">Read Time (Optional)</Label>
+                    <Label className="text-[0.78rem] text-[var(--backup-muted)]">Read Time (Optional)</Label>
                     <div className="flex items-center gap-1.5">
                       <Input
                         value={blogReadTime}
                         onChange={e => setBlogReadTime(e.target.value)}
                         placeholder="5 min read"
-                        className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs"
+                        className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem]"
                       />
                       <button
                         type="button"
                         onClick={() => setBlogReadTime(estimateReadTime(blogContent))}
-                        className="h-9 shrink-0 rounded-md border border-[var(--backup-line)] bg-[var(--backup-surface)] px-2 text-[11px] font-medium text-[var(--backup-text)] hover:bg-[var(--backup-soft)]"
+                        className="h-9 shrink-0 rounded-md border border-[var(--backup-line)] bg-[var(--backup-surface)] px-2 text-[0.75rem] font-medium text-[var(--backup-text)] hover:bg-[var(--backup-soft)]"
                         title="Auto-estimate read time from content"
                       >
                         Auto
@@ -705,31 +705,31 @@ export function BlogTab({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-[var(--backup-muted)]">URL (Optional)</Label>
+                    <Label className="text-[0.78rem] text-[var(--backup-muted)]">URL (Optional)</Label>
                     <Input
                       type="url"
                       value={blogExternalUrl}
                       onChange={e => setBlogExternalUrl(e.target.value)}
                       placeholder="https://medium.com/..."
-                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs"
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem]"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-[var(--backup-muted)]">Tags (Optional, comma-separated)</Label>
+                  <Label className="text-[0.78rem] text-[var(--backup-muted)]">Tags (Optional, comma-separated)</Label>
                   <Input
                     value={blogTags}
                     onChange={e => setBlogTags(e.target.value)}
                     placeholder="Kubernetes, DevOps, Cloud"
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-xs"
+                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)] text-[0.8125rem]"
                   />
                   {parsedTagPills.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {parsedTagPills.map((tag, i) => (
                         <span
                           key={i}
-                          className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--backup-text)]"
+                          className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[0.72rem] font-medium text-[var(--backup-text)]"
                         >
                           {tag}
                         </span>
@@ -742,8 +742,8 @@ export function BlogTab({
               {/* Cover Image Card */}
               <section className="backup-panel p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[var(--backup-text)]">
-                    Cover Image <span className="text-xs font-normal text-[var(--backup-muted)]">(Optional)</span>
+                  <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">
+                    Cover Image <span className="text-[0.75rem] font-normal text-[var(--backup-muted)]">(Optional)</span>
                   </h3>
                 </div>
 
@@ -767,7 +767,7 @@ export function BlogTab({
                 {blogCoverImage.trim() && (
                   <div className="overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
                     {coverPreviewError ? (
-                      <div className="flex h-32 flex-col items-center justify-center gap-1.5 px-3 text-center text-xs text-[var(--backup-muted)]">
+                      <div className="flex h-32 flex-col items-center justify-center gap-1.5 px-3 text-center text-[0.78rem] text-[var(--backup-muted)]">
                         <ImageIcon className="h-5 w-5" />
                         <span>Could not load preview. Check the URL or upload another image.</span>
                       </div>
@@ -787,11 +787,11 @@ export function BlogTab({
               <section className="backup-panel p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-[var(--backup-text)]">
+                    <h3 className="flex items-center gap-1.5 text-[0.95rem] font-bold text-[var(--backup-text)]">
                       <Paperclip className="h-3.5 w-3.5" />
                       <span>Attached Documents &amp; Files</span>
                     </h3>
-                    <p className="mt-0.5 text-[11px] text-[var(--backup-muted)]">
+                    <p className="mt-0.5 text-[0.75rem] text-[var(--backup-muted)]">
                       Optional · Images, PDF, Word, Excel, or PowerPoint (up to 20 MB each).
                     </p>
                   </div>
@@ -811,7 +811,7 @@ export function BlogTab({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="backup-outline-btn h-8 shrink-0 px-2.5 text-xs"
+                      className="backup-outline-btn h-8 shrink-0 px-2.5 text-[0.78rem]"
                       disabled={isUploadingAttachments}
                       onClick={() => attachmentInputRef.current?.click()}
                     >
@@ -841,10 +841,10 @@ export function BlogTab({
                             </span>
                           )}
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-medium text-[var(--backup-text)]" title={att.name}>
+                            <p className="truncate text-[0.8125rem] font-medium text-[var(--backup-text)]" title={att.name}>
                               {att.name}
                             </p>
-                            <p className="text-[11px] text-[var(--backup-muted)]">{formatBytes(att.size)}</p>
+                            <p className="text-[0.72rem] text-[var(--backup-muted)]">{formatBytes(att.size)}</p>
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
@@ -887,33 +887,25 @@ export function BlogTab({
                 <p>Manage and update your portfolio blog and reader comments.</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5">
+            <div className="blog-header-actions flex flex-wrap items-center gap-2">
+              <div className="blog-header-tabs inline-flex items-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5">
                 <button
                   type="button"
                   onClick={() => setView("list")}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    view === "list"
-                      ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                      : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                  }`}
+                  className={`blog-header-tab ${view === "list" ? "is-active" : ""}`}
                 >
                   Posts ({stats.total})
                 </button>
                 <button
                   type="button"
                   onClick={() => setView("comments")}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    view === "comments"
-                      ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
-                      : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
-                  }`}
+                  className={`blog-header-tab ${view === "comments" ? "is-active" : ""}`}
                 >
                   Comments ({stats.totalComments})
                 </button>
               </div>
-              <Button type="button" className="backup-primary-btn" onClick={openCreateForm}>
-                <Plus className="h-4 w-4" />
+              <Button type="button" className="backup-primary-btn blog-header-add-btn" onClick={openCreateForm}>
+                <Plus className="h-3.5 w-3.5" />
                 <span>Add New Post</span>
               </Button>
             </div>
@@ -969,8 +961,8 @@ export function BlogTab({
                       <Pencil className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[var(--backup-text)]">Recent Blog Posts</h3>
-                      <p className="text-xs text-[var(--backup-muted)]">Click any post to edit, or use the quick actions.</p>
+                      <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Recent Blog Posts</h3>
+                      <p className="text-[0.78rem] text-[var(--backup-muted)]">Click any post to edit, or use the quick actions.</p>
                     </div>
                   </div>
                   {(search || statusFilter !== "all" || categoryFilter !== "all") && (
@@ -1075,11 +1067,11 @@ export function BlogTab({
 
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <p className="truncate text-sm font-semibold text-[var(--backup-text)]">
+                                <p className="truncate text-[0.85rem] font-semibold text-[var(--backup-text)]">
                                   {post.title}
                                 </p>
                                 <span
-                                  className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[0.72rem] font-semibold ${
                                     status === "Published"
                                       ? "bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
                                       : "border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
@@ -1087,12 +1079,12 @@ export function BlogTab({
                                 >
                                   {status}
                                 </span>
-                                <span className="hidden sm:inline-flex shrink-0 items-center rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--backup-muted)]">
+                                <span className="hidden sm:inline-flex shrink-0 items-center rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[0.72rem] font-medium text-[var(--backup-muted)]">
                                   {normalizeBlogCategory(post.category)}
                                 </span>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--backup-muted)]">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem] text-[var(--backup-muted)]">
                                 <span>{new Date(post.createdAt).toLocaleDateString()}</span>
                                 <span>·</span>
                                 <span>{post.readTime}</span>
@@ -1168,8 +1160,8 @@ export function BlogTab({
                     <ImageIcon className="h-4 w-4" />
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-[var(--backup-text)]">Featured Post Preview</h3>
-                    <p className="text-xs text-[var(--backup-muted)]">Latest article card snapshot</p>
+                    <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Featured Post Preview</h3>
+                    <p className="text-[0.78rem] text-[var(--backup-muted)]">Latest article card snapshot</p>
                   </div>
                 </div>
 
@@ -1203,15 +1195,15 @@ export function BlogTab({
                     </div>
 
                     <div className="flex-1 space-y-2">
-                      <h4 className="text-base font-bold leading-snug text-[var(--backup-text)] line-clamp-2">
+                      <h4 className="text-[0.95rem] font-bold leading-snug text-[var(--backup-text)] line-clamp-2">
                         {featuredPost.title}
                       </h4>
-                      <p className="text-xs leading-relaxed text-[var(--backup-muted)] line-clamp-3">
+                      <p className="text-[0.8rem] leading-relaxed text-[var(--backup-muted)] line-clamp-3">
                         {featuredPost.summary}
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-[var(--backup-line)] pt-3 text-xs text-[var(--backup-muted)]">
+                    <div className="flex items-center justify-between border-t border-[var(--backup-line)] pt-3 text-[0.75rem] text-[var(--backup-muted)]">
                       <div className="flex items-center gap-3">
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5" />
