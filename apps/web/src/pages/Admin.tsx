@@ -6,6 +6,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { ShieldCheck } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { DashboardOverview } from "@/features/admin/components/DashboardOverview";
+import { AdminLoadingState } from "@/features/admin/components/AdminLoadingState";
 import { AdminLayout } from "@/features/admin/layout/AdminLayout";
 import {
   adminNavigationItems,
@@ -47,11 +48,7 @@ const ProjectsTab = lazy(() =>
 );
 
 function TabLoadingFallback({ label }: { label: string }) {
-  return (
-    <div className="flex min-h-[240px] items-center justify-center text-sm text-muted-foreground">
-      Loading {label}...
-    </div>
-  );
+  return <AdminLoadingState variant="section" label={label} />;
 }
 
 export default function Admin() {

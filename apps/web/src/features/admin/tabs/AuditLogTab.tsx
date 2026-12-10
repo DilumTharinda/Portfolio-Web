@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { Badge } from "@/components/ui/badge";
+import { AdminLoadingState } from "../components/AdminLoadingState";
 import {
   Activity, AlertCircle, ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardList, Clock, Download, ExternalLink, FileText, Folder, Globe, Hash, Layers,
@@ -431,10 +432,8 @@ export function AuditLogTab({
           </div>
 
           {logs.isLoading ? (
-            <div className="space-y-3 py-4" aria-label="Loading audit events">
-              {Array.from({ length: 6 }, (_, index) => (
-                <div key={index} className="h-12 animate-pulse rounded-lg bg-muted/60" />
-              ))}
+            <div className="overflow-hidden rounded-lg border border-border/60">
+              <AdminLoadingState variant="table" label="audit events" rows={6} />
             </div>
           ) : logs.isError ? (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-8 text-center text-destructive">
@@ -542,11 +541,7 @@ export function AuditLogTab({
 
               <div className="audit-detail-body">
                 {selectedEntry.isLoading ? (
-                  <div className="grid gap-5 py-2 md:grid-cols-2" aria-label="Loading event details">
-                    {Array.from({ length: 8 }, (_, index) => (
-                      <div key={index} className="h-12 animate-pulse rounded-lg bg-muted/60" />
-                    ))}
-                  </div>
+                  <AdminLoadingState variant="grid" label="event details" rows={8} />
                 ) : selectedEntry.isError ? (
                   <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-6 text-sm text-destructive">
                     Could not load event: {selectedEntry.error.message}

@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
+import { AdminLoadingState } from "@/features/admin/components/AdminLoadingState";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
@@ -1345,11 +1346,7 @@ export function BlogTab({
 
               <div className="divide-y divide-[var(--backup-line)]">
                 {commentsQuery.isLoading ? (
-                  <div className="space-y-3 p-4">
-                    {Array.from({ length: 3 }, (_, i) => (
-                      <div key={i} className="h-16 animate-pulse rounded-lg bg-[var(--backup-soft)]" />
-                    ))}
-                  </div>
+                  <AdminLoadingState variant="table" label="comments" rows={3} />
                 ) : filteredComments.length === 0 ? (
                   <div className="p-10 text-center text-[0.8125rem] text-[var(--backup-muted)]">
                     No comments found{commentPostFilter !== "all" ? " for this article yet." : "."}

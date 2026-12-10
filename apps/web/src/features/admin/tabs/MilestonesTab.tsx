@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { AdminLoadingState } from "../components/AdminLoadingState";
 import {
   ArrowLeft,
   Briefcase,
@@ -415,11 +416,7 @@ export function MilestonesTab() {
             </div>
 
             {experiencesQuery.isLoading ? (
-              <div className="space-y-3 p-4">
-                {Array.from({ length: 3 }, (_, i) => (
-                  <div key={i} className="h-14 animate-pulse rounded-lg bg-[var(--backup-soft)]" />
-                ))}
-              </div>
+              <AdminLoadingState variant="table" label="milestones" rows={4} />
             ) : filteredExperiences.length === 0 ? (
               <div className="p-10 text-center text-[0.8125rem] text-[var(--backup-muted)]">
                 {experiences.length === 0

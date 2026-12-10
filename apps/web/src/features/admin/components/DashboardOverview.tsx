@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useTheme } from "@/contexts/ThemeContext";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Activity, ArrowUpRight, Award, Clock3, FileText, FolderGit2, Home as HomeIcon, Layers, LayoutDashboard, Mail } from "lucide-react";
+import { AdminLoadingState } from "./AdminLoadingState";
 export { adminNavigationItems as navigationItems } from "../layout/adminRoutes";
 
 type StatCardProps = {
@@ -205,8 +206,8 @@ export function DashboardOverview({
                 </Button>
               </div>
             ) : !trafficSources.data ? (
-              <div className="dashboard-traffic-placeholder flex items-center justify-center text-sm text-muted-foreground">
-                Loading traffic analytics…
+              <div className="dashboard-traffic-placeholder">
+                <AdminLoadingState variant="chart" label="Loading traffic analytics" />
               </div>
             ) : (
               <div className="dashboard-traffic-data">

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { AdminLoadingState } from "../components/AdminLoadingState";
 import {
   AlertTriangle,
   Clock,
@@ -602,11 +603,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
               </div>
 
               {overview.isLoading ? (
-                <div className="space-y-2 py-2">
-                  {Array.from({ length: 4 }, (_, i) => (
-                    <div key={i} className="h-7 animate-pulse rounded bg-muted/60" />
-                  ))}
-                </div>
+                <AdminLoadingState variant="list" label="website tables" rows={5} />
               ) : (
                 <div className="backup-checklist">
                   {liveTables.map(tbl => {
@@ -658,11 +655,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
               </div>
 
               {overview.isLoading ? (
-                <div className="space-y-2 py-2">
-                  {Array.from({ length: 3 }, (_, i) => (
-                    <div key={i} className="h-7 animate-pulse rounded bg-muted/60" />
-                  ))}
-                </div>
+                <AdminLoadingState variant="list" label="media folders" rows={3} />
               ) : liveFolders.length === 0 ? (
                 <p className="py-2 text-xs text-muted-foreground">No media folders found.</p>
               ) : (
@@ -941,11 +934,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
 
           <div className="backup-scroll min-h-0 flex-1 overflow-auto rounded-lg border border-border">
             {tablePreview.isLoading ? (
-              <div className="space-y-2 p-4">
-                {Array.from({ length: 5 }, (_, i) => (
-                  <div key={i} className="h-9 animate-pulse rounded bg-muted/70" />
-                ))}
-              </div>
+              <AdminLoadingState variant="table" label="saved records" rows={5} />
             ) : tablePreview.isError ? (
               <div className="p-6 text-center text-sm text-destructive">
                 Could not load preview: {tablePreview.error.message}
