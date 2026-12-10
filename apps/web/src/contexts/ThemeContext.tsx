@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useLocation } from "wouter";
 
 type Theme = "light" | "dark";
+
+const ADMIN_THEME_STORAGE_KEY = "admin_theme";
 
 interface ThemeContextType {
   theme: Theme;
@@ -16,18 +19,44 @@ interface ThemeProviderProps {
   switchable?: boolean;
 }
 
+function isAdminPath(path: string): boolean {
+  return path === "/admin" || path.startsWith("/admin/");
+}
+
+function readAdminStoredTheme(fallback: Theme): Theme {
+  try {
+    const stored = window.localStorage.getItem(ADMIN_THEME_STORAGE_KEY);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
 export function ThemeProvider({
   children,
-  defaultTheme = "light",
+  defaultTheme = "dark",
   switchable = false,
 }: ThemeProviderProps) {
+  const [location] = useLocation();
+  const inAdmin = isAdminPath(location);
+
   const [theme, setTheme] = useState<Theme>(() => {
-    if (switchable) {
-      const stored = localStorage.getItem("theme");
-      return (stored as Theme) || defaultTheme;
+    if (switchable && typeof window !== "undefined" && isAdminPath(window.location.pathname)) {
+      return readAdminStoredTheme(defaultTheme);
     }
     return defaultTheme;
   });
+
+  // Switch between remembered Admin Panel theme (in /admin) and default dark mode (public/login pages)
+  useEffect(() => {
+    if (!switchable) return;
+    if (inAdmin) {
+      setTheme(readAdminStoredTheme(defaultTheme));
+    } else {
+      setTheme(defaultTheme);
+    }
+  }, [inAdmin, defaultTheme, switchable]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -36,15 +65,21 @@ export function ThemeProvider({
     } else {
       root.classList.remove("dark");
     }
-
-    if (switchable) {
-      localStorage.setItem("theme", theme);
-    }
-  }, [theme, switchable]);
+  }, [theme]);
 
   const toggleTheme = switchable
     ? () => {
-        setTheme(prev => (prev === "light" ? "dark" : "light"));
+        setTheme(prev => {
+          const next: Theme = prev === "light" ? "dark" : "light";
+          if (inAdmin) {
+            try {
+              window.localStorage.setItem(ADMIN_THEME_STORAGE_KEY, next);
+            } catch {
+              // ignore storage errors
+            }
+          }
+          return next;
+        });
       }
     : undefined;
 
