@@ -11,7 +11,7 @@ export const trafficRouter = router({
     .query(async ({ input }) => {
       const db = await getDb();
       const from = getTrafficDateFilter(input.days);
-      const dayGroup = sql`date_trunc('day', ${trafficVisits.occurredAt})`;
+      const dayGroup = sql`date_trunc('day', ${trafficVisits.occurredAt} AT TIME ZONE 'UTC')`;
       const [dailyRows, sourceRows, campaignRows, [totalRow]] = await Promise.all([
         db.select({
           day: sql<string>`to_char(${dayGroup}, 'YYYY-MM-DD')`,

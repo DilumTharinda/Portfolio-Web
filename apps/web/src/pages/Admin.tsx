@@ -105,7 +105,8 @@ export default function Admin() {
     { filter: "unread", type: "all", limit: 1 },
     { enabled: isAuthenticated, refetchInterval: 30_000 }
   );
-  const { data: skills = [], refetch: refetchSkills } = trpc.portfolio.getSkills.useQuery();
+  const { data: experiences = [], refetch: refetchExperiences } = trpc.portfolio.getAdminExperiences.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: blogComments = [], refetch: refetchBlogComments } = trpc.portfolio.getAdminBlogComments.useQuery(undefined, { enabled: isAuthenticated });
 
   const unreadMessagesCount = messages.filter(m => !m.read && !m.archived).length;
   const unreadNotificationsCount = notificationsSummary?.unreadCount ?? 0;
@@ -121,7 +122,7 @@ export default function Admin() {
           ...blogPosts.map(item => ({ id: `blog-${item.id}`, label: item.title, detail: "Blog post", section: "blog" })),
           ...certificates.map(item => ({ id: `certificate-${item.id}`, label: item.title, detail: "Certificate", section: "certificates" })),
           ...messages.map(item => ({ id: `message-${item.id}`, label: item.subject || item.name, detail: "Message", section: "messages" })),
-          ...skills.map(item => ({ id: `skill-${item.id}`, label: item.name, detail: "Milestone", section: "skills" })),
+          ...experiences.map(item => ({ id: `milestone-${item.id}`, label: `${item.role} · ${item.organization}`, detail: "Milestone", section: "skills" })),
         ].filter(item => item.label?.toLowerCase().includes(searchTerm)),
       ].slice(0, 7)
     : [];
@@ -202,12 +203,14 @@ export default function Admin() {
       >
         <TabsContent value="overview" className="mt-0 flex min-h-0 flex-1 flex-col">
           <DashboardOverview
+            profile={profile}
             projects={projects}
             blogPosts={blogPosts}
+            blogComments={blogComments}
             certificates={certificates}
             messages={messages}
-            skills={skills}
-            onNavigate={setActiveSection}
+            experiences={experiences}
+            onNavigate={handleNotificationNavigate}
           />
         </TabsContent>
 
@@ -300,7 +303,9 @@ export default function Admin() {
                   void refetchProjects();
                   void refetchCertificates();
                   void refetchBlog();
-                  void refetchSkills();
+                  void refetchBlogComments();
+                  void refetchExperiences();
+                  void refetchMessages();
                 }}
               />
             </Suspense>

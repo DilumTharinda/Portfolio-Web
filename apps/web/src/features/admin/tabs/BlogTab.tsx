@@ -155,6 +155,7 @@ export function BlogTab({
   const deleteMediaByUrl = trpc.portfolio.deleteMediaByUrl.useMutation();
 
   // Comments moderation state
+  const utils = trpc.useUtils();
   const [commentPostFilter, setCommentPostFilter] = useState<string>("all");
   const [commentSearch, setCommentSearch] = useState("");
   const [replyContent, setReplyContent] = useState("");
@@ -330,6 +331,7 @@ export function BlogTab({
       toast.success("Blog post deleted");
       setDeleteTarget(null);
       void refetchBlog();
+      void utils.portfolio.getAdminBlogComments.invalidate();
       if (view === "comments") void commentsQuery.refetch();
     },
     onError: (err) => toast.error(getFriendlyErrorMessage(err, "Could not delete blog post.")),
@@ -339,6 +341,7 @@ export function BlogTab({
     onSuccess: () => {
       toast.success("Author reply posted");
       setReplyContent("");
+      void utils.portfolio.getAdminBlogComments.invalidate();
       void commentsQuery.refetch();
       void refetchBlog();
     },
@@ -348,6 +351,7 @@ export function BlogTab({
   const deleteComment = trpc.portfolio.deleteBlogComment.useMutation({
     onSuccess: () => {
       toast.success("Comment deleted");
+      void utils.portfolio.getAdminBlogComments.invalidate();
       void commentsQuery.refetch();
       void refetchBlog();
     },
