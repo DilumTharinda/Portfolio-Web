@@ -8,8 +8,9 @@ import {
   createRestoreUploadSignature,
   listCloudinaryMedia,
 } from "../../services/cloudinary";
+import { createNotification } from "../../services/notifications";
 
-const PROTECTED_TABLES = new Set(["users"]);
+const PROTECTED_TABLES = new Set(["users", "user_sessions"]);
 const HEAVY_LOG_TABLES = new Set(["audit_logs", "traffic_visits"]);
 const SAFE_IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const SAFE_FOLDER_REGEX = /^[a-z0-9_-]{1,64}$/i;
@@ -220,6 +221,14 @@ export const backupRouter = router({
         ? media.items.filter(item => folderSet.has(item.folder))
         : media.items;
 
+      const totalRows = Object.values(tablesData).reduce((sum, rows) => sum + rows.length, 0);
+      await createNotification({
+        type: "system",
+        title: "Database Backup Exported",
+        body: `Exported ${requestedTables.length} table${requestedTables.length === 1 ? "" : "s"} (${totalRows} records) and ${mediaManifest.length} media file${mediaManifest.length === 1 ? "" : "s"}.`,
+        targetSection: "database",
+      });
+
       return {
         exportedAt: new Date().toISOString(),
         version: "3.0.0",
@@ -340,6 +349,14 @@ export const backupRouter = router({
 
           counts[tableName] = restored;
         }
+      });
+
+      const totalRestored = Object.values(counts).reduce((sum, c) => sum + c, 0);
+      await createNotification({
+        type: "system",
+        title: "Database Restore Completed",
+        body: `Restored ${totalRestored} record${totalRestored === 1 ? "" : "s"} across ${Object.keys(counts).length} table${Object.keys(counts).length === 1 ? "" : "s"} (${mode} mode).`,
+        targetSection: "database",
       });
 
       return { success: true, mode, counts };

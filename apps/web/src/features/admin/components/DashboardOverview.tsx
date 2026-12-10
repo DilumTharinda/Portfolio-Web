@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowUpRight, Award, Clock3, Code2, Database, FileText, FolderGit2, History, Home as HomeIcon, LayoutDashboard, Layers, Mail, UserRound } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Clock3, FileText, FolderGit2, Home as HomeIcon, Layers, LayoutDashboard, Mail } from "lucide-react";
+export { adminNavigationItems as navigationItems } from "../layout/adminRoutes";
 
 type StatCardProps = {
   label: string;
@@ -48,17 +49,7 @@ function getRecordTimestamp(record: Record<string, any>) {
   return Number.isNaN(timestamp) ? undefined : timestamp;
 }
 
-export const navigationItems = [
-  { value: "overview", label: "Dashboard Overview", icon: LayoutDashboard },
-  { value: "profile", label: "Profile & Theme", icon: UserRound },
-  { value: "skills", label: "Skills", icon: Code2 },
-  { value: "projects", label: "Projects", icon: FolderGit2 },
-  { value: "certificates", label: "Certificates", icon: Award },
-  { value: "blog", label: "Blog Posts", icon: FileText },
-  { value: "messages", label: "Messages", icon: Mail },
-  { value: "audit", label: "Audit Log", icon: History },
-  { value: "database", label: "Backup & Restore", icon: Database },
-];
+// navigationItems re-exported from ../layout/adminRoutes above
 
 export function DashboardOverview({
   projects,

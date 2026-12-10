@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   AlertTriangle,
   Clock,
@@ -244,7 +245,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
       toast.success(`Backup saved: ${fileName} (${totalRecords.toLocaleString()} records)`);
       void overview.refetch();
     } catch (err) {
-      toast.error(`Could not create backup: ${err instanceof Error ? err.message : "Unknown error"}`);
+      toast.error(getFriendlyErrorMessage(err, "Could not create backup. Please try again."));
     }
   };
 
@@ -300,7 +301,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
       toast.success(`Full backup saved: ${fileName} (${downloaded} media file${downloaded === 1 ? "" : "s"}${skippedNote})`);
       void overview.refetch();
     } catch (err) {
-      toast.error(`Could not create backup: ${err instanceof Error ? err.message : "Unknown error"}`);
+      toast.error(getFriendlyErrorMessage(err, "Could not create backup. Please try again."));
     } finally {
       setExportStatus(null);
     }
@@ -409,7 +410,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
       setRestoreTables(tableKeys.filter(k => (tables[k]?.length ?? 0) > 0));
       setRestoreFolders(folderKeys);
     } catch (err) {
-      toast.error(`Could not read backup file: ${err instanceof Error ? err.message : "Invalid file"}`);
+      toast.error(getFriendlyErrorMessage(err, "Could not read backup file."));
       setParsedBackup(null);
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -488,7 +489,7 @@ export function DatabaseTab({ onRestored }: { onRestored?: () => void }) {
       void overview.refetch();
       onRestored?.();
     } catch (err) {
-      toast.error(`Restore could not be completed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      toast.error(getFriendlyErrorMessage(err, "Restore could not be completed. Please try again."));
     } finally {
       setRestoreStatus(null);
     }

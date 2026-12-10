@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { Badge } from "@/components/ui/badge";
 import {
   Activity, AlertCircle, ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
@@ -50,7 +51,11 @@ function getSeverityStyle(severity: string) {
   return "bg-emerald-500/10 text-emerald-500";
 }
 
-export function AuditLogPanel() {
+export function AuditLogTab({
+  focusTarget,
+}: {
+  focusTarget?: { resourceId: string; nonce: number } | null;
+} = {}) {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number] | "">("");
@@ -68,6 +73,28 @@ export function AuditLogPanel() {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  // Deep-link from a clicked security/audit notification straight to the relevant audit category
+  const lastFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusTarget || focusTarget.nonce === lastFocusNonceRef.current) return;
+    lastFocusNonceRef.current = focusTarget.nonce;
+    setSelectedId(null);
+    setPage(1);
+    if (focusTarget.resourceId === "auth:failed") {
+      setCategory("authentication");
+      setOutcome("failure");
+      setFiltersOpen(true);
+    } else if (focusTarget.resourceId === "auth:login") {
+      setCategory("authentication");
+      setOutcome("");
+      setFiltersOpen(true);
+    } else if (focusTarget.resourceId === "backups") {
+      setCategory("backups");
+      setOutcome("");
+      setFiltersOpen(true);
+    }
+  }, [focusTarget]);
 
   const filters = {
     from: toLocalDayIso(fromDate, false),
@@ -99,7 +126,7 @@ export function AuditLogPanel() {
       void logs.refetch();
     },
     onError: (err) => {
-      toast.error(`Could not update retention policy: ${err.message}`);
+      toast.error(getFriendlyErrorMessage(err, "Could not update retention policy."));
     },
   });
   const currentRetention: RetentionPolicy = retentionQuery.data?.policy ?? "never";
@@ -159,7 +186,7 @@ export function AuditLogPanel() {
       URL.revokeObjectURL(blobUrl);
       toast.success(`Audit report downloaded (${format.toUpperCase()})`);
     } catch (error) {
-      toast.error(`Could not download audit report: ${error instanceof Error ? error.message : "Unknown error"}`);
+      toast.error(getFriendlyErrorMessage(error, "Could not download audit report."));
     }
   };
 

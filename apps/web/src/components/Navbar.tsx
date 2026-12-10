@@ -53,7 +53,7 @@ export function Navbar() {
         {/* Desktop Navigation Links */}
         <nav className="hidden md:flex items-center gap-8 font-medium text-sm text-muted-foreground">
           <a href="#about" className="hover:text-foreground transition-colors">About</a>
-          <a href="#skills" className="hover:text-foreground transition-colors">Expertise</a>
+          <a href="#experience" className="hover:text-foreground transition-colors">Experience</a>
           <a href="#projects" className="hover:text-foreground transition-colors">Projects</a>
           <a href="#certificates" className="hover:text-foreground transition-colors">Certificates</a>
           <a href="#blog" className="hover:text-foreground transition-colors">Insights</a>
@@ -106,7 +106,7 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 right-0 bg-background/95 backdrop-blur-xl border-b border-border shadow-lg py-6 px-6 flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
           <a href="#about" onClick={() => setMobileMenuOpen(false)} className="text-foreground font-medium py-2 border-b border-border/50">About</a>
-          <a href="#skills" onClick={() => setMobileMenuOpen(false)} className="text-foreground font-medium py-2 border-b border-border/50">Expertise</a>
+          <a href="#experience" onClick={() => setMobileMenuOpen(false)} className="text-foreground font-medium py-2 border-b border-border/50">Experience</a>
           <a href="#projects" onClick={() => setMobileMenuOpen(false)} className="text-foreground font-medium py-2 border-b border-border/50">Projects</a>
           <a href="#certificates" onClick={() => setMobileMenuOpen(false)} className="text-foreground font-medium py-2 border-b border-border/50">Certificates</a>
           <a href="#blog" onClick={() => setMobileMenuOpen(false)} className="text-foreground font-medium py-2 border-b border-border/50">Insights</a>

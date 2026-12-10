@@ -1547,8 +1547,12 @@ html:not(.dark) .admin-dashboard-sidebar .bg-background\/70 {
   background: transparent !important;
 }
 
-.admin-dashboard-topbar > div > button[aria-label^="Switch to"] {
-  border-radius: 9999px;
+.admin-dashboard-topbar > div > button[aria-label^="Switch to"],
+.admin-dashboard-topbar > div > .admin-topbar-theme-pill {
+  border-radius: 9999px !important;
+  width: 3.375rem !important;
+  height: 2rem !important;
+  padding: 0.25rem !important;
 }
 
 .admin-dashboard-topbar > div > [role="img"] {
@@ -1741,58 +1745,69 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
 
   .admin-mobile-topbar > div {
     display: flex;
-    min-height: 3.25rem !important;
+    min-height: 3.5rem !important;
     flex-wrap: nowrap;
-    gap: 0.4rem;
+    align-items: center;
+    gap: 0.375rem;
     padding-inline: 0.625rem;
+    padding-block: 0.35rem;
   }
 
   .admin-mobile-topbar > div > button:first-of-type {
     order: 1;
-    height: 2.25rem;
-    width: 2.25rem;
+    height: 2.15rem;
+    width: 2.15rem;
     flex: none;
   }
 
-  .admin-mobile-topbar > div > div.relative {
-    order: 4;
+  .admin-mobile-topbar > div > .admin-topbar-search {
+    order: 2 !important;
     width: auto !important;
     min-width: 0;
-    flex: 1 1 7rem;
+    flex: 1 1 0%;
     padding: 0;
   }
 
-  .admin-mobile-topbar > div > div.relative input {
-    height: 2.25rem;
-    padding-left: 2.25rem;
+  .admin-mobile-topbar > div > .admin-topbar-search input {
+    height: 2.15rem;
+    padding-left: 2rem;
     padding-right: 0.5rem;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
   }
 
-  .admin-mobile-topbar > div > div.relative > svg {
-    left: 0.65rem;
-    width: 1rem;
-    height: 1rem;
+  .admin-mobile-topbar > div > .admin-topbar-search > svg {
+    left: 0.6rem;
+    width: 0.9rem;
+    height: 0.9rem;
   }
 
   .admin-mobile-topbar > div > div[aria-hidden="true"] {
     display: none;
   }
 
-  .admin-mobile-topbar > div > span[role="img"] {
-    order: 2;
-    width: 2.25rem;
-    height: 2.25rem;
+  .admin-mobile-topbar > div > .admin-topbar-theme-pill {
+    order: 3;
+    height: 1.95rem;
+    width: 3.1rem;
     flex: none;
-    border: 0;
-    background: transparent !important;
-    box-shadow: none;
   }
 
-  .admin-mobile-topbar > div > button[aria-label^="Switch to"] {
-    order: 3;
-    height: 2.25rem;
-    width: 2.25rem;
+  .admin-mobile-topbar > div > .admin-topbar-bell {
+    order: 4;
+    flex: none;
+    width: auto !important;
+  }
+
+  .admin-mobile-topbar > div > .admin-topbar-bell > button {
+    height: 2.15rem;
+    width: 2.15rem;
+  }
+
+  .admin-mobile-topbar > div > .admin-topbar-avatar {
+    order: 5;
+    display: flex !important;
+    height: 2.15rem;
+    width: 2.15rem;
     flex: none;
   }
 

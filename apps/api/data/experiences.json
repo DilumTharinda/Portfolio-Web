@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "type": "work",
+    "role": "Full Stack & Cloud Engineer",
+    "organization": "Independent & Freelance Projects",
+    "location": "Remote",
+    "startDate": "2024-06-01",
+    "endDate": null,
+    "isCurrent": true,
+    "summary": "Architected and deployed cloud-hosted full-stack platforms including Planora (collaborative task management with real-time notifications and analytics) and automated CI/CD pipelines with Vercel, Supabase, and GitHub Actions.",
+    "technologies": "React, TypeScript, Node.js, PostgreSQL, Docker, AWS, GitHub Actions",
+    "orderIndex": 0,
+    "createdAt": "2026-08-15T16:19:47.520Z",
+    "updatedAt": "2026-08-15T16:19:47.520Z"
+  },
+  {
+    "id": 2,
+    "type": "work",
+    "role": "Embedded Systems & Robotics Builder",
+    "organization": "Hardware & IoT Lab Projects",
+    "location": "Sri Lanka",
+    "startDate": "2023-08-01",
+    "endDate": "2024-12-01",
+    "isCurrent": false,
+    "summary": "Designed bare-metal ATmega328P microcontroller circuits with 5V voltage regulation and ISP flashing, and engineered an autonomous maze-solving micromouse robot with real-time sensor feedback.",
+    "technologies": "ATmega328P, Arduino, C++, Embedded C, PCB Prototyping, Sensors",
+    "orderIndex": 1,
+    "createdAt": "2026-08-15T16:19:47.520Z",
+    "updatedAt": "2026-08-15T16:19:47.520Z"
+  },
+  {
+    "id": 3,
+    "type": "work",
+    "role": "Desktop & Web Application Developer",
+    "organization": "Academic & Client Software Projects",
+    "location": "Sri Lanka",
+    "startDate": "2022-09-01",
+    "endDate": "2023-11-01",
+    "isCurrent": false,
+    "summary": "Built a Supermarket Management desktop POS & inventory system in Java Swing + MySQL, an interactive Flappy Bird 2D remake in C++/SFML, and responsive web portals such as Edu Online.",
+    "technologies": "Java, Swing GUI, MySQL, C++, SFML, HTML5, CSS3, JavaScript",
+    "orderIndex": 2,
+    "createdAt": "2026-08-15T16:19:47.520Z",
+    "updatedAt": "2026-08-15T16:19:47.520Z"
+  },
+  {
+    "id": 4,
+    "type": "education",
+    "role": "BSc (Hons) in Software Engineering / Computer Science",
+    "organization": "University Undergraduate Program",
+    "location": "Sri Lanka",
+    "startDate": "2022-05-01",
+    "endDate": null,
+    "isCurrent": true,
+    "summary": "Focused on software architecture, distributed cloud systems, embedded electronics, data structures, and full-stack web engineering alongside AWS Cloud Practitioner Essentials certification.",
+    "technologies": "Cloud Computing, Embedded Systems, Software Architecture, Databases, AI",
+    "orderIndex": 3,
+    "createdAt": "2026-08-15T16:19:47.520Z",
+    "updatedAt": "2026-08-15T16:19:47.520Z"
+  }
+]

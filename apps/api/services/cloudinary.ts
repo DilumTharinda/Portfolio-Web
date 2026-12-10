@@ -1,6 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 
-export const MEDIA_FOLDERS = ["profile", "cv", "projects", "certificates", "blog", "blog_attachments"] as const;
+export const MEDIA_FOLDERS = ["profile", "cv", "projects", "certificates", "blog", "blog_attachments", "message_attachments"] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
 
 function getCloudinaryConfig() {
@@ -351,4 +351,88 @@ export async function deleteFromCloudinaryByUrl(url: string | null | undefined) 
     console.error(`[Cloudinary] Failed to delete ${asset.publicId}:`, err);
     return { deleted: false, reason: "error" as const };
   }
+}
+
+/**
+ * Uploads a raw Buffer (e.g. an inbound email attachment) to Cloudinary and returns
+ * a clean domain-relative /media/<folder>/<filename> URL.
+ */
+export async function uploadBufferToCloudinary(params: {
+  folder: MediaFolder;
+  filename: string;
+  buffer: Buffer;
+  contentType?: string;
+}): Promise<{ url: string; resourceType: "image" | "raw"; bytes: number } | null> {
+  if (
+    !process.env.CLOUDINARY_CLOUD_NAME?.trim() ||
+    !process.env.CLOUDINARY_API_KEY?.trim() ||
+    !process.env.CLOUDINARY_API_SECRET?.trim()
+  ) {
+    return null;
+  }
+
+  const { baseFolder } = getCloudinaryConfig();
+  const isImage = Boolean(params.contentType?.toLowerCase().startsWith("image/"));
+  const resourceType: "image" | "raw" = isImage ? "image" : "raw";
+  const safeBase = params.filename
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80) || "attachment";
+  const uniqueName = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}_${safeBase}`;
+  const publicId = isImage ? uniqueName.replace(/\.[^./]+$/, "") : uniqueName;
+  const targetFolder = `${baseFolder}/${params.folder}`;
+
+  return new Promise((resolve) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: targetFolder,
+        public_id: publicId,
+        resource_type: resourceType,
+        overwrite: false,
+      },
+      (err, result) => {
+        if (err || !result) {
+          console.warn("[Cloudinary] Buffer upload failed:", err?.message || "unknown error");
+          resolve(null);
+          return;
+        }
+        const prefix = `${targetFolder}/`;
+        const relative = result.public_id.startsWith(prefix)
+          ? result.public_id.slice(prefix.length)
+          : result.public_id.split("/").pop() || uniqueName;
+        const ext = result.format ? `.${result.format}` : "";
+        const finalName =
+          resourceType === "raw"
+            ? relative
+            : ext && !relative.toLowerCase().endsWith(ext.toLowerCase())
+              ? `${relative}${ext}`
+              : relative;
+        const encoded = finalName.split("/").map(encodeURIComponent).join("/");
+        const rtQuery = resourceType === "raw" ? "?rt=raw" : "";
+        resolve({
+          url: `/media/${params.folder}/${encoded}${rtQuery}`,
+          resourceType,
+          bytes: Number(result.bytes ?? params.buffer.length),
+        });
+      }
+    );
+    stream.end(params.buffer);
+  });
+}
+
+/**
+ * Resolves an internal /media/<folder>/<filename> URL to its direct Cloudinary HTTPS URL
+ * so server-side mailers (nodemailer) can fetch and attach the file.
+ */
+export function resolveMediaDownloadUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  const asset = extractCloudinaryAsset(url);
+  if (!asset) return url;
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  if (!cloudName) return url;
+  const parsed = new URL(url, "http://localhost");
+  const mediaMatch = parsed.pathname.match(/^\/media\/([^/]+)\/(.+)$/);
+  const extMatch = mediaMatch ? decodeURIComponent(mediaMatch[2]).match(/(\.[a-z0-9]+)$/i) : null;
+  const suffix = asset.resourceType === "raw" ? "" : extMatch ? extMatch[1] : "";
+  return `https://res.cloudinary.com/${cloudName}/${asset.resourceType}/upload/${asset.publicId}${suffix}`;
 }

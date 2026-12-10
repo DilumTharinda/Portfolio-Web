@@ -57,6 +57,10 @@ export function getDefaultBlogPosts() {
   return readJsonData<any[]>("blogPosts.json", []);
 }
 
+export function getDefaultExperiences() {
+  return readJsonData<any[]>("experiences.json", []);
+}
+
 function formatDbError(err: unknown): string {
   const e = err as Error & { code?: string; cause?: Error & { code?: string } };
   const root = e?.cause ?? e;

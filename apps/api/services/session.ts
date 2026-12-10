@@ -1,17 +1,23 @@
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { ForbiddenError } from "@shared/_core/errors";
 import { parse as parseCookieHeader } from "cookie";
+import { eq } from "drizzle-orm";
 import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
-import type { User } from "../../../drizzle/schema";
+import { userSessions, type User } from "../../../drizzle/schema";
+import { getDb } from "../models/db";
 import { getUserByOpenId, upsertUser } from "../models/User";
 import { ENV } from "../middleware/env";
+
+export const TRUSTED_DEVICE_COOKIE_NAME = "portfolio_trusted_device";
+export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type SessionPayload = {
   openId: string;
   appId: string;
   name: string;
   tokenVersion: number;
+  sessionId?: string;
 };
 
 const isNonEmptyString = (value: unknown): value is string =>
@@ -32,7 +38,7 @@ function parseCookies(cookieHeader: string | undefined): Map<string, string> {
 
 export async function createSessionToken(
   openId: string,
-  options: { expiresInMs?: number; name?: string; tokenVersion?: number } = {}
+  options: { expiresInMs?: number; name?: string; tokenVersion?: number; sessionId?: string } = {}
 ): Promise<string> {
   const issuedAt = Date.now();
   const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
@@ -44,6 +50,7 @@ export async function createSessionToken(
     appId: ENV.appId,
     name: options.name || "",
     tv: options.tokenVersion ?? 0,
+    ...(options.sessionId ? { sid: options.sessionId } : {}),
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setExpirationTime(expirationSeconds)
@@ -60,7 +67,7 @@ export async function verifySession(
     const { payload } = await jwtVerify(cookieValue, secretKey, {
       algorithms: ["HS256"],
     });
-    const { openId, appId, name, tv } = payload as Record<string, unknown>;
+    const { openId, appId, name, tv, sid } = payload as Record<string, unknown>;
 
     if (!isNonEmptyString(openId)) {
       return null;
@@ -71,9 +78,57 @@ export async function verifySession(
       appId: typeof appId === "string" ? appId : "",
       name: typeof name === "string" ? name : "",
       tokenVersion: typeof tv === "number" && Number.isInteger(tv) ? tv : 0,
+      sessionId: typeof sid === "string" && sid.length > 0 ? sid : undefined,
     };
   } catch {
     return null;
+  }
+}
+
+export async function getSessionIdFromRequest(req: Request): Promise<string | undefined> {
+  const cookies = parseCookies(req.headers.cookie);
+  const sessionToken = cookies.get(COOKIE_NAME);
+  const session = await verifySession(sessionToken);
+  return session?.sessionId;
+}
+
+export async function createTrustedDeviceToken(
+  openId: string,
+  tokenVersion: number,
+  expiresInMs: number = SEVEN_DAYS_MS
+): Promise<string> {
+  const expirationSeconds = Math.floor((Date.now() + expiresInMs) / 1000);
+  const secretKey = getSessionSecret();
+
+  return new SignJWT({
+    openId,
+    tv: tokenVersion,
+    kind: "trusted_device",
+  })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setExpirationTime(expirationSeconds)
+    .sign(secretKey);
+}
+
+export async function verifyTrustedDeviceCookie(
+  req: Request,
+  expectedOpenId: string,
+  expectedTokenVersion: number
+): Promise<boolean> {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies.get(TRUSTED_DEVICE_COOKIE_NAME);
+  if (!token) return false;
+  try {
+    const secretKey = getSessionSecret();
+    const { payload } = await jwtVerify(token, secretKey, { algorithms: ["HS256"] });
+    const { openId, tv, kind } = payload as Record<string, unknown>;
+    return (
+      kind === "trusted_device" &&
+      openId === expectedOpenId &&
+      tv === expectedTokenVersion
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -106,6 +161,35 @@ export async function authenticateRequest(req: Request): Promise<User> {
 
   if ((user.tokenVersion ?? 0) !== session.tokenVersion) {
     throw ForbiddenError("Session revoked");
+  }
+
+  // Enforce per-session revocation & throttled lastSeenAt update
+  if (session.sessionId) {
+    try {
+      const db = await getDb();
+      const [row] = await db
+        .select()
+        .from(userSessions)
+        .where(eq(userSessions.id, session.sessionId))
+        .limit(1);
+
+      if (row) {
+        if (row.status !== "active" || new Date(row.expiresAt).getTime() <= Date.now()) {
+          throw ForbiddenError("Session revoked");
+        }
+        const ageMs = Date.now() - new Date(row.lastSeenAt).getTime();
+        if (ageMs > 60_000) {
+          void db
+            .update(userSessions)
+            .set({ lastSeenAt: new Date().toISOString() })
+            .where(eq(userSessions.id, session.sessionId));
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === "Session revoked") {
+        throw err;
+      }
+    }
   }
 
   return user;

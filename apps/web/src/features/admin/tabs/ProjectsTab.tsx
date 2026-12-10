@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   Archive,
   ArrowLeft,
@@ -194,7 +195,7 @@ export function ProjectsTab({
       resetProjectForm();
       setProjectView("list");
     },
-    onError: err => toast.error(`Error: ${err.message}`),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not save project.")),
   });
 
   const deleteProjectMedia = trpc.portfolio.deleteMediaByUrl.useMutation();
@@ -222,7 +223,7 @@ export function ProjectsTab({
       setDeleteTarget(null);
       void refetchProjects();
     },
-    onError: error => toast.error(`Error deleting project: ${error.message}`),
+    onError: error => toast.error(getFriendlyErrorMessage(error, "Could not delete project.")),
   });
 
   const submitProject = (overrideStatus?: ProjectStatus) => {

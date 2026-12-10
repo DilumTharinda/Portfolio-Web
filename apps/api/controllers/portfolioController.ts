@@ -1,18 +1,20 @@
 import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../models/db";
-import { projects, certificates, blogPosts, contactMessages, skills, blogComments } from "../../../drizzle/schema";
-import { and, eq, desc, sql } from "drizzle-orm";
+import { projects, certificates, blogPosts, contactMessages, skills, blogComments, experiences } from "../../../drizzle/schema";
+import { and, asc, eq, desc, sql } from "drizzle-orm";
 import { assertRateLimit } from "../middleware/security";
 import { clearPublicCache } from "../services/publicCache";
 import { shouldDeduplicateAuditEvent, writeAuditLog } from "../services/audit";
 import { TRPCError } from "@trpc/server";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
+import { createNotification } from "../services/notifications";
 import { normalizeBlogCategory } from "../../../packages/shared/const";
 import {
   getDefaultBlogPosts,
   getDefaultCertificates,
+  getDefaultExperiences,
   getDefaultProjects,
   withDbOrDefault,
   cachedWithDbOrDefault,
@@ -230,7 +232,7 @@ export const portfolioRouter = router({
       assertRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
       const db = await getDbOrUnavailable();
       const [post] = await db
-        .select({ id: blogPosts.id })
+        .select({ id: blogPosts.id, title: blogPosts.title })
         .from(blogPosts)
         .where(and(eq(blogPosts.id, input.blogId), eq(blogPosts.published, true)))
         .limit(1);
@@ -242,6 +244,14 @@ export const portfolioRouter = router({
         isAuthor: false,
       });
       clearPublicCache();
+      void createNotification({
+        type: "comment",
+        title: `New Comment on ${post.title}`,
+        subtitle: input.name,
+        body: input.content,
+        targetSection: "blog",
+        resourceId: post.id,
+      });
       return { success: true };
     }),
 
@@ -270,8 +280,23 @@ export const portfolioRouter = router({
   getSkills: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
       "skills",
-      (db) => db.select().from(skills).orderBy(skills.orderIndex),
+      async (db) => {
+        const rows = await db.select().from(skills).orderBy(skills.orderIndex);
+        return rows.map(s => ({ ...s, category: normalizeBlogCategory(s.category) }));
+      },
       () => []
+    );
+  }),
+
+  getExperiences: publicProcedure.query(async () => {
+    return cachedWithDbOrDefault(
+      "experiences",
+      async (db) =>
+        db
+          .select()
+          .from(experiences)
+          .orderBy(desc(experiences.isCurrent), asc(experiences.orderIndex), desc(experiences.startDate)),
+      getDefaultExperiences
     );
   }),
 
@@ -290,11 +315,22 @@ export const portfolioRouter = router({
     .mutation(async ({ input, ctx }) => {
       assertRateLimit(ctx.req, "contact", 5, 60 * 60 * 1000);
       const db = await getDbOrUnavailable();
-      await db.insert(contactMessages).values({
-        name: input.name,
-        email: input.email,
-        subject: input.subject,
-        message: input.message,
+      const [inserted] = await db
+        .insert(contactMessages)
+        .values({
+          name: input.name,
+          email: input.email,
+          subject: input.subject,
+          message: input.message,
+        })
+        .returning({ id: contactMessages.id });
+      void createNotification({
+        type: "message",
+        title: `New Contact Message: ${input.subject}`,
+        subtitle: `${input.name} (${input.email})`,
+        body: input.message,
+        targetSection: "messages",
+        resourceId: inserted?.id,
       });
       return { success: true };
     }),

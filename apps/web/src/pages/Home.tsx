@@ -17,7 +17,7 @@ import {
   ArrowRight, FileText, Code2, Radio
 } from "lucide-react";
 import { Profile } from "@/types/profile";
-import { SkillsSection } from "@/features/portfolio/SkillsSection";
+import { ExperienceSection } from "@/features/portfolio/ExperienceSection";
 import { ProjectsSection } from "@/features/portfolio/ProjectsSection";
 import { CertificatesSection } from "@/features/portfolio/CertificatesSection";
 import { BlogSection } from "@/features/portfolio/BlogSection";
@@ -70,7 +70,7 @@ export default function Home() {
   // Data queries
   const { data: profile, isLoading: profileLoading } = trpc.portfolio.getProfile.useQuery();
   const typedProfile = profile as Profile | undefined;
-  const { data: skills = [] } = trpc.portfolio.getSkills.useQuery();
+  const { data: experiences = [] } = trpc.portfolio.getExperiences.useQuery();
   const { data: projects = [] } = trpc.portfolio.getProjects.useQuery();
   const { data: certificates = [] } = trpc.portfolio.getCertificates.useQuery();
   const { data: blogPosts = [] } = trpc.portfolio.getBlogPosts.useQuery();
@@ -226,7 +226,7 @@ export default function Home() {
         </div>
       </motion.section>
 
-      <SkillsSection skills={skills} />
+      <ExperienceSection experiences={experiences} />
       <ProjectsSection
         projects={projects}
         onSelectProject={(p) => {

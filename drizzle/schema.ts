@@ -1,12 +1,22 @@
 import { pgTable, serial, text, varchar, timestamp, boolean, integer, jsonb, index } from "drizzle-orm/pg-core";
 import type { BlogAttachment } from "../packages/shared/const";
 
-// Users table (for authentication)
+// Users table (for authentication — excluded from Backup & Restore)
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   openId: varchar("open_id", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
+  passwordHash: text("password_hash"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(true),
+  otpEmail: varchar("otp_email", { length: 320 }),
+  failedLoginAttempts: integer("failed_login_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { mode: "string", withTimezone: true }),
+  pendingOtpHash: text("pending_otp_hash"),
+  pendingOtpExpiresAt: timestamp("pending_otp_expires_at", { mode: "string", withTimezone: true }),
+  pendingOtpPurpose: varchar("pending_otp_purpose", { length: 24 }),
+  pendingOtpAttempts: integer("pending_otp_attempts").notNull().default(0),
+  pendingOtpChallengeId: varchar("pending_otp_challenge_id", { length: 64 }),
   loginMethod: varchar("login_method", { length: 64 }),
   role: varchar("role", { length: 16 }).notNull().default("user"),
   tokenVersion: integer("token_version").notNull().default(0),
@@ -14,6 +24,21 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
   lastSignedIn: timestamp("last_signed_in", { mode: "string" }).notNull().defaultNow(),
 });
+
+// Active & historical admin login sessions (excluded from Backup & Restore)
+export const userSessions = pgTable("user_sessions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  deviceLabel: varchar("device_label", { length: 120 }).notNull().default("Unknown device"),
+  ipAddress: varchar("ip_address", { length: 64 }).notNull().default("Unknown"),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { mode: "string", withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { mode: "string", withTimezone: true }),
+}, table => [
+  index("user_sessions_user_status_idx").on(table.userId, table.status, table.lastSeenAt),
+]);
 
 // Profile settings table
 export const profileSettings = pgTable("profile_settings", {
@@ -35,9 +60,26 @@ export const profileSettings = pgTable("profile_settings", {
 export const skills = pgTable("skills", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
-  level: varchar("level", { length: 64 }).notNull(),
-  description: text("description").notNull(),
+  level: varchar("level", { length: 64 }).notNull().default(""),
+  description: text("description").notNull().default(""),
   category: varchar("category", { length: 32 }).notNull(),
+  orderIndex: integer("order_index").notNull().default(0),
+  createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
+});
+
+// Experience & Education timeline table
+export const experiences = pgTable("experiences", {
+  id: serial("id").primaryKey(),
+  type: varchar("type", { length: 16 }).notNull().default("work"),
+  role: varchar("role", { length: 255 }).notNull(),
+  organization: varchar("organization", { length: 255 }).notNull(),
+  location: varchar("location", { length: 128 }),
+  startDate: varchar("start_date", { length: 32 }).notNull(),
+  endDate: varchar("end_date", { length: 32 }),
+  isCurrent: boolean("is_current").notNull().default(false),
+  summary: text("summary").notNull(),
+  technologies: text("technologies"),
   orderIndex: integer("order_index").notNull().default(0),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
@@ -116,6 +158,27 @@ export const blogComments = pgTable("blog_comments", {
   index("blog_comments_blog_created_idx").on(table.blogId, table.createdAt),
 ]);
 
+// Email attachment stored on a contact message reply
+export type ContactMessageAttachment = {
+  name: string;
+  url: string;
+  contentType?: string;
+  size?: number;
+};
+
+// Contact message reply thread item (outbound from portfolio or inbound visitor reply)
+export type ContactMessageReply = {
+  id: string;
+  direction: "outbound" | "inbound";
+  senderName: string;
+  senderEmail: string;
+  subject: string;
+  body: string;
+  attachments?: ContactMessageAttachment[];
+  messageId?: string;
+  sentAt: string;
+};
+
 // Contact messages table
 export const contactMessages = pgTable("contact_messages", {
   id: serial("id").primaryKey(),
@@ -124,8 +187,26 @@ export const contactMessages = pgTable("contact_messages", {
   subject: varchar("subject", { length: 255 }).notNull(),
   message: text("message").notNull(),
   read: boolean("read").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
+  replies: jsonb("replies").$type<ContactMessageReply[]>().notNull().default([]),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
 });
+
+// Admin notifications table
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  type: varchar("type", { length: 24 }).notNull().default("system"),
+  title: varchar("title", { length: 255 }).notNull(),
+  subtitle: varchar("subtitle", { length: 255 }),
+  body: text("body"),
+  targetSection: varchar("target_section", { length: 32 }),
+  resourceId: varchar("resource_id", { length: 64 }),
+  read: boolean("read").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("notifications_state_created_idx").on(table.archived, table.read, table.createdAt),
+]);
 
 // Append-only activity history. Updates and deletes are not exposed by the app.
 export const auditLogs = pgTable("audit_logs", {
@@ -187,10 +268,12 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type ProfileSettings = typeof profileSettings.$inferSelect;
 export type Skill = typeof skills.$inferSelect;
+export type Experience = typeof experiences.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Certificate = typeof certificates.$inferSelect;
 export type BlogPost = typeof blogPosts.$inferSelect;
 export type BlogComment = typeof blogComments.$inferSelect;
 export type ContactMessage = typeof contactMessages.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type TrafficVisit = typeof trafficVisits.$inferSelect;

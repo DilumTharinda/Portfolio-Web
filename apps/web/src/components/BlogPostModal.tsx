@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { normalizeBlogCategory, type BlogAttachment, type BlogAttachmentKind, type BlogCategory } from "@shared/const";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 
 function formatAttachmentBytes(bytes: number) {
   if (!bytes || bytes <= 0) return "";
@@ -125,7 +126,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
       void utils.portfolio.getBlogPosts.invalidate();
     },
     onError: (err) => {
-      toast.error(err.message || "Could not update reaction");
+      toast.error(getFriendlyErrorMessage(err, "Could not update reaction."));
     },
   });
 
@@ -137,7 +138,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
       }));
     },
     onError: (err) => {
-      toast.error(err.message || "Could not update comment reaction");
+      toast.error(getFriendlyErrorMessage(err, "Could not update comment reaction."));
     },
   });
 
@@ -150,7 +151,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
       void utils.portfolio.getBlogPosts.invalidate();
     },
     onError: (err) => {
-      toast.error(err.message || "Could not post comment");
+      toast.error(getFriendlyErrorMessage(err, "Could not post comment. Please try again."));
     },
   });
 
