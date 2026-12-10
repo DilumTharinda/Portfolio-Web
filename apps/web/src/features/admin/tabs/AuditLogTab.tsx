@@ -45,6 +45,66 @@ function formatDate(value: string) {
   return new Date(value).toLocaleString();
 }
 
+function parseUserAgentSummary(raw?: string | null): {
+  browser: string;
+  os: string;
+  device: string;
+} | null {
+  if (!raw || !raw.trim()) return null;
+  const ua = raw.trim();
+
+  // Detect browser (ordered from most specific to most generic)
+  let browser = "Unknown Browser";
+  const matchVer = (re: RegExp) => ua.match(re)?.[1]?.split(".")[0] ?? "";
+  if (/^\[Brave\]/i.test(ua) || /Brave/i.test(ua)) {
+    browser = "Brave";
+  } else if (/^\[Edge\]/i.test(ua) || /Edg(?:A|iOS)?\//i.test(ua)) {
+    const v = matchVer(/Edg(?:A|iOS)?\/([\d.]+)/i);
+    browser = v ? `Edge ${v}` : "Edge";
+  } else if (/^\[Opera\]/i.test(ua) || /OPR\//i.test(ua)) {
+    const v = matchVer(/OPR\/([\d.]+)/i);
+    browser = v ? `Opera ${v}` : "Opera";
+  } else if (/^\[Vivaldi\]/i.test(ua) || /Vivaldi\//i.test(ua)) {
+    const v = matchVer(/Vivaldi\/([\d.]+)/i);
+    browser = v ? `Vivaldi ${v}` : "Vivaldi";
+  } else if (/SamsungBrowser\//i.test(ua)) {
+    const v = matchVer(/SamsungBrowser\/([\d.]+)/i);
+    browser = v ? `Samsung Internet ${v}` : "Samsung Internet";
+  } else if (/Firefox\//i.test(ua) || /FxiOS\//i.test(ua)) {
+    const v = matchVer(/(?:Firefox|FxiOS)\/([\d.]+)/i);
+    browser = v ? `Firefox ${v}` : "Firefox";
+  } else if (/Chrome\//i.test(ua) || /CriOS\//i.test(ua)) {
+    const v = matchVer(/(?:Chrome|CriOS)\/([\d.]+)/i);
+    browser = v ? `Chrome ${v}` : "Chrome";
+  } else if (/Safari\//i.test(ua) && /Version\//i.test(ua)) {
+    const v = matchVer(/Version\/([\d.]+)/i);
+    browser = v ? `Safari ${v}` : "Safari";
+  } else if (/curl\//i.test(ua)) {
+    browser = "cURL";
+  } else if (/PostmanRuntime/i.test(ua)) {
+    browser = "Postman";
+  } else if (/bot|crawler|spider|headless/i.test(ua)) {
+    browser = "Automated Bot";
+  }
+
+  // Detect OS
+  let os = "Unknown OS";
+  if (/Android/i.test(ua)) os = "Android";
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+  else if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+  else if (/CrOS/i.test(ua)) os = "ChromeOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+
+  // Detect device form factor
+  let device = "Desktop";
+  if (/iPad|Tablet/i.test(ua)) device = "Tablet";
+  else if (/Mobile|Android|iPhone|iPod/i.test(ua)) device = "Mobile";
+  else if (/curl|PostmanRuntime|bot|crawler|spider/i.test(ua)) device = "CLI / API";
+
+  return { browser, os, device };
+}
+
 function getSeverityStyle(severity: string) {
   if (severity === "dangerous") return "bg-red-500/10 text-red-500";
   if (severity === "warning") return "bg-amber-500/10 text-amber-500";
@@ -560,8 +620,31 @@ export function AuditLogTab({
                           <div className="audit-detail-row">
                             <span className="audit-detail-icon"><Monitor /></span>
                             <div className="audit-detail-field">
-                              <span className="audit-detail-label">User Agent</span>
-                              <span className="audit-detail-value audit-detail-ua">{detail.userAgent || "—"}</span>
+                              <span className="audit-detail-label">Browser &amp; Device</span>
+                              {(() => {
+                                const parsed = parseUserAgentSummary(detail.userAgent);
+                                if (!parsed) {
+                                  return <span className="audit-detail-value">—</span>;
+                                }
+                                return (
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[0.72rem] font-semibold text-[var(--backup-text)]">
+                                        {parsed.browser}
+                                      </span>
+                                      <span className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[0.72rem] font-medium text-[var(--backup-text)]">
+                                        {parsed.os}
+                                      </span>
+                                      <span className="rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[0.72rem] text-[var(--backup-muted)]">
+                                        {parsed.device}
+                                      </span>
+                                    </div>
+                                    <span className="audit-detail-value audit-detail-ua block text-[0.7rem] opacity-70">
+                                      {detail.userAgent}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
                         </div>
