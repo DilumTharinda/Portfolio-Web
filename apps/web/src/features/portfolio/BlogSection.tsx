@@ -105,20 +105,29 @@ export function BlogSection({
                 .slice(0, 3);
               const showImg = Boolean(b.coverImage && !failedImages[b.id]);
 
+              const openPost = () =>
+                onSelectPost({
+                  ...b,
+                  category,
+                  tags: b.tags ?? "",
+                  likes: b.likes ?? 0,
+                  dislikes: b.dislikes ?? 0,
+                  commentCount: b.commentCount ?? 0,
+                });
+
               return (
                 <article
                   key={b.id}
-                  onClick={() =>
-                    onSelectPost({
-                      ...b,
-                      category,
-                      tags: b.tags ?? "",
-                      likes: b.likes ?? 0,
-                      dislikes: b.dislikes ?? 0,
-                      commentCount: b.commentCount ?? 0,
-                    })
-                  }
-                  className="group rounded-xl border border-border bg-card overflow-hidden shadow-sm hover:shadow-xl hover:border-primary/40 transition-all duration-300 flex flex-col cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  onClick={openPost}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openPost();
+                    }
+                  }}
+                  className="group rounded-xl border border-border bg-card overflow-hidden shadow-sm hover:shadow-xl hover:border-primary/40 transition-all duration-300 flex flex-col cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="aspect-[16/9] relative overflow-hidden bg-muted/60">
                     {showImg ? (

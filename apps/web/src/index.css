@@ -1587,6 +1587,15 @@ html:not(.dark) .admin-dashboard-sidebar .bg-background\/70 {
   }
 }
 
+@keyframes iotScan {
+  0%, 100% {
+    transform: translateX(-10px);
+  }
+  50% {
+    transform: translateX(40px);
+  }
+}
+
 @keyframes adminShimmer {
   0% {
     background-position: 200% 0;

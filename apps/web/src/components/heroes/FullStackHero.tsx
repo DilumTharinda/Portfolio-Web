@@ -1,10 +1,11 @@
 import { Button } from "@/components/ui/button";
+import type { Profile } from "@/types/profile";
 import { ArrowRight, Layers, Database, Globe, Code2, Cpu } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 
 interface FullStackHeroProps {
-  profile: any;
+  profile: Profile | undefined;
 }
 
 export function FullStackHero({ profile }: FullStackHeroProps) {
@@ -25,7 +26,9 @@ export function FullStackHero({ profile }: FullStackHeroProps) {
             {profile?.avatarUrl && (
               <img
                 src={profile.avatarUrl}
-                alt={profile.name}
+                alt={profile.name || "Portfolio owner"}
+                fetchPriority="high"
+                decoding="async"
                 className="w-32 h-32 md:w-48 md:h-48 rounded-full object-cover border-[6px] border-indigo-500 shadow-2xl"
               />
             )}
@@ -44,12 +47,12 @@ export function FullStackHero({ profile }: FullStackHeroProps) {
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-4 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-700 fill-mode-both">
-            <Button size="lg" className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium gap-2 font-sans h-12 px-6">
-              <a href="#projects" className="flex items-center gap-2">
+            <Button size="lg" asChild className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium gap-2 font-sans h-12 px-6">
+              <a href="#projects">
                 View Architecture <ArrowRight className="w-4 h-4" />
               </a>
             </Button>
-            <Button size="lg" variant="outline" className="border-indigo-500/30 hover:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium h-12 px-6">
+            <Button size="lg" variant="outline" asChild className="border-indigo-500/30 hover:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium h-12 px-6">
               <a href="#contact">Discuss Project</a>
             </Button>
           </div>

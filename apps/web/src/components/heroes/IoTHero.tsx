@@ -1,27 +1,12 @@
-import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import type { Profile } from "@/types/profile";
 import { ArrowRight, Cpu, Activity, Bot } from "lucide-react";
 
 interface IoTHeroProps {
-  profile: any;
+  profile: Profile | undefined;
 }
 
 export function IoTHero({ profile }: IoTHeroProps) {
-  const [, setTelemetryStream] = useState([
-    { id: "NODE_ALPHA", stat: "Online", val: "99.9%" },
-    { id: "EDGE_TPU_1", stat: "Inference", val: "14ms" },
-    { id: "MEM_BUFFER", stat: "Allocated", val: "2.4GB" },
-  ]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTelemetryStream(prev => prev.map(item => ({
-        ...item,
-        val: (parseFloat(item.val) + (Math.random() * 2 - 1)).toFixed(1) + (item.id === "EDGE_TPU_1" ? "ms" : (item.id === "NODE_ALPHA" ? "%" : "GB")),
-      })));
-    }, 2000);
-    return () => clearInterval(interval);
-  }, []);
 
   return (
     <section className="pt-32 pb-20 md:pt-44 md:pb-32 px-6 max-w-7xl mx-auto">
@@ -31,7 +16,9 @@ export function IoTHero({ profile }: IoTHeroProps) {
             {profile?.avatarUrl && (
               <img
                 src={profile.avatarUrl}
-                alt={profile.name}
+                alt={profile.name || "Portfolio owner"}
+                fetchPriority="high"
+                decoding="async"
                 className="w-32 h-32 md:w-48 md:h-48 rounded-full object-cover border-[6px] border-emerald-500 shadow-2xl"
               />
             )}
@@ -50,12 +37,12 @@ export function IoTHero({ profile }: IoTHeroProps) {
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-4 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-700 fill-mode-both">
-            <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium gap-2 font-mono text-sm h-12 px-6">
+            <Button size="lg" asChild className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium gap-2 font-mono text-sm h-12 px-6">
               <a href="#projects">
                 init_sequence() <ArrowRight className="w-4 h-4" />
               </a>
             </Button>
-            <Button size="lg" variant="outline" className="border-emerald-500/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-medium font-mono text-sm h-12 px-6">
+            <Button size="lg" variant="outline" asChild className="border-emerald-500/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-medium font-mono text-sm h-12 px-6">
               <a href="#contact">connect_peer()</a>
             </Button>
           </div>
@@ -99,13 +86,7 @@ export function IoTHero({ profile }: IoTHeroProps) {
               {/* Head */}
               <div className="w-16 h-14 bg-card dark:bg-[#112240] border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.1)] dark:shadow-[0_0_20px_rgba(16,185,129,0.2)] relative z-20 animate-[bounce_4s_infinite_ease-in-out]">
                 <div className="w-12 h-4 bg-muted dark:bg-[#0a192f] rounded flex items-center overflow-hidden border border-emerald-500/20 shadow-[inset_0_0_10px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_0_10px_rgba(0,0,0,0.5)] relative">
-                  <div className="absolute left-0 w-4 h-full bg-emerald-400 blur-[2px]" style={{ animation: 'scan 2s linear infinite' }} />
-                  <style>{`
-                     @keyframes scan {
-                       0%, 100% { transform: translateX(-10px); }
-                       50% { transform: translateX(40px); }
-                     }
-                   `}</style>
+                  <div className="absolute left-0 w-4 h-full bg-emerald-400 blur-[2px]" style={{ animation: "iotScan 2s linear infinite" }} />
                 </div>
                 <div className="absolute -top-3 left-3 w-1 h-3 bg-emerald-500/30 dark:bg-emerald-500/50">
                   <div className="absolute -top-2 -left-1 w-3 h-3 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_#34d399]" />

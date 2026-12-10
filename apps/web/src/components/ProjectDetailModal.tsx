@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ExternalLink, Github, Image as ImageIcon, Layers } from "lucide-react";
+import { getSafeHref } from "@/lib/safeUrl";
 
 export type ProjectItem = {
   id: number;
@@ -29,6 +30,8 @@ export function ProjectDetailModal({ project, isOpen, onClose }: ProjectDetailMo
   if (!project) return null;
 
   const techList = project.technologies.split(",").map(t => t.trim()).filter(Boolean);
+  const safeGithubUrl = getSafeHref(project.githubUrl);
+  const safeLiveUrl = getSafeHref(project.liveUrl);
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -115,16 +118,16 @@ export function ProjectDetailModal({ project, isOpen, onClose }: ProjectDetailMo
 
           {/* Action Links */}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
-            {project.githubUrl && (
+            {safeGithubUrl && (
               <Button variant="outline" asChild>
-                <a href={project.githubUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
+                <a href={safeGithubUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
                   <Github className="w-4 h-4" /> View Source
                 </a>
               </Button>
             )}
-            {project.liveUrl && (
+            {safeLiveUrl && (
               <Button asChild>
-                <a href={project.liveUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
+                <a href={safeLiveUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
                   <ExternalLink className="w-4 h-4" /> Live Deployment
                 </a>
               </Button>

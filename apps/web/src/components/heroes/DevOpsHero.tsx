@@ -1,9 +1,16 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { getSafeHref } from "@/lib/safeUrl";
+import type { Profile } from "@/types/profile";
 import { ArrowRight, Terminal } from "lucide-react";
 
 interface DevOpsHeroProps {
-  profile: any;
+  profile: Profile | undefined;
+}
+
+function getTerminalHandle(name?: string | null) {
+  const first = (name ?? "").trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  return first || "admin";
 }
 
 export function DevOpsHero({ profile }: DevOpsHeroProps) {
@@ -12,6 +19,8 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
   const [renderedHistory, setRenderedHistory] = useState<React.ReactNode[]>([]);
 
   useEffect(() => {
+    const safeGithub = getSafeHref(profile?.githubUrl);
+    const safeLinkedin = getSafeHref(profile?.linkedinUrl);
     const commands = [
       { 
         cmd: "whoami", 
@@ -27,8 +36,22 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
           <div className="pl-4 text-muted-foreground space-y-1">
             <p><span className="text-foreground">NAME:</span> {profile?.name}</p>
             {profile?.email && <p><span className="text-foreground">EMAIL:</span> {profile?.email}</p>}
-            {profile?.githubUrl && <p><span className="text-foreground">GITHUB:</span> <a href={profile?.githubUrl} className="hover:text-primary transition-colors">[{profile?.githubUrl.split("/").pop()}]</a></p>}
-            {profile?.linkedinUrl && <p><span className="text-foreground">LINKEDIN:</span> <a href={profile?.linkedinUrl} className="hover:text-primary transition-colors">[{profile?.linkedinUrl.split("/").pop()}]</a></p>}
+            {safeGithub && (
+              <p>
+                <span className="text-foreground">GITHUB:</span>{" "}
+                <a href={safeGithub} target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
+                  [{safeGithub.replace(/\/$/, "").split("/").pop()}]
+                </a>
+              </p>
+            )}
+            {safeLinkedin && (
+              <p>
+                <span className="text-foreground">LINKEDIN:</span>{" "}
+                <a href={safeLinkedin} target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
+                  [{safeLinkedin.replace(/\/$/, "").split("/").pop()}]
+                </a>
+              </p>
+            )}
           </div>
         )
       },
@@ -60,25 +83,26 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
 
     const currentCommand = commands[commandIndex];
     if (currentCommand.cmd === "clear") {
-       const timeout = setTimeout(() => {
-          setRenderedHistory([]);
-          setCommandIndex(commandIndex + 1);
-       }, 2000); // Hold the full terminal for 2 seconds before clearing
-       return () => clearTimeout(timeout);
+      const timeout = setTimeout(() => {
+        setRenderedHistory([]);
+        setCommandIndex(commandIndex + 1);
+      }, 2000);
+      return () => clearTimeout(timeout);
     }
 
     let charIndex = 0;
-    const typingSpeed = 80; // ms per character
-    
+    const typingSpeed = 80;
+    let execTimeout: ReturnType<typeof setTimeout> | undefined;
+
     const typingInterval = setInterval(() => {
       if (charIndex <= currentCommand.cmd.length) {
         setDisplayedText(currentCommand.cmd.slice(0, charIndex));
         charIndex++;
       } else {
         clearInterval(typingInterval);
-        setTimeout(() => {
+        execTimeout = setTimeout(() => {
           setRenderedHistory(prev => [
-            ...prev, 
+            ...prev,
             <div key={`${commandIndex}-${Date.now()}`} className="space-y-2 mb-4 animate-in fade-in duration-300">
               <p className="flex items-center gap-2">
                 <span className="text-emerald-500">➜</span> <span className="text-primary font-bold">{currentCommand.cmd}</span>
@@ -88,11 +112,14 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
           ]);
           setDisplayedText("");
           setCommandIndex(prev => prev + 1);
-        }, 500); // Wait half a second after typing before executing
+        }, 500);
       }
     }, typingSpeed);
 
-    return () => clearInterval(typingInterval);
+    return () => {
+      clearInterval(typingInterval);
+      if (execTimeout !== undefined) clearTimeout(execTimeout);
+    };
   }, [commandIndex, profile]);
 
   return (
@@ -145,7 +172,9 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 <div className="w-3 h-3 rounded-full bg-amber-500/80 hover:bg-amber-500 transition-colors" />
                 <div className="w-3 h-3 rounded-full bg-emerald-500/80 hover:bg-emerald-500 transition-colors" />
               </div>
-              <span className="text-muted-foreground flex-1 text-center font-medium">alex@devops-cluster ~ zsh</span>
+              <span className="text-muted-foreground flex-1 text-center font-medium">
+                {getTerminalHandle(profile?.name)}@devops-cluster ~ zsh
+              </span>
               <div className="w-20" /> {/* Spacer for centering */}
             </div>
 

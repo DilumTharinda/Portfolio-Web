@@ -13,7 +13,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { normalizeBlogCategory, type BlogAttachment, type BlogAttachmentKind, type BlogCategory } from "@shared/const";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { getSafeHref } from "@/lib/safeUrl";
 
 function formatAttachmentBytes(bytes: number) {
   if (!bytes || bytes <= 0) return "";
@@ -103,10 +104,13 @@ interface BlogPostModalProps {
 export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
   const [localLikes, setLocalLikes] = useState(post?.likes ?? 0);
   const [localDislikes, setLocalDislikes] = useState(post?.dislikes ?? 0);
-  const [postReaction, setPostReaction] = useState<ReactionChoice>(null);
+  const [postReaction, setPostReaction] = useState<ReactionChoice>(() =>
+    post ? readStoredReaction(`portfolio_blog_post_reaction_${post.id}`) : null
+  );
 
   const [commentName, setCommentName] = useState("");
   const [commentBody, setCommentBody] = useState("");
+  const [commentWebsite, setCommentWebsite] = useState("");
   const [commentSort, setCommentSort] = useState<"newest" | "top">("newest");
   const [commentReactions, setCommentReactions] = useState<Record<number, ReactionChoice>>({});
   const [commentCounts, setCommentCounts] = useState<Record<number, { likes: number; dislikes: number }>>({});
@@ -147,6 +151,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
       toast.success("Comment posted!");
       setCommentName("");
       setCommentBody("");
+      setCommentWebsite("");
       void refetchComments();
       void utils.portfolio.getBlogPosts.invalidate();
     },
@@ -155,25 +160,10 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
     },
   });
 
-  useEffect(() => {
-    if (post && isOpen) {
-      setLocalLikes(post.likes ?? 0);
-      setLocalDislikes(post.dislikes ?? 0);
-      setPostReaction(readStoredReaction(`portfolio_blog_post_reaction_${post.id}`));
-    }
-  }, [post, isOpen]);
-
-  useEffect(() => {
-    if (!comments) return;
-    const stored: Record<number, ReactionChoice> = {};
-    const counts: Record<number, { likes: number; dislikes: number }> = {};
-    for (const c of comments) {
-      stored[c.id] = readStoredReaction(`portfolio_blog_comment_reaction_${c.id}`);
-      counts[c.id] = { likes: c.likes ?? 0, dislikes: c.dislikes ?? 0 };
-    }
-    setCommentReactions(stored);
-    setCommentCounts(counts);
-  }, [comments]);
+  const getCommentReaction = (commentId: number): ReactionChoice =>
+    commentId in commentReactions
+      ? commentReactions[commentId]
+      : readStoredReaction(`portfolio_blog_comment_reaction_${commentId}`);
 
   const sortedComments = useMemo(() => {
     if (!comments) return [];
@@ -209,14 +199,18 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
   };
 
   const handleCommentReact = (commentId: number, target: "like" | "dislike") => {
-    const previous = commentReactions[commentId] ?? null;
+    const previous = getCommentReaction(commentId);
     const next: ReactionChoice = previous === target ? null : target;
     const likeDelta = (next === "like" ? 1 : 0) - (previous === "like" ? 1 : 0);
     const dislikeDelta = (next === "dislike" ? 1 : 0) - (previous === "dislike" ? 1 : 0);
+    const baseComment = comments?.find(c => c.id === commentId);
 
     setCommentReactions(prev => ({ ...prev, [commentId]: next }));
     setCommentCounts(prev => {
-      const curr = prev[commentId] ?? { likes: 0, dislikes: 0 };
+      const curr = prev[commentId] ?? {
+        likes: baseComment?.likes ?? 0,
+        dislikes: baseComment?.dislikes ?? 0,
+      };
       return {
         ...prev,
         [commentId]: {
@@ -241,6 +235,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
         blogId: post.id,
         name: commentName.trim(),
         content: commentBody.trim(),
+        website: commentWebsite,
       });
     }
   };
@@ -315,11 +310,13 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {post.attachments.map((att) => {
+                  const safeAttUrl = getSafeHref(att.url);
+                  if (!safeAttUrl) return null;
                   const thumbSrc = !failedAttachmentThumbs[att.url] ? getAttachmentThumbSrc(att) : null;
                   return (
                     <a
                       key={att.url}
-                      href={att.url}
+                      href={safeAttUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3 transition-colors hover:border-primary/40 hover:bg-muted/60"
@@ -406,9 +403,9 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {post.externalUrl && (
+              {getSafeHref(post.externalUrl) && (
                 <Button type="button" variant="outline" size="sm" asChild className="gap-1.5">
-                  <a href={post.externalUrl} target="_blank" rel="noopener noreferrer">
+                  <a href={getSafeHref(post.externalUrl)} target="_blank" rel="noopener noreferrer">
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>Open Link</span>
                   </a>
@@ -457,6 +454,18 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
               onSubmit={handleCommentSubmit}
               className="space-y-3.5 mb-7 bg-muted/30 p-4 sm:p-5 rounded-xl border border-border"
             >
+              {/* Invisible honeypot field to block automated spam bots */}
+              <div aria-hidden="true" className="hidden">
+                <label htmlFor="comment-website">Website</label>
+                <input
+                  id="comment-website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={commentWebsite}
+                  onChange={e => setCommentWebsite(e.target.value)}
+                />
+              </div>
               <div>
                 <Input
                   placeholder="Your Name"
@@ -495,7 +504,7 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
             <div className="space-y-4">
               {sortedComments.length > 0 ? (
                 sortedComments.map((comment) => {
-                  const reaction = commentReactions[comment.id] ?? null;
+                  const reaction = getCommentReaction(comment.id);
                   const counts = commentCounts[comment.id] ?? {
                     likes: comment.likes ?? 0,
                     dislikes: comment.dislikes ?? 0,
