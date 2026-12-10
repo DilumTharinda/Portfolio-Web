@@ -5,6 +5,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ThemePillSwitch } from "@/components/ThemePillSwitch";
 import {
   ArrowLeft,
   Eye,
@@ -13,9 +14,7 @@ import {
   Loader2,
   Lock,
   Mail,
-  Moon,
   ShieldCheck,
-  Sun,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -204,14 +203,7 @@ export default function Login() {
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Portfolio</span>
         </Link>
-        <button
-          type="button"
-          onClick={() => toggleTheme?.()}
-          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-xs transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-        >
-          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
+        <ThemePillSwitch theme={theme} onToggle={toggleTheme} />
       </div>
 
       {/* Centered Monochrome Card */}

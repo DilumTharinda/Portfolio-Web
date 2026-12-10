@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { Moon, Sun, Menu, X, Github, Linkedin, Youtube } from "lucide-react";
+import { Menu, X, Github, Linkedin, Youtube } from "lucide-react";
+import { ThemePillSwitch } from "./ThemePillSwitch";
 import { Profile } from "@/types/profile";
 
 export function Navbar() {
@@ -80,15 +81,7 @@ export function Navbar() {
           )}
 
           {/* Theme Toggle */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            className="rounded-full w-9 h-9 border border-border bg-card text-card-foreground hover:bg-accent"
-            title="Toggle theme"
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-          </Button>
+          <ThemePillSwitch theme={theme} onToggle={toggleTheme} />
 
           {/* Mobile menu trigger */}
           <Button 

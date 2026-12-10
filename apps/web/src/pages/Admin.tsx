@@ -3,6 +3,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useTheme } from "@/contexts/ThemeContext";
+import { ShieldCheck } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { DashboardOverview } from "@/features/admin/components/DashboardOverview";
 import { AdminLayout } from "@/features/admin/layout/AdminLayout";
@@ -141,8 +142,27 @@ export default function Admin() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center font-mono text-sm text-muted-foreground">
-        Verifying access...
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-zinc-50 px-4 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
+        <div className="flex w-full max-w-xs flex-col items-center rounded-2xl border border-zinc-200/80 bg-white/90 px-8 py-9 text-center shadow-xl shadow-black/5 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-900/90 dark:shadow-black/40">
+          {/* Animated pulsing security emblem */}
+          <div className="relative mb-5 flex h-16 w-16 items-center justify-center">
+            <span className="absolute inset-0 animate-ping rounded-full bg-zinc-900/15 dark:bg-white/15" style={{ animationDuration: "1.8s" }} />
+            <span className="absolute inset-1.5 animate-pulse rounded-full border border-zinc-300 dark:border-zinc-700" />
+            <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-950 text-white shadow-md dark:bg-white dark:text-zinc-950">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+          </div>
+
+          <h2 className="text-base font-bold tracking-tight">Verifying Access</h2>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Checking your owner session...
+          </p>
+
+          {/* Animated monochrome progress bar */}
+          <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div className="h-full w-1/2 animate-[pulse_1.2s_ease-in-out_infinite] rounded-full bg-zinc-950 transition-all dark:bg-white" style={{ animation: "adminVerifySlide 1.3s ease-in-out infinite" }} />
+          </div>
+        </div>
       </div>
     );
   }
@@ -170,6 +190,7 @@ export default function Admin() {
       theme={theme}
       onToggleTheme={toggleTheme}
       ownerName={ownerName}
+      ownerEmail={user?.email}
       ownerAvatarUrl={profile?.avatarUrl}
       onSignOut={() => logoutMutation.mutate()}
     >
