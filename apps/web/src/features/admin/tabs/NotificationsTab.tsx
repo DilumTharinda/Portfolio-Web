@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { AdminLoadingState } from "../components/AdminLoadingState";
 import {
   Archive,
   Bell,
@@ -479,11 +480,7 @@ export function NotificationsTab({
       {/* GROUPED NOTIFICATIONS LIST */}
       <section className="backup-panel overflow-hidden">
         {query.isLoading ? (
-          <div className="space-y-3 p-4">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="h-16 animate-pulse rounded-lg bg-[var(--backup-soft)]" />
-            ))}
-          </div>
+          <AdminLoadingState variant="table" label="notifications" rows={4} />
         ) : items.length === 0 ? (
           <div className="p-12 text-center text-[0.8125rem] text-[var(--backup-muted)]">
             <Bell className="mx-auto mb-2 h-8 w-8 opacity-40" />

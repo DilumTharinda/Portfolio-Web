@@ -95,7 +95,7 @@ export function NotificationBellPopover({
       >
         <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <span className="pointer-events-none absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-bold leading-none text-background ring-2 ring-background">
+          <span className="pointer-events-none absolute -right-1 -top-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-foreground px-1 text-[9px] font-bold leading-none text-background ring-2 ring-background">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}

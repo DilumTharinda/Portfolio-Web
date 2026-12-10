@@ -39,14 +39,20 @@ export function AdminSidebar({
           sidebarCollapsed ? "lg:justify-center lg:px-2" : "justify-between"
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <Link
+          href="/"
+          title="Back to portfolio"
+          onClick={onCloseMobileMenu}
+          className="group flex min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 transition-opacity hover:opacity-85"
+        >
+          <ArrowLeft className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:-translate-x-0.5 group-hover:text-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`} />
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
             <Layers className="h-4 w-4" />
           </div>
           <div className={sidebarCollapsed ? "lg:hidden" : ""}>
             <p className="whitespace-nowrap text-base font-semibold tracking-tight">Portfolio Admin</p>
           </div>
-        </div>
+        </Link>
         <Button
           type="button"
           variant="ghost"
@@ -117,41 +123,26 @@ export function AdminSidebar({
             </div>
           );
         })}
-        <div>
-          <Button
-            type="button"
-            variant="ghost"
-            title={sidebarCollapsed ? "Sign Out" : undefined}
-            onClick={() => {
-              onCloseMobileMenu();
-              onSignOut();
-            }}
-            className={`h-10 w-full justify-start gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground ${
-              sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
-            }`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            <span className={`min-w-0 truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>Sign Out</span>
-          </Button>
-        </div>
       </nav>
 
-      <div className="border-t border-border/70 p-3">
+      <div className="space-y-1 border-t border-border/70 p-3">
         <Button
           type="button"
           variant="ghost"
-          asChild
-          className={`w-full justify-start gap-3 text-muted-foreground ${
+          title={sidebarCollapsed ? "Sign Out" : undefined}
+          onClick={() => {
+            onCloseMobileMenu();
+            onSignOut();
+          }}
+          className={`h-9 w-full justify-start gap-3 text-muted-foreground hover:bg-destructive/10 hover:text-destructive ${
             sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
           }`}
         >
-          <Link href="/">
-            <ArrowLeft className="h-4 w-4 shrink-0" />
-            <span className={sidebarCollapsed ? "lg:hidden" : ""}>Back to portfolio</span>
-          </Link>
+          <LogOut className="h-4 w-4 shrink-0" />
+          <span className={sidebarCollapsed ? "lg:hidden" : ""}>Sign Out</span>
         </Button>
         <div
-          className={`mt-3 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${
+          className={`mt-2 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${
             sidebarCollapsed ? "lg:justify-center lg:bg-transparent lg:p-0" : ""
           }`}
         >

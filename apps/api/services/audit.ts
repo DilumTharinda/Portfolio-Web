@@ -220,6 +220,33 @@ function stripUrlQuery(value: string) {
   }
 }
 
+function extractHeader(req: Request | undefined, name: string): string | undefined {
+  if (!req) return undefined;
+  const fromGet = req.get?.(name);
+  if (typeof fromGet === "string" && fromGet.trim()) return fromGet.trim();
+  const raw = req.headers?.[name.toLowerCase()];
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  if (Array.isArray(raw) && raw[0]?.trim()) return raw[0].trim();
+  return undefined;
+}
+
+function buildEnrichedUserAgent(req?: Request): string | null {
+  const ua = extractHeader(req, "user-agent");
+  if (!ua) return null;
+
+  // Chromium browsers (Brave, Edge, Opera, Vivaldi) often mask their brand in User-Agent
+  // but expose it in the Sec-CH-UA client hint header.
+  const chUa = extractHeader(req, "sec-ch-ua") || "";
+  let brandHint = "";
+  if (/Brave/i.test(chUa) && !/Brave/i.test(ua)) brandHint = "Brave";
+  else if (/Microsoft Edge/i.test(chUa) && !/Edg\//i.test(ua)) brandHint = "Edge";
+  else if (/Opera/i.test(chUa) && !/OPR\//i.test(ua)) brandHint = "Opera";
+  else if (/Vivaldi/i.test(chUa) && !/Vivaldi/i.test(ua)) brandHint = "Vivaldi";
+
+  const enriched = brandHint ? `[${brandHint}] ${ua}` : ua;
+  return enriched.slice(0, 2000);
+}
+
 export function getAuditRequestMetadata(req?: Request) {
   const rawIp = req?.ip ?? req?.socket?.remoteAddress;
   const ipAddress = rawIp?.replace(/^::ffff:/, "").slice(0, 64) ?? null;
@@ -230,7 +257,7 @@ export function getAuditRequestMetadata(req?: Request) {
     geoCountry: geo?.country ?? null,
     geoRegion: geo?.region || null,
     geoCity: geo?.city || null,
-    userAgent: req?.get?.("user-agent")?.slice(0, 2000) ?? null,
+    userAgent: buildEnrichedUserAgent(req),
   };
 }
 

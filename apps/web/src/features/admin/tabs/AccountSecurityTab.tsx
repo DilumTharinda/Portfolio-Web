@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatRelativeTime } from "../utils/formatters";
+import { AdminLoadingState } from "../components/AdminLoadingState";
 import { toast } from "sonner";
 import {
   AlertCircle,
   CheckCircle2,
   Clock,
   KeyRound,
-  Loader2,
   LogOut,
   Mail,
   Monitor,
@@ -286,9 +286,8 @@ export function AccountSecurityTab() {
       </div>
 
       {accountQuery.isLoading ? (
-        <div className="backup-panel flex items-center justify-center p-12 text-[0.82rem] text-[var(--backup-muted)]">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          Loading account security...
+        <div className="backup-panel overflow-hidden">
+          <AdminLoadingState variant="table" label="account & security" rows={4} />
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">

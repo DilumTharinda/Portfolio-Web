@@ -19,6 +19,7 @@ export type AdminLayoutProps = {
   theme: string;
   onToggleTheme?: () => void;
   ownerName: string;
+  ownerEmail?: string | null;
   ownerAvatarUrl?: string | null;
   onSignOut: () => void;
   children: ReactNode;
@@ -40,6 +41,7 @@ export function AdminLayout({
   theme,
   onToggleTheme,
   ownerName,
+  ownerEmail,
   ownerAvatarUrl,
   onSignOut,
   children,
@@ -93,9 +95,12 @@ export function AdminLayout({
             onSearchQueryChange("");
           }}
           onNotificationNavigate={onNotificationNavigate}
+          onSelectSection={onSelectSection}
+          onSignOut={onSignOut}
           theme={theme}
           onToggleTheme={onToggleTheme}
           ownerName={ownerName}
+          ownerEmail={ownerEmail}
           ownerAvatarUrl={ownerAvatarUrl}
         />
 
