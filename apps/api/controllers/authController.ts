@@ -695,11 +695,85 @@ export const authRouter = router({
       return { success: true, user: toSafeUser(updated) };
     }),
 
+  requestPasswordChangeOtp: adminProcedure
+    .input(
+      z.object({
+        currentPassword: z.string().min(1, "Current password is required").max(256),
+        newPassword: z.string().min(8, "New password must be at least 8 characters").max(128),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
+      const db = await getDb();
+      const user = ctx.user!;
+
+      if (user.passwordHash) {
+        const ok = await verifyPassword(input.currentPassword, user.passwordHash);
+        if (!ok) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
+        }
+      }
+
+      const otpDestination = (user.otpEmail?.trim() || user.email || "").trim();
+      if (!otpDestination || !getPortfolioEmailConfig().configured) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Email delivery is not configured to send a verification code.",
+        });
+      }
+
+      const challengeId = crypto.randomUUID();
+      const code = generateOtpCode();
+      const otpHash = hashOtpCode(code, challengeId);
+      const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
+
+      await db
+        .update(users)
+        .set({
+          pendingOtpHash: otpHash,
+          pendingOtpExpiresAt: expiresAt,
+          pendingOtpPurpose: "change_password",
+          pendingOtpAttempts: 0,
+          pendingOtpChallengeId: challengeId,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(users.id, user.id));
+
+      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+      const uaSummary = summarizeUserAgent(
+        ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
+      );
+
+      const sent = await sendLoginOtpEmail({
+        to: otpDestination,
+        ownerName: user.name || "Admin",
+        code,
+        purpose: "change_password",
+        ip,
+        deviceSummary: uaSummary,
+      });
+
+      if (!sent.sent) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Unable to send verification code right now.",
+        });
+      }
+
+      return {
+        success: true,
+        challengeId,
+        maskedEmail: maskEmailAddress(otpDestination),
+      };
+    }),
+
   changePassword: adminProcedure
     .input(
       z.object({
         currentPassword: z.string().min(1, "Current password is required").max(256),
         newPassword: z.string().min(8, "New password must be at least 8 characters").max(128),
+        challengeId: z.string().min(8).max(64),
+        code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit verification code"),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -713,6 +787,31 @@ export const authRouter = router({
         }
       }
 
+      if (
+        !user.pendingOtpHash ||
+        !user.pendingOtpExpiresAt ||
+        user.pendingOtpPurpose !== "change_password" ||
+        user.pendingOtpChallengeId !== input.challengeId
+      ) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Verification code expired. Please request a new code." });
+      }
+
+      if (new Date(user.pendingOtpExpiresAt).getTime() < Date.now()) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Verification code expired. Please request a new code." });
+      }
+
+      if ((user.pendingOtpAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many invalid attempts. Request a new code." });
+      }
+
+      if (!verifyOtpCode(input.code, input.challengeId, user.pendingOtpHash)) {
+        await db
+          .update(users)
+          .set({ pendingOtpAttempts: (user.pendingOtpAttempts ?? 0) + 1 })
+          .where(eq(users.id, user.id));
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid verification code." });
+      }
+
       const newHash = await hashPassword(input.newPassword);
       const nextTokenVersion = (user.tokenVersion ?? 0) + 1;
       const nowIso = new Date().toISOString();
@@ -723,6 +822,11 @@ export const authRouter = router({
           .set({
             passwordHash: newHash,
             tokenVersion: nextTokenVersion,
+            pendingOtpHash: null,
+            pendingOtpExpiresAt: null,
+            pendingOtpPurpose: null,
+            pendingOtpAttempts: 0,
+            pendingOtpChallengeId: null,
             updatedAt: nowIso,
           })
           .where(eq(users.id, user.id)),
@@ -742,6 +846,14 @@ export const authRouter = router({
 
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(TRUSTED_DEVICE_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+
+      void createNotification({
+        type: "security",
+        title: "Admin Password Changed",
+        subtitle: "Password updated after Email OTP confirmation",
+        targetSection: "audit",
+        resourceId: "auth:login",
+      });
 
       return { success: true };
     }),

@@ -50,10 +50,13 @@ export function AccountSecurityTab() {
   const [twoFactorPassword, setTwoFactorPassword] = useState("");
   const [pendingTwoFactorState, setPendingTwoFactorState] = useState<boolean | null>(null);
 
-  // Change Password
+  // Change Password + 6-Digit Email OTP Confirmation
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwChallengeId, setPwChallengeId] = useState<string | null>(null);
+  const [pwMaskedEmail, setPwMaskedEmail] = useState("");
+  const [pwOtpCode, setPwOtpCode] = useState("");
 
   useEffect(() => {
     if (!data || detailsInitialized) return;
@@ -73,15 +76,28 @@ export function AccountSecurityTab() {
     onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update account details.")),
   });
 
+  const requestPasswordOtp = trpc.auth.requestPasswordChangeOtp.useMutation({
+    onSuccess: res => {
+      setPwChallengeId(res.challengeId);
+      setPwMaskedEmail(res.maskedEmail);
+      setPwOtpCode("");
+      toast.success(`Verification code sent to ${res.maskedEmail}.`);
+    },
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not send verification code.")),
+  });
+
   const changePassword = trpc.auth.changePassword.useMutation({
     onSuccess: () => {
       toast.success("Password updated. All other sessions have been signed out.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setPwChallengeId(null);
+      setPwMaskedEmail("");
+      setPwOtpCode("");
       void accountQuery.refetch();
     },
-    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update password.")),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Invalid or expired verification code.")),
   });
 
   const updateTwoFactor = trpc.auth.updateTwoFactor.useMutation({
@@ -148,7 +164,7 @@ export function AccountSecurityTab() {
     });
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleRequestPasswordOtp = (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword.length < 8) {
       toast.error("New password must be at least 8 characters.");
@@ -158,7 +174,23 @@ export function AccountSecurityTab() {
       toast.error("New passwords do not match.");
       return;
     }
-    changePassword.mutate({ currentPassword, newPassword });
+    requestPasswordOtp.mutate({ currentPassword, newPassword });
+  };
+
+  const handleConfirmPasswordChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwChallengeId) return;
+    const cleaned = pwOtpCode.replace(/\D/g, "");
+    if (cleaned.length !== 6) {
+      toast.error("Enter the 6-digit verification code.");
+      return;
+    }
+    changePassword.mutate({
+      currentPassword,
+      newPassword,
+      challengeId: pwChallengeId,
+      code: cleaned,
+    });
   };
 
   const handleConfirmTwoFactor = (e: React.FormEvent) => {
@@ -413,7 +445,7 @@ export function AccountSecurityTab() {
 
           {/* RIGHT COLUMN: Change Password + Live Sessions & Devices */}
           <div className="space-y-4 xl:col-span-6">
-            {/* CHANGE PASSWORD CARD */}
+            {/* CHANGE PASSWORD CARD (WITH 6-DIGIT EMAIL OTP CONFIRMATION) */}
             <section className="backup-panel p-5">
               <div className="mb-4 flex items-center gap-2.5 border-b border-[var(--backup-line)] pb-3">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
@@ -422,60 +454,119 @@ export function AccountSecurityTab() {
                 <div>
                   <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Change Password</h3>
                   <p className="text-[0.74rem] text-[var(--backup-muted)]">
-                    Hashed with salted scrypt. Updating your password signs out all other devices.
+                    Requires 6-digit Email OTP confirmation. Signs out all other devices on change.
                   </p>
                 </div>
               </div>
 
-              <form onSubmit={handleChangePassword} className="space-y-3.5">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cur-pass" className="text-[0.78rem]">Current Password</Label>
-                  <Input
-                    id="cur-pass"
-                    type="password"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={e => setCurrentPassword(e.target.value)}
-                    required
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="new-pass" className="text-[0.78rem]">New Password (min 8 characters)</Label>
-                  <Input
-                    id="new-pass"
-                    type="password"
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={e => setNewPassword(e.target.value)}
-                    required
-                    minLength={8}
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirm-pass" className="text-[0.78rem]">Confirm New Password</Label>
-                  <Input
-                    id="confirm-pass"
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={e => setConfirmPassword(e.target.value)}
-                    required
-                    minLength={8}
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
-                  />
-                </div>
-                <div className="flex justify-end pt-1">
-                  <Button
-                    type="submit"
-                    disabled={changePassword.isPending}
-                    className="backup-primary-btn h-8 px-4 text-[0.78rem]"
-                  >
-                    {changePassword.isPending ? "Updating..." : "Update Password"}
-                  </Button>
-                </div>
-              </form>
+              {pwChallengeId ? (
+                <form onSubmit={handleConfirmPasswordChange} className="space-y-3.5">
+                  <div className="rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3 text-[0.76rem] text-[var(--backup-muted)]">
+                    Enter the 6-digit verification code sent to{" "}
+                    <strong className="text-[var(--backup-text)]">{pwMaskedEmail}</strong> to confirm your password change.
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pw-otp-code" className="text-[0.78rem]">6-Digit Verification Code</Label>
+                    <Input
+                      id="pw-otp-code"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pwOtpCode}
+                      onChange={e => setPwOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="000000"
+                      autoFocus
+                      required
+                      disabled={changePassword.isPending}
+                      className="h-11 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-center font-mono text-lg font-bold tracking-[0.4em]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={changePassword.isPending}
+                      onClick={() => {
+                        setPwChallengeId(null);
+                        setPwOtpCode("");
+                      }}
+                      className="backup-outline-btn h-8 px-3 text-[0.76rem]"
+                    >
+                      Cancel
+                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={requestPasswordOtp.isPending || changePassword.isPending}
+                        onClick={() => requestPasswordOtp.mutate({ currentPassword, newPassword })}
+                        className="backup-outline-btn h-8 px-3 text-[0.76rem]"
+                      >
+                        {requestPasswordOtp.isPending ? "Sending..." : "Resend Code"}
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={changePassword.isPending || pwOtpCode.length !== 6}
+                        className="backup-primary-btn h-8 px-4 text-[0.78rem]"
+                      >
+                        {changePassword.isPending ? "Confirming..." : "Confirm Password Change"}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleRequestPasswordOtp} className="space-y-3.5">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cur-pass" className="text-[0.78rem]">Current Password</Label>
+                    <Input
+                      id="cur-pass"
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={e => setCurrentPassword(e.target.value)}
+                      required
+                      disabled={requestPasswordOtp.isPending}
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-pass" className="text-[0.78rem]">New Password (min 8 characters)</Label>
+                    <Input
+                      id="new-pass"
+                      type="password"
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={e => setNewPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      disabled={requestPasswordOtp.isPending}
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="confirm-pass" className="text-[0.78rem]">Confirm New Password</Label>
+                    <Input
+                      id="confirm-pass"
+                      type="password"
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={e => setConfirmPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      disabled={requestPasswordOtp.isPending}
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
+                    />
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      type="submit"
+                      disabled={requestPasswordOtp.isPending}
+                      className="backup-primary-btn h-8 px-4 text-[0.78rem]"
+                    >
+                      {requestPasswordOtp.isPending ? "Sending Code..." : "Send Verification Code"}
+                    </Button>
+                  </div>
+                </form>
+              )}
             </section>
 
             {/* LIVE ACTIVE & INACTIVE SESSIONS CARD */}
