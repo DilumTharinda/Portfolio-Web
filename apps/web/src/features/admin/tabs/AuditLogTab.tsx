@@ -50,7 +50,7 @@ function getSeverityStyle(severity: string) {
   return "bg-emerald-500/10 text-emerald-500";
 }
 
-export function AuditLogPanel({
+export function AuditLogTab({
   focusTarget,
 }: {
   focusTarget?: { resourceId: string; nonce: number } | null;

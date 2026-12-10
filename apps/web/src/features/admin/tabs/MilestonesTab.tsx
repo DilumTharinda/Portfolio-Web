@@ -49,7 +49,7 @@ function formatYear(value?: string | null): string {
   return match ? match[0] : value;
 }
 
-export function SkillsTab() {
+export function MilestonesTab() {
   const [expView, setExpView] = useState<"list" | "form">("list");
 
   const [expSearch, setExpSearch] = useState("");

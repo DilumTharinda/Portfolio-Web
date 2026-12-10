@@ -2,14 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
+import { formatFileSize, isImageFile } from "../utils/formatters";
+import { uploadSignedCloudinaryFile } from "../utils/mediaUpload";
 import { toast } from "sonner";
 import {
   Archive,
@@ -139,16 +134,8 @@ function formatBubbleTime(value: string | Date): string {
   return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${timeStr}`;
 }
 
-function formatFileSize(bytes?: number): string {
-  if (!bytes || bytes <= 0) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function isImageAttachment(att: MessageAttachment): boolean {
-  if (att.contentType?.toLowerCase().startsWith("image/")) return true;
-  return /\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(att.name || att.url);
+  return isImageFile(att.name || att.url, att.contentType);
 }
 
 function getDefaultReplySubject(subject: string): string {
@@ -505,53 +492,21 @@ export function MessagesTab({
           toast.error(`${file.name} exceeds the 10 MB limit`);
           continue;
         }
-        const isImage = file.type.startsWith("image/");
-        const resourceType = isImage ? "image" : "raw";
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("api_key", sig.apiKey);
-        formData.append("timestamp", String(sig.timestamp));
-        formData.append("signature", sig.signature);
-        formData.append("folder", sig.folder);
-
-        const res = await fetch(
-          `https://api.cloudinary.com/v1_1/${sig.cloudName}/${resourceType}/upload`,
-          { method: "POST", body: formData }
-        );
-        if (!res.ok) {
+        try {
+          const uploaded = await uploadSignedCloudinaryFile({
+            file,
+            folder: "message_attachments",
+            signature: sig,
+          });
+          uploadedList.push({
+            name: uploaded.name,
+            url: uploaded.url,
+            contentType: uploaded.contentType,
+            size: uploaded.size,
+          });
+        } catch {
           toast.error(`Failed to upload ${file.name}`);
-          continue;
         }
-        const data = (await res.json()) as {
-          public_id?: string;
-          format?: string;
-          resource_type?: string;
-          secure_url?: string;
-          bytes?: number;
-        };
-        const prefix = `${sig.folder}/`;
-        const relativeId = data.public_id?.startsWith(prefix)
-          ? data.public_id.slice(prefix.length)
-          : data.public_id?.split("/").pop() || file.name;
-        const ext = data.format ? `.${data.format}` : "";
-        const filename =
-          resourceType === "raw"
-            ? relativeId
-            : ext && !relativeId.toLowerCase().endsWith(ext.toLowerCase())
-              ? `${relativeId}${ext}`
-              : relativeId;
-        const rtQuery = resourceType === "raw" ? "?rt=raw" : "";
-        const appUrl = `/media/message_attachments/${filename
-          .split("/")
-          .map(encodeURIComponent)
-          .join("/")}${rtQuery}`;
-
-        uploadedList.push({
-          name: file.name,
-          url: appUrl,
-          contentType: file.type || undefined,
-          size: data.bytes ?? file.size,
-        });
       }
 
       if (uploadedList.length > 0) {
@@ -1149,32 +1104,21 @@ export function MessagesTab({
       </div>
 
       {/* DELETE CONFIRMATION */}
-      <Dialog open={deleteTarget !== null} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
-        <DialogContent className="border-border bg-card text-card-foreground sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete Conversation</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to permanently delete the conversation with{" "}
-              <strong>{deleteTarget?.name}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleteMessage.isPending}
-              onClick={() => {
-                if (deleteTarget) deleteMessage.mutate({ id: deleteTarget.id });
-              }}
-            >
-              {deleteMessage.isPending ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        onOpenChange={open => { if (!open) setDeleteTarget(null); }}
+        title="Delete Conversation"
+        description={
+          <>
+            Are you sure you want to permanently delete the conversation with{" "}
+            <strong>{deleteTarget?.name}</strong>?
+          </>
+        }
+        isPending={deleteMessage.isPending}
+        onConfirm={() => {
+          if (deleteTarget) deleteMessage.mutate({ id: deleteTarget.id });
+        }}
+      />
     </div>
   );
 }
