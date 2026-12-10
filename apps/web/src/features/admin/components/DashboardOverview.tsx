@@ -270,7 +270,7 @@ export function DashboardOverview({
       visits: trafficByDay.get(dateKey) ?? 0,
     };
   });
-  const topTrafficSources = trafficSources.data?.sources.slice(0, 4) ?? [];
+  const topTrafficSources = trafficSources.data?.sources ?? [];
 
   return (
     <div className={`admin-dashboard ${theme === "dark" ? "is-dark" : "is-light"}`}>
@@ -399,22 +399,31 @@ export function DashboardOverview({
                       </ResponsiveContainer>
                     </div>
                     <div className="dashboard-top-sources dashboard-top-sources-list">
-                      <p>Top Sources</p>
-                      {topTrafficSources.length ? topTrafficSources.map(source => (
-                        <div key={`${source.category}-${source.source}`} className="dashboard-source-row">
-                          <span>{source.source}</span><strong>{source.visits.toLocaleString()}</strong>
+                      <p>Top Sources ({topTrafficSources.length})</p>
+                      {topTrafficSources.length ? (
+                        <div className="dashboard-sources-scroll backup-scroll">
+                          {topTrafficSources.map(source => (
+                            <div key={`${source.category}-${source.source}`} className="dashboard-source-row">
+                              <span>{source.source}</span>
+                              <strong className="tabular-nums">{source.visits.toLocaleString()}</strong>
+                            </div>
+                          ))}
                         </div>
-                      )) : <span className="text-muted-foreground">No source attribution available yet.</span>}
+                      ) : (
+                        <span className="text-muted-foreground">No source attribution available yet.</span>
+                      )}
                     </div>
                     {trafficSources.data.campaigns.length > 0 && (
                       <div className="dashboard-top-sources">
                         <p>Top campaigns</p>
-                        {trafficSources.data.campaigns.slice(0, 3).map((campaign, index) => (
-                          <div key={`${campaign.campaign}-${campaign.source}-${index}`} className="dashboard-source-row">
-                            <span className="min-w-0 truncate">{campaign.campaign}</span>
-                            <span className="shrink-0 font-medium tabular-nums">{campaign.visits.toLocaleString()}</span>
-                          </div>
-                        ))}
+                        <div className="dashboard-sources-scroll backup-scroll">
+                          {trafficSources.data.campaigns.map((campaign, index) => (
+                            <div key={`${campaign.campaign}-${campaign.source}-${index}`} className="dashboard-source-row">
+                              <span className="min-w-0 truncate">{campaign.campaign}</span>
+                              <span className="shrink-0 font-medium tabular-nums">{campaign.visits.toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </>
@@ -437,42 +446,80 @@ export function DashboardOverview({
           {latestActivity.length === 0 ? (
             <div className="px-6 pb-6 text-sm text-muted-foreground">No dated portfolio activity to show yet.</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="dashboard-activity-table w-full min-w-[520px]">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>Item</th>
-                    <th>Updated</th>
-                    <th className="text-right">Manage</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {latestActivity.map(item => (
-                    <tr key={item.id} className="border-b border-border/50 last:border-0">
-                      <td className="dashboard-activity-type">
-                        <span>{getActivityIcon(item.type)}</span>
-                        {item.type}
-                      </td>
-                      <td className="max-w-[360px] truncate font-medium">{item.item}</td>
-                      <td className="whitespace-nowrap text-muted-foreground" title={item.timestamp !== undefined ? new Date(item.timestamp).toLocaleString() : undefined}>
-                        {item.timestamp !== undefined ? formatRelativeTime(new Date(item.timestamp).toISOString()) : "Date unavailable"}
-                      </td>
-                      <td className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="dashboard-open-button"
-                          onClick={() => onNavigate(item.section, item.resourceId)}
-                        >
-                          Open
-                        </Button>
-                      </td>
+            <>
+              {/* Desktop / Tablet: aligned monochrome table */}
+              <div className="backup-scroll hidden overflow-x-auto sm:block">
+                <table className="dashboard-activity-table w-full">
+                  <thead>
+                    <tr>
+                      <th className="w-[155px]">Type</th>
+                      <th>Item</th>
+                      <th className="w-[125px]">Updated</th>
+                      <th className="w-[96px] text-right">Manage</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {latestActivity.map(item => (
+                      <tr key={item.id} className="border-b border-border/50 last:border-0">
+                        <td className="dashboard-activity-type">
+                          <div className="inline-flex items-center gap-2 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+                            {getActivityIcon(item.type)}
+                            <span>{item.type}</span>
+                          </div>
+                        </td>
+                        <td className="max-w-[360px] truncate font-medium">{item.item}</td>
+                        <td
+                          className="whitespace-nowrap text-muted-foreground"
+                          title={item.timestamp !== undefined ? new Date(item.timestamp).toLocaleString() : undefined}
+                        >
+                          {item.timestamp !== undefined ? formatRelativeTime(new Date(item.timestamp).toISOString()) : "Date unavailable"}
+                        </td>
+                        <td className="text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="dashboard-open-button"
+                            onClick={() => onNavigate(item.section, item.resourceId)}
+                          >
+                            Open
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile: stacked monochrome activity cards (no horizontal cut-off) */}
+              <div className="divide-y divide-border/60 sm:hidden">
+                {latestActivity.map(item => (
+                  <div key={item.id} className="flex flex-col gap-2 py-3 first:pt-2 last:pb-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-muted/50 px-2 py-0.5 text-[0.7rem] font-medium text-foreground [&>svg]:h-3.5 [&>svg]:w-3.5">
+                        {getActivityIcon(item.type)}
+                        <span>{item.type}</span>
+                      </span>
+                      <span className="shrink-0 text-[0.7rem] text-muted-foreground">
+                        {item.timestamp !== undefined ? formatRelativeTime(new Date(item.timestamp).toISOString()) : "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 flex-1 line-clamp-2 text-[0.78rem] font-medium leading-snug text-foreground">
+                        {item.item}
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="dashboard-open-button shrink-0"
+                        onClick={() => onNavigate(item.section, item.resourceId)}
+                      >
+                        Open
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

@@ -1246,18 +1246,31 @@ html:not(.dark) .admin-panel .admin-sidebar .bg-background\/70 {
 }
 
 .dashboard-top-sources {
+  display: flex;
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
   border-top: 1px solid var(--dashboard-line);
-  margin-top: 0.4rem;
-  padding: 0.5rem 0 0;
+  margin-top: 0.45rem;
+  padding: 0.45rem 0 0;
 }
 
 .dashboard-top-sources > p {
-  margin: 0 0 0.5rem;
+  flex: none;
+  margin: 0 0 0.3rem;
   color: var(--dashboard-muted);
   font-size: 0.6875rem;
   font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.dashboard-sources-scroll {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow-y: auto;
+  padding-right: 0.6rem;
 }
 
 .dashboard-source-row {
@@ -1267,9 +1280,13 @@ html:not(.dark) .admin-panel .admin-sidebar .bg-background\/70 {
   justify-content: space-between;
   gap: 0.5rem;
   border-bottom: 1px solid color-mix(in srgb, var(--dashboard-line) 72%, transparent);
-  padding: 0.35rem 0;
+  padding: 0.32rem 0;
   color: var(--dashboard-text);
   font-size: 0.75rem;
+}
+
+.dashboard-source-row:last-child {
+  border-bottom: 0;
 }
 
 .dashboard-source-row > span {
@@ -1349,17 +1366,25 @@ html:not(.dark) .admin-panel .admin-sidebar .bg-background\/70 {
 }
 
 .dashboard-activity-table th {
-  height: 1.75rem;
+  height: 2rem;
   padding: 0 0.75rem;
   text-align: left;
+  vertical-align: middle;
+  letter-spacing: 0.04em;
 }
 
 .dashboard-activity-table td {
-  height: 1.75rem;
+  height: 2.35rem;
   border-bottom: 1px solid color-mix(in srgb, var(--dashboard-line) 78%, transparent);
-  padding: 0.1rem 0.75rem;
+  padding: 0.3rem 0.75rem;
   font-size: 0.75rem;
-  line-height: 1.1rem;
+  line-height: 1.15rem;
+  vertical-align: middle;
+}
+
+.dashboard-activity-table th:last-child,
+.dashboard-activity-table td:last-child {
+  text-align: right;
 }
 
 .dashboard-activity-type {
@@ -1368,7 +1393,10 @@ html:not(.dark) .admin-panel .admin-sidebar .bg-background\/70 {
 
 .dashboard-activity-type > span {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 1.35rem;
+  height: 1.35rem;
   margin-right: 0.5rem;
   vertical-align: middle;
 }
@@ -1769,8 +1797,9 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
 }
 
 .admin-dashboard .dashboard-traffic-chart {
-  min-height: 6rem;
-  flex: 1;
+  height: 6.75rem;
+  min-height: 6.75rem;
+  flex: 0 0 auto;
 }
 
 .admin-dashboard .dashboard-latest-panel {
@@ -1783,11 +1812,13 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
 .admin-dashboard .dashboard-latest-content {
   min-height: 0;
   flex: 1;
+  padding-bottom: 0.35rem;
 }
 
 .admin-dashboard .dashboard-latest-content > div {
   height: 100%;
   overflow: auto;
+  padding-right: 0.25rem;
 }
 
 .admin-panel .admin-dashboard {
@@ -1813,8 +1844,8 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
     display: block;
     height: auto;
     min-height: 100dvh;
-    padding-top: 6rem;
-    padding-bottom: 0.75rem;
+    padding-top: 4.5rem;
+    padding-bottom: 1.75rem;
   }
 
   .admin-dashboard-main > [data-slot="tabs"],
@@ -1983,15 +2014,29 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
   }
 
   .admin-dashboard .dashboard-traffic-chart {
-    height: 7rem;
-    min-height: 7rem;
+    height: 8.5rem;
+    min-height: 8.5rem;
     flex: none;
+  }
+
+  .admin-dashboard .dashboard-top-sources {
+    flex: none;
+  }
+
+  .admin-dashboard .dashboard-sources-scroll {
+    flex: none;
+    max-height: 7.5rem;
+  }
+
+  .admin-dashboard .dashboard-latest-content {
+    padding-inline: 0.625rem;
+    padding-bottom: 0.5rem;
   }
 
   .admin-dashboard .dashboard-latest-content > div {
     height: auto;
-    max-height: 19rem;
-    overflow: auto;
+    max-height: none;
+    overflow: visible;
   }
 
   .admin-dashboard .dashboard-activity-table th,
