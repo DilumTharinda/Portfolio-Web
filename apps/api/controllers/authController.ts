@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
+import type { Request, Response } from "express";
 import { z } from "zod";
-import { users, type User } from "../../../drizzle/schema";
+import { users, userSessions, type User } from "../../../drizzle/schema";
 import { getSessionCookieOptions } from "../middleware/cookies";
 import { adminProcedure, publicProcedure, router } from "../middleware/auth";
 import { assertRateLimit, resetRateLimit } from "../middleware/security";
@@ -21,6 +22,7 @@ import {
 import {
   createSessionToken,
   createTrustedDeviceToken,
+  getSessionIdFromRequest,
   SEVEN_DAYS_MS,
   TRUSTED_DEVICE_COOKIE_NAME,
   verifyTrustedDeviceCookie,
@@ -36,6 +38,15 @@ const LOGIN_LIMIT = { name: "admin-login", max: 5, windowMs: 15 * 60 * 1000 };
 const OTP_VERIFY_LIMIT = { name: "admin-otp-verify", max: 10, windowMs: 15 * 60 * 1000 };
 const OTP_RESEND_LIMIT = { name: "admin-otp-resend", max: 4, windowMs: 5 * 60 * 1000 };
 const RESET_LIMIT = { name: "admin-password-reset", max: 5, windowMs: 15 * 60 * 1000 };
+
+// Dummy hash used to equalize timing when a submitted email does not exist
+const DUMMY_PASSWORD_HASH =
+  "scrypt$00112233445566778899aabbccddeeff$" + "00".repeat(64);
+
+function cleanIpAddress(raw?: string): string {
+  if (!raw) return "Unknown";
+  return raw.replace(/^::ffff:/i, "").trim() || "Unknown";
+}
 
 function summarizeUserAgent(raw?: string): string {
   if (!raw) return "Unknown browser";
@@ -78,111 +89,61 @@ function toSafeUser(user: User | null | undefined) {
   };
 }
 
+async function createAndIssueSession(params: {
+  db: Awaited<ReturnType<typeof getDb>>;
+  user: User;
+  req: Request;
+  res: Response;
+  tokenVersion?: number;
+}) {
+  const sessionId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const expiresAtIso = new Date(Date.now() + ADMIN_SESSION_MS).toISOString();
+  const ip = cleanIpAddress(params.req.ip || params.req.socket?.remoteAddress);
+  const deviceLabel = summarizeUserAgent(
+    params.req.headers["user-agent"] ? String(params.req.headers["user-agent"]) : undefined
+  );
+
+  await params.db.insert(userSessions).values({
+    id: sessionId,
+    userId: params.user.id,
+    deviceLabel,
+    ipAddress: ip,
+    status: "active",
+    createdAt: nowIso,
+    lastSeenAt: nowIso,
+    expiresAt: expiresAtIso,
+  });
+
+  const sessionToken = await createSessionToken(params.user.openId, {
+    name: params.user.name || "Admin",
+    expiresInMs: ADMIN_SESSION_MS,
+    tokenVersion: params.tokenVersion ?? params.user.tokenVersion ?? 0,
+    sessionId,
+  });
+
+  const cookieOptions = getSessionCookieOptions(params.req);
+  params.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
+
+  return { sessionId, ip, deviceLabel };
+}
+
 export const authRouter = router({
   me: publicProcedure.query(opts => toSafeUser(opts.ctx.user)),
 
-  getAuthState: publicProcedure.query(async () => {
-    const db = await getDb();
-    const [admin] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.role, "admin"), isNotNull(users.passwordHash)))
-      .limit(1);
-    return {
-      needsSetup: !admin,
-      emailConfigured: getPortfolioEmailConfig().configured,
-    };
-  }),
-
-  setupFirstAdmin: publicProcedure
-    .input(
-      z.object({
-        name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
-        email: z.string().trim().email("Enter a valid email address").max(320),
-        password: z.string().min(8, "Password must be at least 8 characters").max(128),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      const [existing] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.role, "admin"), isNotNull(users.passwordHash)))
-        .limit(1);
-
-      if (existing) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "An owner admin account is already configured. Please sign in.",
-        });
+  logout: publicProcedure.mutation(async ({ ctx }) => {
+    const sessionId = await getSessionIdFromRequest(ctx.req);
+    if (sessionId) {
+      try {
+        const db = await getDb();
+        await db
+          .update(userSessions)
+          .set({ status: "revoked", revokedAt: new Date().toISOString() })
+          .where(eq(userSessions.id, sessionId));
+      } catch {
+        // Never block logout on DB errors
       }
-
-      const normalizedEmail = input.email.toLowerCase();
-      const passwordHash = await hashPassword(input.password);
-      const nowIso = new Date().toISOString();
-
-      // Upgrade any legacy passwordless admin row if present, otherwise create a fresh Owner row
-      const [legacyAdmin] = await db
-        .select()
-        .from(users)
-        .where(eq(users.role, "admin"))
-        .limit(1);
-
-      let adminUser: User;
-      if (legacyAdmin) {
-        const [updated] = await db
-          .update(users)
-          .set({
-            name: input.name,
-            email: normalizedEmail,
-            passwordHash,
-            twoFactorEnabled: true,
-            loginMethod: "password",
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            updatedAt: nowIso,
-            lastSignedIn: nowIso,
-          })
-          .where(eq(users.id, legacyAdmin.id))
-          .returning();
-        adminUser = updated;
-      } else {
-        const openId = `owner-${crypto.randomUUID().slice(0, 12)}`;
-        const [created] = await db
-          .insert(users)
-          .values({
-            openId,
-            name: input.name,
-            email: normalizedEmail,
-            passwordHash,
-            twoFactorEnabled: true,
-            loginMethod: "password",
-            role: "admin",
-            tokenVersion: 0,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-            lastSignedIn: nowIso,
-          })
-          .returning();
-        adminUser = created;
-      }
-
-      const sessionToken = await createSessionToken(adminUser.openId, {
-        name: adminUser.name || "Admin",
-        expiresInMs: ADMIN_SESSION_MS,
-        tokenVersion: adminUser.tokenVersion ?? 0,
-      });
-
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
-
-      return {
-        success: true,
-        user: toSafeUser(adminUser),
-      };
-    }),
-
-  logout: publicProcedure.mutation(({ ctx }) => {
+    }
     const cookieOptions = getSessionCookieOptions(ctx.req);
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
@@ -199,7 +160,7 @@ export const authRouter = router({
       assertRateLimit(ctx.req, LOGIN_LIMIT.name, LOGIN_LIMIT.max, LOGIN_LIMIT.windowMs);
       const db = await getDb();
       const normalizedEmail = input.email.toLowerCase();
-      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
+      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
       const uaSummary = summarizeUserAgent(
         ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
       );
@@ -211,23 +172,23 @@ export const authRouter = router({
         .limit(1);
 
       if (!admin || !admin.passwordHash) {
+        // Constant-time dummy verify to prevent timing-based email enumeration
+        await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
         void createNotification({
           type: "security",
           title: "Failed Admin Login Attempt",
-          subtitle: `Blocked login for ${normalizedEmail} from ${ip}`,
+          subtitle: `Blocked login from ${ip}`,
           body: `${uaSummary} (${ip})`,
           targetSection: "audit",
           resourceId: "auth:failed",
         });
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid email or password" });
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid email or password." });
       }
 
-      // Check temporary account lockout
       if (admin.lockedUntil && new Date(admin.lockedUntil).getTime() > Date.now()) {
-        const minsLeft = Math.max(1, Math.ceil((new Date(admin.lockedUntil).getTime() - Date.now()) / 60_000));
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
-          message: `Account temporarily locked due to repeated failed attempts. Try again in ${minsLeft} minute${minsLeft === 1 ? "" : "s"}.`,
+          message: "Too many failed attempts. Please try again later.",
         });
       }
 
@@ -256,14 +217,13 @@ export const authRouter = router({
         throw new TRPCError({
           code: shouldLock ? "TOO_MANY_REQUESTS" : "UNAUTHORIZED",
           message: shouldLock
-            ? "Too many failed attempts. Account locked for 15 minutes."
-            : "Invalid email or password",
+            ? "Too many failed attempts. Please try again later."
+            : "Invalid email or password.",
         });
       }
 
       resetRateLimit(ctx.req, LOGIN_LIMIT.name);
 
-      // Determine whether Email OTP 2FA is required
       const emailConfigured = getPortfolioEmailConfig().configured;
       const isTrusted = await verifyTrustedDeviceCookie(ctx.req, admin.openId, admin.tokenVersion ?? 0);
       const otpDestination = (admin.otpEmail?.trim() || admin.email || "").trim();
@@ -301,7 +261,7 @@ export const authRouter = router({
         if (!sent.sent) {
           throw new TRPCError({
             code: "INTERNAL_SERVER_ERROR",
-            message: sent.error || "Could not send verification email. Check your SMTP settings.",
+            message: "Unable to send verification code right now. Please try again.",
           });
         }
 
@@ -312,7 +272,6 @@ export const authRouter = router({
         };
       }
 
-      // Trusted device or 2FA disabled -> mint session immediately
       const nowIso = new Date().toISOString();
       const [updatedAdmin] = await db
         .update(users)
@@ -325,14 +284,7 @@ export const authRouter = router({
         .where(eq(users.id, admin.id))
         .returning();
 
-      const sessionToken = await createSessionToken(updatedAdmin.openId, {
-        name: updatedAdmin.name || "Admin",
-        expiresInMs: ADMIN_SESSION_MS,
-        tokenVersion: updatedAdmin.tokenVersion ?? 0,
-      });
-
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
+      await createAndIssueSession({ db, user: updatedAdmin, req: ctx.req, res: ctx.res });
 
       void createNotification({
         type: "security",
@@ -374,7 +326,7 @@ export const authRouter = router({
         .limit(1);
 
       if (!admin || !admin.pendingOtpHash || !admin.pendingOtpExpiresAt) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Verification session expired. Please sign in again." });
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Verification code expired. Please sign in again." });
       }
 
       if (new Date(admin.pendingOtpExpiresAt).getTime() < Date.now()) {
@@ -392,7 +344,7 @@ export const authRouter = router({
       }
 
       if ((admin.pendingOtpAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
-        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many invalid codes. Please sign in again." });
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many invalid attempts. Please sign in again." });
       }
 
       const valid = verifyOtpCode(input.code, input.challengeId, admin.pendingOtpHash);
@@ -401,7 +353,7 @@ export const authRouter = router({
           .update(users)
           .set({ pendingOtpAttempts: (admin.pendingOtpAttempts ?? 0) + 1 })
           .where(eq(users.id, admin.id));
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid verification code. Please try again." });
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid verification code." });
       }
 
       resetRateLimit(ctx.req, OTP_VERIFY_LIMIT.name);
@@ -420,16 +372,15 @@ export const authRouter = router({
         .where(eq(users.id, admin.id))
         .returning();
 
-      const sessionToken = await createSessionToken(updatedAdmin.openId, {
-        name: updatedAdmin.name || "Admin",
-        expiresInMs: ADMIN_SESSION_MS,
-        tokenVersion: updatedAdmin.tokenVersion ?? 0,
+      const { ip, deviceLabel } = await createAndIssueSession({
+        db,
+        user: updatedAdmin,
+        req: ctx.req,
+        res: ctx.res,
       });
 
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
-
       if (input.trustDevice) {
+        const cookieOptions = getSessionCookieOptions(ctx.req);
         const trustedToken = await createTrustedDeviceToken(updatedAdmin.openId, updatedAdmin.tokenVersion ?? 0);
         ctx.res.cookie(TRUSTED_DEVICE_COOKIE_NAME, trustedToken, {
           ...cookieOptions,
@@ -437,15 +388,11 @@ export const authRouter = router({
         });
       }
 
-      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
-      const uaSummary = summarizeUserAgent(
-        ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
-      );
       void createNotification({
         type: "security",
         title: "Security Alert: Owner Session",
         subtitle: `Verified 2FA sign-in from ${ip}`,
-        body: `${uaSummary} (${ip})`,
+        body: `${deviceLabel} (${ip})`,
         targetSection: "audit",
         resourceId: "auth:login",
       });
@@ -480,7 +427,7 @@ export const authRouter = router({
 
       const otpDestination = (admin.otpEmail?.trim() || admin.email || "").trim();
       if (!otpDestination) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "No email configured for OTP delivery." });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Could not resend verification code." });
       }
 
       const code = generateOtpCode();
@@ -497,7 +444,7 @@ export const authRouter = router({
         })
         .where(eq(users.id, admin.id));
 
-      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
+      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
       const uaSummary = summarizeUserAgent(
         ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
       );
@@ -514,7 +461,7 @@ export const authRouter = router({
       if (!sent.sent) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
-          message: sent.error || "Could not resend verification email.",
+          message: "Unable to resend verification code right now.",
         });
       }
 
@@ -557,7 +504,7 @@ export const authRouter = router({
             })
             .where(eq(users.id, admin.id));
 
-          const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
+          const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
           const uaSummary = summarizeUserAgent(
             ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
           );
@@ -572,10 +519,9 @@ export const authRouter = router({
         }
       }
 
-      // Always return generic success to avoid email enumeration
       return {
         success: true,
-        message: "If an owner account matches that email, a 6-digit reset code has been sent.",
+        message: "If an account matches that email, a 6-digit reset code has been sent.",
       };
     }),
 
@@ -628,27 +574,34 @@ export const authRouter = router({
 
       const newHash = await hashPassword(input.newPassword);
       const nextTokenVersion = (admin.tokenVersion ?? 0) + 1;
+      const nowIso = new Date().toISOString();
 
-      await db
-        .update(users)
-        .set({
-          passwordHash: newHash,
-          tokenVersion: nextTokenVersion,
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-          pendingOtpHash: null,
-          pendingOtpExpiresAt: null,
-          pendingOtpPurpose: null,
-          pendingOtpAttempts: 0,
-          pendingOtpChallengeId: null,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(users.id, admin.id));
+      await Promise.all([
+        db
+          .update(users)
+          .set({
+            passwordHash: newHash,
+            tokenVersion: nextTokenVersion,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            pendingOtpHash: null,
+            pendingOtpExpiresAt: null,
+            pendingOtpPurpose: null,
+            pendingOtpAttempts: 0,
+            pendingOtpChallengeId: null,
+            updatedAt: nowIso,
+          })
+          .where(eq(users.id, admin.id)),
+        db
+          .update(userSessions)
+          .set({ status: "revoked", revokedAt: nowIso })
+          .where(and(eq(userSessions.userId, admin.id), eq(userSessions.status, "active"))),
+      ]);
 
       void createNotification({
         type: "security",
         title: "Admin Password Reset Completed",
-        subtitle: `All previous sessions were signed out`,
+        subtitle: "All previous sessions were signed out",
         targetSection: "audit",
         resourceId: "auth:login",
       });
@@ -659,8 +612,35 @@ export const authRouter = router({
   // --- ADMIN ACCOUNT & SECURITY MANAGEMENT ---
 
   getAccountSecurity: adminProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
     const user = ctx.user!;
-    const hasTrustedDevice = await verifyTrustedDeviceCookie(ctx.req, user.openId, user.tokenVersion ?? 0);
+    const [hasTrustedDevice, currentSessionId, rawSessions] = await Promise.all([
+      verifyTrustedDeviceCookie(ctx.req, user.openId, user.tokenVersion ?? 0),
+      getSessionIdFromRequest(ctx.req),
+      db
+        .select()
+        .from(userSessions)
+        .where(eq(userSessions.userId, user.id))
+        .orderBy(desc(userSessions.lastSeenAt))
+        .limit(15),
+    ]);
+
+    const nowMs = Date.now();
+    const sessions = rawSessions.map(s => {
+      const expired = new Date(s.expiresAt).getTime() <= nowMs;
+      const isActive = s.status === "active" && !expired;
+      return {
+        id: s.id,
+        deviceLabel: s.deviceLabel,
+        ipAddress: cleanIpAddress(s.ipAddress),
+        status: isActive ? ("active" as const) : ("inactive" as const),
+        createdAt: s.createdAt,
+        lastSeenAt: s.lastSeenAt,
+        revokedAt: s.revokedAt,
+        isCurrent: Boolean(currentSessionId && s.id === currentSessionId),
+      };
+    });
+
     return {
       name: user.name || "",
       email: user.email || "",
@@ -671,6 +651,7 @@ export const authRouter = router({
       hasTrustedDevice,
       emailConfigured: getPortfolioEmailConfig().configured,
       effectiveOtpEmail: user.otpEmail?.trim() || user.email || "",
+      sessions,
     };
   }),
 
@@ -734,24 +715,32 @@ export const authRouter = router({
 
       const newHash = await hashPassword(input.newPassword);
       const nextTokenVersion = (user.tokenVersion ?? 0) + 1;
+      const nowIso = new Date().toISOString();
 
-      await db
-        .update(users)
-        .set({
-          passwordHash: newHash,
-          tokenVersion: nextTokenVersion,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(users.id, user.id));
+      await Promise.all([
+        db
+          .update(users)
+          .set({
+            passwordHash: newHash,
+            tokenVersion: nextTokenVersion,
+            updatedAt: nowIso,
+          })
+          .where(eq(users.id, user.id)),
+        db
+          .update(userSessions)
+          .set({ status: "revoked", revokedAt: nowIso })
+          .where(and(eq(userSessions.userId, user.id), eq(userSessions.status, "active"))),
+      ]);
 
-      // Re-mint current session so the owner stays logged in while all other devices are revoked
-      const sessionToken = await createSessionToken(user.openId, {
-        name: user.name || "Admin",
-        expiresInMs: ADMIN_SESSION_MS,
+      await createAndIssueSession({
+        db,
+        user,
+        req: ctx.req,
+        res: ctx.res,
         tokenVersion: nextTokenVersion,
       });
+
       const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
       ctx.res.clearCookie(TRUSTED_DEVICE_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
 
       return { success: true };
@@ -786,18 +775,41 @@ export const authRouter = router({
       return { success: true, twoFactorEnabled: input.enabled };
     }),
 
+  revokeSession: adminProcedure
+    .input(z.object({ sessionId: z.string().min(8).max(64) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      const user = ctx.user!;
+      const currentSessionId = await getSessionIdFromRequest(ctx.req);
+
+      await db
+        .update(userSessions)
+        .set({ status: "revoked", revokedAt: new Date().toISOString() })
+        .where(and(eq(userSessions.id, input.sessionId), eq(userSessions.userId, user.id)));
+
+      if (currentSessionId && currentSessionId === input.sessionId) {
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+        return { success: true, signedOutCurrent: true };
+      }
+
+      return { success: true, signedOutCurrent: false };
+    }),
+
   revokeAllSessions: adminProcedure
     .input(z.object({ keepCurrentSession: z.boolean().default(true) }).optional())
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       const user = ctx.user!;
       const nextTokenVersion = (user.tokenVersion ?? 0) + 1;
+      const nowIso = new Date().toISOString();
+      const currentSessionId = await getSessionIdFromRequest(ctx.req);
 
       await db
         .update(users)
         .set({
           tokenVersion: nextTokenVersion,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
         })
         .where(eq(users.id, user.id));
 
@@ -805,13 +817,42 @@ export const authRouter = router({
       ctx.res.clearCookie(TRUSTED_DEVICE_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
 
       if (input?.keepCurrentSession !== false) {
-        const sessionToken = await createSessionToken(user.openId, {
-          name: user.name || "Admin",
-          expiresInMs: ADMIN_SESSION_MS,
-          tokenVersion: nextTokenVersion,
-        });
-        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
+        if (currentSessionId) {
+          await db
+            .update(userSessions)
+            .set({ status: "revoked", revokedAt: nowIso })
+            .where(
+              and(
+                eq(userSessions.userId, user.id),
+                eq(userSessions.status, "active"),
+                ne(userSessions.id, currentSessionId)
+              )
+            );
+          const sessionToken = await createSessionToken(user.openId, {
+            name: user.name || "Admin",
+            expiresInMs: ADMIN_SESSION_MS,
+            tokenVersion: nextTokenVersion,
+            sessionId: currentSessionId,
+          });
+          ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
+        } else {
+          await db
+            .update(userSessions)
+            .set({ status: "revoked", revokedAt: nowIso })
+            .where(and(eq(userSessions.userId, user.id), eq(userSessions.status, "active")));
+          await createAndIssueSession({
+            db,
+            user,
+            req: ctx.req,
+            res: ctx.res,
+            tokenVersion: nextTokenVersion,
+          });
+        }
       } else {
+        await db
+          .update(userSessions)
+          .set({ status: "revoked", revokedAt: nowIso })
+          .where(and(eq(userSessions.userId, user.id), eq(userSessions.status, "active")));
         ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       }
 

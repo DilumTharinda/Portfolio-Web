@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { Badge } from "@/components/ui/badge";
 import {
   Activity, AlertCircle, ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
@@ -125,7 +126,7 @@ export function AuditLogTab({
       void logs.refetch();
     },
     onError: (err) => {
-      toast.error(`Could not update retention policy: ${err.message}`);
+      toast.error(getFriendlyErrorMessage(err, "Could not update retention policy."));
     },
   });
   const currentRetention: RetentionPolicy = retentionQuery.data?.policy ?? "never";
@@ -185,7 +186,7 @@ export function AuditLogTab({
       URL.revokeObjectURL(blobUrl);
       toast.success(`Audit report downloaded (${format.toUpperCase()})`);
     } catch (error) {
-      toast.error(`Could not download audit report: ${error instanceof Error ? error.message : "Unknown error"}`);
+      toast.error(getFriendlyErrorMessage(error, "Could not download audit report."));
     }
   };
 

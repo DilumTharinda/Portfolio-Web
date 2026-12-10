@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatRelativeTime } from "../utils/formatters";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -13,18 +15,28 @@ import {
   Loader2,
   LogOut,
   Mail,
+  Monitor,
   Shield,
   ShieldCheck,
   ShieldOff,
   Smartphone,
   UserRound,
+  XCircle,
 } from "lucide-react";
+
+function isMobileDeviceLabel(label: string): boolean {
+  return /android|ios|iphone|ipad/i.test(label);
+}
 
 export function AccountSecurityTab() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
 
-  const accountQuery = trpc.auth.getAccountSecurity.useQuery();
+  // Live auto-refresh every 5 seconds so active/inactive sessions update automatically
+  const accountQuery = trpc.auth.getAccountSecurity.useQuery(undefined, {
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false,
+  });
   const data = accountQuery.data;
 
   // Owner Account details
@@ -32,6 +44,7 @@ export function AccountSecurityTab() {
   const [email, setEmail] = useState("");
   const [otpEmail, setOtpEmail] = useState("");
   const [emailChangePassword, setEmailChangePassword] = useState("");
+  const [detailsInitialized, setDetailsInitialized] = useState(false);
 
   // 2FA toggle confirmation
   const [twoFactorPassword, setTwoFactorPassword] = useState("");
@@ -43,20 +56,21 @@ export function AccountSecurityTab() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
-    if (!data) return;
+    if (!data || detailsInitialized) return;
     setName(data.name);
     setEmail(data.email);
     setOtpEmail(data.otpEmail);
-  }, [data]);
+    setDetailsInitialized(true);
+  }, [data, detailsInitialized]);
 
   const updateAccount = trpc.auth.updateAccountDetails.useMutation({
     onSuccess: res => {
-      toast.success("Owner account details updated");
+      toast.success("Owner account details updated.");
       setEmailChangePassword("");
       if (res.user) utils.auth.me.setData(undefined, res.user);
       void accountQuery.refetch();
     },
-    onError: err => toast.error(err.message || "Could not update account details"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update account details.")),
   });
 
   const changePassword = trpc.auth.changePassword.useMutation({
@@ -67,47 +81,63 @@ export function AccountSecurityTab() {
       setConfirmPassword("");
       void accountQuery.refetch();
     },
-    onError: err => toast.error(err.message || "Could not change password"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update password.")),
   });
 
   const updateTwoFactor = trpc.auth.updateTwoFactor.useMutation({
     onSuccess: res => {
-      toast.success(res.twoFactorEnabled ? "Email OTP 2FA enabled" : "Email OTP 2FA disabled");
+      toast.success(res.twoFactorEnabled ? "Email OTP 2FA enabled." : "Email OTP 2FA disabled.");
       setTwoFactorPassword("");
       setPendingTwoFactorState(null);
       void accountQuery.refetch();
     },
-    onError: err => toast.error(err.message || "Could not update 2FA setting"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update 2FA setting.")),
+  });
+
+  const revokeOneSession = trpc.auth.revokeSession.useMutation({
+    onSuccess: res => {
+      if (res.signedOutCurrent) {
+        utils.auth.me.setData(undefined, null);
+        toast.success("Current session signed out.");
+        setLocation("/login");
+        return;
+      }
+      toast.success("Session revoked immediately.");
+      void accountQuery.refetch();
+    },
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not revoke session.")),
   });
 
   const revokeSessions = trpc.auth.revokeAllSessions.useMutation({
     onSuccess: (_res, vars) => {
       if (vars?.keepCurrentSession === false) {
         utils.auth.me.setData(undefined, null);
-        toast.success("Signed out from all devices");
+        toast.success("Signed out from all devices.");
         setLocation("/login");
       } else {
-        toast.success("All other sessions and 7-day trusted devices have been revoked");
+        toast.success("All other sessions and trusted devices have been revoked.");
         void accountQuery.refetch();
       }
     },
-    onError: err => toast.error(err.message || "Could not revoke sessions"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not revoke sessions.")),
   });
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       utils.auth.me.setData(undefined, null);
-      toast.success("Signed out");
+      toast.success("Signed out.");
       setLocation("/login");
     },
   });
 
   const emailChanged = Boolean(data && email.trim().toLowerCase() !== data.email.trim().toLowerCase());
+  const sessions = data?.sessions ?? [];
+  const activeSessionsCount = sessions.filter(s => s.status === "active").length;
 
   const handleSaveAccount = (e: React.FormEvent) => {
     e.preventDefault();
     if (emailChanged && !emailChangePassword) {
-      toast.error("Enter your current password to change your login email");
+      toast.error("Enter your current password to change your login email.");
       return;
     }
     updateAccount.mutate({
@@ -121,11 +151,11 @@ export function AccountSecurityTab() {
   const handleChangePassword = (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters");
+      toast.error("New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match");
+      toast.error("New passwords do not match.");
       return;
     }
     changePassword.mutate({ currentPassword, newPassword });
@@ -150,7 +180,7 @@ export function AccountSecurityTab() {
           </span>
           <div className="min-w-0">
             <h2>Account &amp; Security</h2>
-            <p>Manage your owner login credentials, 6-digit Email OTP verification, and active sessions.</p>
+            <p>Manage your owner credentials, 6-digit Email OTP verification, and live device sessions.</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -198,7 +228,7 @@ export function AccountSecurityTab() {
                 <div>
                   <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Owner Account</h3>
                   <p className="text-[0.74rem] text-[var(--backup-muted)]">
-                    Stored securely in the protected users table (never exported in backups).
+                    Stored securely in the protected users table (excluded from backups).
                   </p>
                 </div>
               </div>
@@ -299,7 +329,7 @@ export function AccountSecurityTab() {
                 <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3 text-[0.76rem] text-[var(--backup-muted)]">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--backup-text)]" />
                   <span>
-                    Configure <code>PORTFOLIO_SMTP_USER</code> and <code>PORTFOLIO_SMTP_PASS</code> so OTP verification emails can be delivered.
+                    Configure portfolio email credentials so OTP verification emails can be delivered.
                   </span>
                 </div>
               )}
@@ -381,7 +411,7 @@ export function AccountSecurityTab() {
             </section>
           </div>
 
-          {/* RIGHT COLUMN: Change Password + Active Sessions */}
+          {/* RIGHT COLUMN: Change Password + Live Sessions & Devices */}
           <div className="space-y-4 xl:col-span-6">
             {/* CHANGE PASSWORD CARD */}
             <section className="backup-panel p-5">
@@ -448,32 +478,104 @@ export function AccountSecurityTab() {
               </form>
             </section>
 
-            {/* ACTIVE SESSIONS CARD */}
+            {/* LIVE ACTIVE & INACTIVE SESSIONS CARD */}
             <section className="backup-panel p-5">
-              <div className="mb-4 flex items-center gap-2.5 border-b border-[var(--backup-line)] pb-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
-                  <Clock className="h-4 w-4" />
-                </span>
-                <div>
-                  <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Sessions &amp; Devices</h3>
-                  <p className="text-[0.74rem] text-[var(--backup-muted)]">
-                    Instantly revoke active sessions and trusted browsers if a device is lost.
-                  </p>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--backup-line)] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
+                    <Clock className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-[0.95rem] font-bold text-[var(--backup-text)]">Sessions &amp; Devices</h3>
+                    <p className="text-[0.74rem] text-[var(--backup-muted)]">
+                      Live list of active and previous admin logins. Revoke any session instantly.
+                    </p>
+                  </div>
                 </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2.5 py-0.5 text-[0.7rem] font-semibold text-[var(--backup-text)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {activeSessionsCount} Active · Live
+                </span>
               </div>
 
               <div className="space-y-3 text-[0.78rem]">
-                <div className="flex items-center justify-between rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]/50 px-3.5 py-2.5">
-                  <span className="text-[var(--backup-muted)]">Last Sign-In</span>
-                  <span className="font-medium text-[var(--backup-text)]">
-                    {data?.lastSignedIn ? new Date(data.lastSignedIn).toLocaleString() : "Just now"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]/50 px-3.5 py-2.5">
+                <div className="flex items-center justify-between rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]/50 px-3.5 py-2">
                   <span className="text-[var(--backup-muted)]">This Browser Trusted (7 Days)</span>
-                  <span className="font-medium text-[var(--backup-text)]">
+                  <span className="font-semibold text-[var(--backup-text)]">
                     {data?.hasTrustedDevice ? "Yes" : "No"}
                   </span>
+                </div>
+
+                {/* Live Sessions List */}
+                <div className="backup-scroll max-h-[290px] space-y-2 overflow-y-auto pr-1">
+                  {sessions.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-[var(--backup-line)] p-5 text-center text-[0.76rem] text-[var(--backup-muted)]">
+                      Sign out and sign back in to start tracking device sessions here.
+                    </div>
+                  ) : (
+                    sessions.map(session => {
+                      const isMobile = isMobileDeviceLabel(session.deviceLabel);
+                      const isActive = session.status === "active";
+                      return (
+                        <div
+                          key={session.id}
+                          className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
+                            isActive
+                              ? "border-[var(--backup-line)] bg-[var(--backup-soft)]/60"
+                              : "border-[var(--backup-line)]/70 bg-[var(--backup-surface)] opacity-70"
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-text)]">
+                              {isMobile ? <Smartphone className="h-4 w-4" /> : <Monitor className="h-4 w-4" />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate font-semibold text-[var(--backup-text)]">
+                                  {session.deviceLabel}
+                                </span>
+                                {session.isCurrent && (
+                                  <span className="rounded-full bg-[var(--backup-primary-bg)] px-2 py-0.5 text-[0.64rem] font-semibold text-[var(--backup-primary-fg)]">
+                                    Current
+                                  </span>
+                                )}
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[0.64rem] font-medium ${
+                                    isActive
+                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                      : "border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-muted)]"
+                                  }`}
+                                >
+                                  {isActive ? "Active" : "Inactive"}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 truncate text-[0.71rem] text-[var(--backup-muted)]">
+                                {session.ipAddress} ·{" "}
+                                {isActive
+                                  ? `Active ${formatRelativeTime(session.lastSeenAt)}`
+                                  : `Ended ${formatRelativeTime(session.revokedAt || session.lastSeenAt)}`}
+                              </p>
+                            </div>
+                          </div>
+
+                          {isActive && !session.isCurrent && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={revokeOneSession.isPending}
+                              onClick={() => revokeOneSession.mutate({ sessionId: session.id })}
+                              className="backup-outline-btn h-7 shrink-0 gap-1 px-2.5 text-[0.72rem] hover:text-destructive"
+                              title="Sign out this device"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Remove</span>
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2">

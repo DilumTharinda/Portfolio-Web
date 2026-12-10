@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   ArrowLeft,
   Briefcase,
@@ -76,7 +77,7 @@ export function MilestonesTab() {
       resetExpForm();
       setExpView("list");
     },
-    onError: err => toast.error(err.message || "Could not save milestone"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not save milestone.")),
   });
 
   const deleteExperience = trpc.portfolio.deleteExperience.useMutation({
@@ -85,7 +86,7 @@ export function MilestonesTab() {
       setDeleteExpTarget(null);
       void experiencesQuery.refetch();
     },
-    onError: err => toast.error(err.message || "Could not delete milestone"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not delete milestone.")),
   });
 
   const resetExpForm = () => {

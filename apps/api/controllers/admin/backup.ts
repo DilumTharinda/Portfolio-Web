@@ -10,7 +10,7 @@ import {
 } from "../../services/cloudinary";
 import { createNotification } from "../../services/notifications";
 
-const PROTECTED_TABLES = new Set(["users"]);
+const PROTECTED_TABLES = new Set(["users", "user_sessions"]);
 const HEAVY_LOG_TABLES = new Set(["audit_logs", "traffic_visits"]);
 const SAFE_IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const SAFE_FOLDER_REGEX = /^[a-z0-9_-]{1,64}$/i;

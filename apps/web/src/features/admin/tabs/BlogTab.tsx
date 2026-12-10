@@ -23,6 +23,7 @@ import {
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   Archive,
   ArrowLeft,
@@ -300,7 +301,7 @@ export function BlogTab({
         toast.success(`Attached ${uploaded.length} file${uploaded.length === 1 ? "" : "s"}`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not upload attachment");
+      toast.error(getFriendlyErrorMessage(err, "Could not upload attachment."));
     } finally {
       setIsUploadingAttachments(false);
     }
@@ -320,7 +321,7 @@ export function BlogTab({
       resetForm();
       setView("list");
     },
-    onError: (err) => toast.error(err.message || "Could not save blog post"),
+    onError: (err) => toast.error(getFriendlyErrorMessage(err, "Could not save blog post.")),
   });
 
   const deleteBlogPost = trpc.portfolio.deleteBlogPost.useMutation({
@@ -330,7 +331,7 @@ export function BlogTab({
       void refetchBlog();
       if (view === "comments") void commentsQuery.refetch();
     },
-    onError: (err) => toast.error(err.message || "Could not delete blog post"),
+    onError: (err) => toast.error(getFriendlyErrorMessage(err, "Could not delete blog post.")),
   });
 
   const addAdminReply = trpc.portfolio.addAdminBlogComment.useMutation({
@@ -340,7 +341,7 @@ export function BlogTab({
       void commentsQuery.refetch();
       void refetchBlog();
     },
-    onError: (err) => toast.error(err.message || "Could not post reply"),
+    onError: (err) => toast.error(getFriendlyErrorMessage(err, "Could not post reply.")),
   });
 
   const deleteComment = trpc.portfolio.deleteBlogComment.useMutation({
@@ -349,7 +350,7 @@ export function BlogTab({
       void commentsQuery.refetch();
       void refetchBlog();
     },
-    onError: (err) => toast.error(err.message || "Could not delete comment"),
+    onError: (err) => toast.error(getFriendlyErrorMessage(err, "Could not delete comment.")),
   });
 
   const stats = useMemo(() => {

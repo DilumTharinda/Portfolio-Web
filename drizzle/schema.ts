@@ -25,6 +25,21 @@ export const users = pgTable("users", {
   lastSignedIn: timestamp("last_signed_in", { mode: "string" }).notNull().defaultNow(),
 });
 
+// Active & historical admin login sessions (excluded from Backup & Restore)
+export const userSessions = pgTable("user_sessions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  deviceLabel: varchar("device_label", { length: 120 }).notNull().default("Unknown device"),
+  ipAddress: varchar("ip_address", { length: 64 }).notNull().default("Unknown"),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { mode: "string", withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { mode: "string", withTimezone: true }),
+}, table => [
+  index("user_sessions_user_status_idx").on(table.userId, table.status, table.lastSeenAt),
+]);
+
 // Profile settings table
 export const profileSettings = pgTable("profile_settings", {
   id: serial("id").primaryKey(),

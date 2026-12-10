@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   Archive,
   Bell,
@@ -105,12 +106,12 @@ export function NotificationSettingsDialog({
       void settingsQuery.refetch();
       onOpenChange(false);
     },
-    onError: err => toast.error(err.message || "Could not save settings"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not save settings.")),
   });
 
   const sendTest = trpc.portfolio.sendTestNotificationEmail.useMutation({
     onSuccess: () => toast.success(`Test alert sent to ${alertEmail.trim()}`),
-    onError: err => toast.error(err.message || "Could not send test email"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not send test email.")),
   });
 
   const emailConfigured = settingsQuery.data?.emailConfigured ?? false;
@@ -277,7 +278,7 @@ export function NotificationsTab({
       setSelectedIds([]);
       refreshAll();
     },
-    onError: err => toast.error(err.message || "Could not update notification"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update notification.")),
   });
 
   const markAllRead = trpc.portfolio.markAllNotificationsRead.useMutation({
@@ -286,7 +287,7 @@ export function NotificationsTab({
       setSelectedIds([]);
       refreshAll();
     },
-    onError: err => toast.error(err.message || "Could not mark all read"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not mark all notifications read.")),
   });
 
   const archiveMutation = trpc.portfolio.archiveNotifications.useMutation({
@@ -294,7 +295,7 @@ export function NotificationsTab({
       setSelectedIds([]);
       refreshAll();
     },
-    onError: err => toast.error(err.message || "Could not archive notification"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not archive notification.")),
   });
 
   const deleteMutation = trpc.portfolio.deleteNotifications.useMutation({
@@ -303,7 +304,7 @@ export function NotificationsTab({
       setSelectedIds([]);
       refreshAll();
     },
-    onError: err => toast.error(err.message || "Could not delete notification"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not delete notification.")),
   });
 
   const items = useMemo(() => {

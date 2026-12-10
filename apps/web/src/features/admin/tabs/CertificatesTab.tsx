@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   ArrowLeft,
   ArrowRight,
@@ -202,7 +203,7 @@ export function CertificatesTab({
       resetCertForm();
       setCertView("list");
     },
-    onError: err => toast.error(err.message || "Could not save certificate"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not save certificate.")),
   });
 
   const deleteCertificate = trpc.portfolio.deleteCertificate.useMutation({
@@ -211,7 +212,7 @@ export function CertificatesTab({
       setDeleteTarget(null);
       void refetchCertificates();
     },
-    onError: err => toast.error(err.message || "Could not delete certificate"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not delete certificate.")),
   });
 
   const handleSaveCert = (e: React.FormEvent) => {

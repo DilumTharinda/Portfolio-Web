@@ -492,6 +492,7 @@ export async function sendLoginOtpEmail(params: {
     ? "Use the 6-digit security code below to reset your Portfolio Admin password."
     : "Use the 6-digit verification code below to finish signing in to your Portfolio Admin dashboard.";
 
+  const cleanIp = params.ip ? params.ip.replace(/^::ffff:/i, "") : undefined;
   const text = [
     heading,
     "",
@@ -502,36 +503,35 @@ export async function sendLoginOtpEmail(params: {
     "This code expires in 5 minutes.",
     "",
     params.deviceSummary ? `Device: ${params.deviceSummary}` : "",
-    params.ip ? `IP Address: ${params.ip}` : "",
+    cleanIp ? `IP Address: ${cleanIp}` : "",
     "",
     "If you did not request this code, ignore this email and consider changing your password.",
   ]
     .filter(Boolean)
     .join("\n");
 
-  const spacedCode = params.code.split("").join(" ");
   const html = `
     <div style="margin:0;padding:24px 12px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden;">
         <tr>
-          <td style="padding:20px 26px;background:#18181b;color:#ffffff;">
+          <td style="padding:20px 24px;background:#18181b;color:#ffffff;">
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#a1a1aa;">Portfolio Admin Security</div>
             <div style="margin-top:4px;font-size:17px;font-weight:700;color:#ffffff;">${escapeHtml(heading)}</div>
           </td>
         </tr>
         <tr>
-          <td style="padding:26px;color:#18181b;font-size:14px;line-height:1.6;">
-            <p style="margin:0 0 12px;">Hi ${escapeHtml(params.ownerName)},</p>
+          <td style="padding:24px;color:#18181b;font-size:14px;line-height:1.6;">
+            <p style="margin:0 0 10px;">Hi ${escapeHtml(params.ownerName)},</p>
             <p style="margin:0 0 20px;color:#3f3f46;">${escapeHtml(intro)}</p>
-            <div style="margin:0 auto 20px;padding:18px 20px;text-align:center;background:#fafafa;border:1px solid #d4d4d8;border-radius:12px;">
-              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:30px;font-weight:800;letter-spacing:0.18em;color:#18181b;">${escapeHtml(spacedCode)}</div>
+            <div style="margin:0 auto 20px;padding:18px 16px;text-align:center;background:#fafafa;border:1px solid #d4d4d8;border-radius:12px;">
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:0.26em;padding-left:0.26em;white-space:nowrap;color:#18181b;">${escapeHtml(params.code)}</div>
               <div style="margin-top:8px;font-size:12px;color:#71717a;">Expires in 5 minutes · Single use</div>
             </div>
             ${
-              params.deviceSummary || params.ip
+              params.deviceSummary || cleanIp
                 ? `<div style="padding:12px 14px;background:#fafafa;border-radius:8px;border:1px solid #e4e4e7;font-size:12px;color:#52525b;">
                     ${params.deviceSummary ? `<div><strong>Device:</strong> ${escapeHtml(params.deviceSummary)}</div>` : ""}
-                    ${params.ip ? `<div style="margin-top:2px;"><strong>IP Address:</strong> ${escapeHtml(params.ip)}</div>` : ""}
+                    ${cleanIp ? `<div style="margin-top:3px;"><strong>IP Address:</strong> ${escapeHtml(cleanIp)}</div>` : ""}
                   </div>`
                 : ""
             }

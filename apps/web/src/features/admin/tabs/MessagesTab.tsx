@@ -6,6 +6,7 @@ import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { formatFileSize, isImageFile } from "../utils/formatters";
 import { uploadSignedCloudinaryFile } from "../utils/mediaUpload";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import {
   Archive,
   ArrowLeft,
@@ -265,7 +266,7 @@ export function MessagesTab({
 
   const updateStatus = trpc.portfolio.updateContactMessageStatus.useMutation({
     onSuccess: refresh,
-    onError: err => toast.error(err.message || "Could not update message"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not update message.")),
   });
 
   const deleteMessage = trpc.portfolio.deleteContactMessage.useMutation({
@@ -279,7 +280,7 @@ export function MessagesTab({
       setDeleteTarget(null);
       refresh();
     },
-    onError: err => toast.error(err.message || "Could not delete message"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not delete message.")),
   });
 
   const replyMutation = trpc.portfolio.replyToContactMessage.useMutation({
@@ -303,13 +304,13 @@ export function MessagesTab({
       refresh();
       setTimeout(() => threadEndRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
     },
-    onError: err => toast.error(err.message || "Failed to send reply email"),
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not send reply email.")),
   });
 
   const syncReplies = trpc.portfolio.syncInboundReplies.useMutation({
     onSuccess: (res, vars) => {
       if (res.error) {
-        if (vars?.force) toast.error(res.error);
+        if (vars?.force) toast.error(getFriendlyErrorMessage(res.error, "Could not sync email replies."));
         return;
       }
       if (res.syncedCount > 0) {
@@ -323,7 +324,7 @@ export function MessagesTab({
       }
     },
     onError: (err, vars) => {
-      if (vars?.force) toast.error(err.message || "Could not sync email replies");
+      if (vars?.force) toast.error(getFriendlyErrorMessage(err, "Could not sync email replies."));
     },
   });
 
@@ -514,7 +515,7 @@ export function MessagesTab({
         toast.success(`Attached ${uploadedList.length} ${uploadedList.length === 1 ? "file" : "files"}`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not upload attachment");
+      toast.error(getFriendlyErrorMessage(err, "Could not upload attachment."));
     } finally {
       setUploadingAttachment(false);
       if (fileInputRef.current) fileInputRef.current.value = "";

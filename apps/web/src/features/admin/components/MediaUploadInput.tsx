@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { Link2, Trash2, Upload } from "lucide-react";
 import { AvatarCropDialog } from "./AvatarCropDialog";
 
@@ -93,7 +94,7 @@ export const MediaUploadInput = ({
       onChange(cleanUrl);
       toast.success(cropImage ? `${circleCrop ? "Profile picture" : "Project image"} cropped and uploaded` : "File uploaded to Cloudinary");
     } catch (error: any) {
-      toast.error(`Error uploading file: ${error.message}`);
+      toast.error(getFriendlyErrorMessage(error, "Could not upload file. Please try again."));
     } finally {
       setIsUploading(false);
     }
@@ -139,7 +140,7 @@ export const MediaUploadInput = ({
       onChange("");
       toast.success(dropzone ? "Project image removed" : "Media removed");
     } catch (error: any) {
-      toast.error(`Error removing media: ${error.message}`);
+      toast.error(getFriendlyErrorMessage(error, "Could not remove media."));
     } finally {
       setIsDeleting(false);
     }

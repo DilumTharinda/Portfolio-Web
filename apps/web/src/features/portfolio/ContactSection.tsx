@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { Github, Mail, Send } from "lucide-react";
 import { Profile } from "@/types/profile";
 
@@ -26,7 +27,7 @@ export function ContactSection({ profile }: { profile: Profile | undefined }) {
       setContactMessage("");
     },
     onError: (err) => {
-      toast.error(`Failed to send message: ${err.message}`);
+      toast.error(getFriendlyErrorMessage(err, "Could not send message. Please try again."));
     },
   });
 

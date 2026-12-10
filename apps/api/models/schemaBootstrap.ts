@@ -59,6 +59,23 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
     ));
 
     await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS user_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device_label VARCHAR(120) NOT NULL DEFAULT 'Unknown device',
+        ip_address VARCHAR(64) NOT NULL DEFAULT 'Unknown',
+        status VARCHAR(16) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ
+      )
+    `));
+    await db.execute(sql.raw(
+      "CREATE INDEX IF NOT EXISTS user_sessions_user_status_idx ON user_sessions (user_id, status, last_seen_at DESC)"
+    ));
+
+    await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS projects (
         id SERIAL PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
