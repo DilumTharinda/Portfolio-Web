@@ -137,11 +137,15 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         message TEXT NOT NULL,
         read BOOLEAN NOT NULL DEFAULT FALSE,
         archived BOOLEAN NOT NULL DEFAULT FALSE,
+        replies JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
     await db.execute(sql.raw(
       "ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS replies JSONB NOT NULL DEFAULT '[]'::jsonb"
     ));
 
     await db.execute(sql.raw(`

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { appSettings, notifications } from "../../../drizzle/schema";
 import { getDb } from "../models/db";
+import { getPortfolioEmailConfig, sendPortfolioEmail } from "./email";
 
 export type NotificationType = "message" | "comment" | "security" | "system";
 
@@ -29,7 +30,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
 };
 
 export function isEmailServiceConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY?.trim());
+  return getPortfolioEmailConfig().configured;
 }
 
 export async function getNotificationSettings(): Promise<NotificationSettings> {
@@ -94,7 +95,7 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
-async function sendResendEmail(params: {
+async function sendAlertEmail(params: {
   to: string;
   subject: string;
   title: string;
@@ -102,12 +103,15 @@ async function sendResendEmail(params: {
   body?: string | null;
   type: NotificationType;
 }): Promise<{ sent: boolean; error?: string }> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
-    return { sent: false, error: "RESEND_API_KEY is not configured on the server." };
-  }
-  const from = process.env.ALERT_FROM_EMAIL?.trim() || "Portfolio Alerts <onboarding@resend.dev>";
   const typeLabel = params.type.charAt(0).toUpperCase() + params.type.slice(1);
+  const text = [
+    `Portfolio Admin - ${typeLabel} Alert`,
+    params.title,
+    params.subtitle || "",
+    params.body || "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #111; background: #fff; border: 1px solid #e4e4e7; border-radius: 12px;">
@@ -123,34 +127,17 @@ async function sendResendEmail(params: {
     </div>
   `;
 
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [params.to],
-        subject: params.subject,
-        html,
-      }),
-    });
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      console.warn("[Notifications] Resend API failed:", res.status, errBody);
-      return { sent: false, error: `Email provider returned ${res.status}` };
-    }
-    return { sent: true };
-  } catch (err) {
-    console.warn("[Notifications] Failed to send email:", err);
-    return { sent: false, error: err instanceof Error ? err.message : "Network error" };
-  }
+  const result = await sendPortfolioEmail({
+    to: params.to,
+    subject: params.subject,
+    text,
+    html,
+  });
+  return { sent: result.sent, error: result.error };
 }
 
 export async function sendTestAlertEmail(toEmail: string): Promise<{ sent: boolean; error?: string }> {
-  return sendResendEmail({
+  return sendAlertEmail({
     to: toEmail.trim(),
     subject: "[Portfolio Admin] Test Notification Email",
     title: "Email Alerts Connected",
@@ -192,7 +179,7 @@ export async function createNotification(input: {
       settings.events[input.type] &&
       isEmailServiceConfigured()
     ) {
-      void sendResendEmail({
+      void sendAlertEmail({
         to: settings.alertEmail,
         subject: `[Portfolio] ${input.title}`,
         title: input.title,

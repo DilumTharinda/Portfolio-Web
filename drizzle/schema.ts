@@ -133,6 +133,18 @@ export const blogComments = pgTable("blog_comments", {
   index("blog_comments_blog_created_idx").on(table.blogId, table.createdAt),
 ]);
 
+// Contact message reply thread item (outbound from portfolio or inbound visitor reply)
+export type ContactMessageReply = {
+  id: string;
+  direction: "outbound" | "inbound";
+  senderName: string;
+  senderEmail: string;
+  subject: string;
+  body: string;
+  messageId?: string;
+  sentAt: string;
+};
+
 // Contact messages table
 export const contactMessages = pgTable("contact_messages", {
   id: serial("id").primaryKey(),
@@ -142,6 +154,7 @@ export const contactMessages = pgTable("contact_messages", {
   message: text("message").notNull(),
   read: boolean("read").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
+  replies: jsonb("replies").$type<ContactMessageReply[]>().notNull().default([]),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
 });
 
