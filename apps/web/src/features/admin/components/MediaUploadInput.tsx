@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Link2, Trash2, Upload } from "lucide-react";
 import { AvatarCropDialog } from "./AvatarCropDialog";
 
-export type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog" | "blog_attachments";
+export type MediaFolder = "profile" | "cv" | "projects" | "certificates" | "blog" | "blog_attachments" | "message_attachments";
 
 export const MediaUploadInput = ({
   value,

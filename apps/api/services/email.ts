@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import dns from "node:dns";
 import nodemailer, { type Transporter } from "nodemailer";
+import type { ContactMessageAttachment } from "../../../drizzle/schema";
+import { resolveMediaDownloadUrl } from "./cloudinary";
 
 // Prefer IPv4 to avoid 5-10s IPv6 connection fallback stalls on Linux/ISP networks
 try {
@@ -20,6 +22,16 @@ export type PortfolioEmailConfig = {
   imapConfigured: boolean;
 };
 
+export type EmailProfileSignature = {
+  name?: string | null;
+  title?: string | null;
+  email?: string | null;
+  githubUrl?: string | null;
+  linkedinUrl?: string | null;
+  twitterUrl?: string | null;
+  portfolioUrl?: string | null;
+};
+
 let cachedTransporter: Transporter | null = null;
 let cachedTransporterKey = "";
 
@@ -29,6 +41,34 @@ function escapeHtml(str: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function sanitizeHttpUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)) return `https://${trimmed}`;
+  return null;
+}
+
+/**
+ * Safely converts basic inline Markdown (**bold**, *italic*, `code`, [label](url))
+ * into clean email-safe HTML after escaping all raw HTML.
+ */
+function renderEmailMarkdownHtml(raw: string): string {
+  let safe = escapeHtml(raw.trim());
+  safe = safe.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    '<a href="$2" style="color:#18181b;text-decoration:underline;font-weight:500;">$1</a>'
+  );
+  safe = safe.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  safe = safe.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+  safe = safe.replace(
+    /`([^`\n]+)`/g,
+    '<code style="background:#f4f4f5;border:1px solid #e4e4e7;border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;">$1</code>'
+  );
+  return safe.replace(/\r?\n/g, "<br />");
 }
 
 function getSmtpConfig() {
@@ -158,6 +198,7 @@ export async function sendPortfolioEmail(params: {
   messageId?: string;
   inReplyTo?: string;
   references?: string[];
+  attachments?: Array<{ filename: string; path: string; contentType?: string }>;
 }): Promise<{ sent: boolean; messageId?: string; fromEmail: string; fromName: string; error?: string }> {
   const smtp = getSmtpConfig();
   if (smtp.configured) {
@@ -172,6 +213,7 @@ export async function sendPortfolioEmail(params: {
         ...(params.messageId ? { messageId: params.messageId } : {}),
         ...(params.inReplyTo ? { inReplyTo: params.inReplyTo } : {}),
         ...(params.references?.length ? { references: params.references } : {}),
+        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
       });
 
       return {
@@ -214,6 +256,14 @@ export async function sendPortfolioEmail(params: {
           text: params.text,
           html: params.html,
           ...(Object.keys(headers).length ? { headers } : {}),
+          ...(params.attachments?.length
+            ? {
+                attachments: params.attachments.map(a => ({
+                  filename: a.filename,
+                  path: a.path,
+                })),
+              }
+            : {}),
         }),
       });
       if (!res.ok) {
@@ -252,6 +302,47 @@ export async function sendPortfolioEmail(params: {
   };
 }
 
+function buildSocialLinks(profile?: EmailProfileSignature) {
+  const items: Array<{ label: string; iconUrl: string; accent: string; url: string }> = [];
+  const github = sanitizeHttpUrl(profile?.githubUrl);
+  const linkedin = sanitizeHttpUrl(profile?.linkedinUrl);
+  const youtube = sanitizeHttpUrl(profile?.twitterUrl);
+  const portfolio = sanitizeHttpUrl(profile?.portfolioUrl) || "https://dilumtharinda.tech/";
+
+  if (linkedin) {
+    items.push({
+      label: "LinkedIn",
+      iconUrl: "https://img.icons8.com/color/96/linkedin.png",
+      accent: "#0A66C2",
+      url: linkedin,
+    });
+  }
+  if (github) {
+    items.push({
+      label: "GitHub",
+      iconUrl: "https://img.icons8.com/fluency/96/github.png",
+      accent: "#24292F",
+      url: github,
+    });
+  }
+  if (youtube) {
+    items.push({
+      label: "YouTube",
+      iconUrl: "https://img.icons8.com/color/96/youtube-play.png",
+      accent: "#FF0000",
+      url: youtube,
+    });
+  }
+  items.push({
+    label: "Portfolio",
+    iconUrl: "https://img.icons8.com/fluency/96/domain.png",
+    accent: "#0284C7",
+    url: portfolio,
+  });
+
+  return items;
+}
+
 export async function sendPortfolioReplyEmail(params: {
   contactMessageId: number;
   toEmail: string;
@@ -263,13 +354,32 @@ export async function sendPortfolioReplyEmail(params: {
   originalDate?: string;
   inReplyTo?: string;
   references?: string[];
+  attachments?: ContactMessageAttachment[];
+  profile?: EmailProfileSignature;
 }) {
   const config = getPortfolioEmailConfig();
   const domainPart = config.fromEmail.includes("@") ? config.fromEmail.split("@")[1] : "portfolio.local";
   const generatedMessageId = `<portfolio-msg-${params.contactMessageId}-${crypto.randomUUID()}@${domainPart}>`;
 
+  const senderDisplayName = params.profile?.name?.trim() || config.fromName || "Portfolio";
+  const senderTitle = params.profile?.title?.trim() || "";
+  const socialLinks = buildSocialLinks(params.profile);
   const cleanBody = params.body.trim();
+
+  // Plain-text version
   const textParts = [cleanBody];
+  if (params.attachments?.length) {
+    textParts.push(
+      "",
+      `Attachments (${params.attachments.length}):`,
+      ...params.attachments.map(a => `- ${a.name}`)
+    );
+  }
+  textParts.push("", "---", senderDisplayName);
+  if (senderTitle) textParts.push(senderTitle);
+  if (socialLinks.length > 0) {
+    textParts.push("", ...socialLinks.map(s => `${s.label}: ${s.url}`));
+  }
   if (params.includeOriginal && params.originalMessage) {
     const dateLabel = params.originalDate ? new Date(params.originalDate).toLocaleString() : "";
     textParts.push(
@@ -280,28 +390,73 @@ export async function sendPortfolioReplyEmail(params: {
   }
   const text = textParts.join("\n");
 
+  // HTML version: clean, executive monochrome layout (email-client safe table structure)
   const quotedHtml =
     params.includeOriginal && params.originalMessage
       ? `
-        <div style="margin-top: 20px; padding-left: 14px; border-left: 2px solid #d4d4d8; color: #52525b; font-size: 13px;">
-          <div style="margin-bottom: 6px; font-size: 12px; color: #71717a;">
-            On ${escapeHtml(params.originalDate ? new Date(params.originalDate).toLocaleString() : "earlier")}, ${escapeHtml(params.toName)} wrote:
+        <div style="margin-top:24px;padding:14px 16px;border-left:3px solid #d4d4d8;background:#fafafa;border-radius:0 8px 8px 0;color:#52525b;font-size:13px;line-height:1.55;">
+          <div style="margin-bottom:6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#71717a;">
+            On ${escapeHtml(params.originalDate ? new Date(params.originalDate).toLocaleString() : "earlier")}, ${escapeHtml(params.toName)} wrote
           </div>
-          <div style="white-space: pre-wrap;">${escapeHtml(params.originalMessage.trim())}</div>
+          <div style="white-space:pre-wrap;">${escapeHtml(params.originalMessage.trim())}</div>
+        </div>
+      `
+      : "";
+
+  const socialButtonsHtml =
+    socialLinks.length > 0
+      ? `
+        <div style="margin-top:16px;line-height:1;">
+          ${socialLinks
+            .map(
+              item => `
+                <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:0 8px 8px 0;padding:7px 13px;border-radius:10px;border:1px solid #d4d4d8;background:#ffffff;color:#18181b;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;vertical-align:middle;">
+                  <img src="${item.iconUrl}" alt="${escapeHtml(item.label)}" width="24" height="24" style="display:inline-block;width:24px;height:24px;vertical-align:middle;margin-right:7px;border:0;border-radius:4px;background:#ffffff;" /><span style="vertical-align:middle;color:#18181b;">${escapeHtml(item.label)}</span>
+                </a>
+              `
+            )
+            .join("")}
         </div>
       `
       : "";
 
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #18181b; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px;">
-      <div style="font-size: 14px; line-height: 1.65; color: #18181b; white-space: pre-wrap;">${escapeHtml(cleanBody)}</div>
-      ${quotedHtml}
-      <hr style="margin: 22px 0 14px; border: 0; border-top: 1px solid #e4e4e7;" />
-      <p style="margin: 0; font-size: 12px; color: #71717a;">
-        Sent by ${escapeHtml(config.fromName)} via Portfolio Mail. You can reply directly to this email.
-      </p>
+    <div style="margin:0;padding:24px 12px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden;">
+        <!-- Header -->
+        <tr>
+          <td style="padding:20px 26px;background:#18181b;color:#ffffff;">
+            <div style="font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#ffffff;">${escapeHtml(senderDisplayName)}</div>
+            ${senderTitle ? `<div style="margin-top:3px;font-size:12px;color:#a1a1aa;">${escapeHtml(senderTitle)}</div>` : ""}
+          </td>
+        </tr>
+        <!-- Body -->
+        <tr>
+          <td style="padding:26px;color:#18181b;font-size:14px;line-height:1.7;">
+            <div>${renderEmailMarkdownHtml(cleanBody)}</div>
+            ${quotedHtml}
+          </td>
+        </tr>
+        <!-- Signature & Dynamic Social Links Footer -->
+        <tr>
+          <td style="padding:20px 26px;background:#fafafa;border-top:1px solid #e4e4e7;">
+            <div style="font-size:13px;font-weight:700;color:#18181b;">${escapeHtml(senderDisplayName)}</div>
+            ${senderTitle ? `<div style="margin-top:2px;font-size:12px;color:#52525b;">${escapeHtml(senderTitle)}</div>` : ""}
+            ${socialButtonsHtml}
+            <p style="margin:14px 0 0;font-size:11px;color:#71717a;">
+              You can reply directly to this email — your response will arrive straight in my portfolio inbox.
+            </p>
+          </td>
+        </tr>
+      </table>
     </div>
   `;
+
+  const mailAttachments = (params.attachments ?? []).map(att => ({
+    filename: att.name,
+    path: resolveMediaDownloadUrl(att.url),
+    ...(att.contentType ? { contentType: att.contentType } : {}),
+  }));
 
   const result = await sendPortfolioEmail({
     to: params.toEmail,
@@ -311,6 +466,7 @@ export async function sendPortfolioReplyEmail(params: {
     messageId: generatedMessageId,
     inReplyTo: params.inReplyTo,
     references: params.references,
+    ...(mailAttachments.length > 0 ? { attachments: mailAttachments } : {}),
   });
 
   return {

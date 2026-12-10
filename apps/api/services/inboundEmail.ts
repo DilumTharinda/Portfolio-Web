@@ -3,8 +3,9 @@ import dns from "node:dns";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { desc, eq } from "drizzle-orm";
-import { appSettings, contactMessages, type ContactMessageReply } from "../../../drizzle/schema";
+import { appSettings, contactMessages, type ContactMessageAttachment, type ContactMessageReply } from "../../../drizzle/schema";
 import { getDb } from "../models/db";
+import { uploadBufferToCloudinary } from "./cloudinary";
 import { createNotification } from "./notifications";
 
 // Prefer IPv4 to avoid 5-10s IPv6 connection fallback stalls on Linux/ISP networks
@@ -15,7 +16,7 @@ try {
 }
 
 const SYNC_STATE_KEY = "email_inbound_sync_state";
-const AUTO_SYNC_COOLDOWN_MS = 60_000;
+const AUTO_SYNC_COOLDOWN_MS = 10_000;
 const MAX_MESSAGES_PER_SYNC = 40;
 
 type SyncState = {
@@ -333,9 +334,37 @@ async function runInboundSync(force: boolean): Promise<InboundSyncResult> {
               (typeof parsed.html === "string"
                 ? parsed.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
                 : "");
-            if (!rawText) continue;
 
-            const cleanedBody = stripQuotedReplyText(rawText).slice(0, 8000);
+            // Upload inbound email attachments (up to 5 files, max 10 MB each) to Cloudinary
+            const savedAttachments: ContactMessageAttachment[] = [];
+            if (Array.isArray(parsed.attachments) && parsed.attachments.length > 0) {
+              const eligible = parsed.attachments
+                .filter(att => att.content && att.content.length > 0 && att.content.length <= 10 * 1024 * 1024)
+                .slice(0, 5);
+              for (const att of eligible) {
+                const fileName = att.filename || `attachment-${savedAttachments.length + 1}`;
+                const uploaded = await uploadBufferToCloudinary({
+                  folder: "message_attachments",
+                  filename: fileName,
+                  buffer: att.content,
+                  contentType: att.contentType,
+                });
+                if (uploaded) {
+                  savedAttachments.push({
+                    name: fileName,
+                    url: uploaded.url,
+                    contentType: att.contentType || undefined,
+                    size: uploaded.bytes,
+                  });
+                }
+              }
+            }
+
+            if (!rawText && savedAttachments.length === 0) continue;
+
+            const cleanedBody = rawText
+              ? stripQuotedReplyText(rawText).slice(0, 8000)
+              : `[Attached ${savedAttachments.length} ${savedAttachments.length === 1 ? "file" : "files"}]`;
             const sentAt = (parsed.date instanceof Date ? parsed.date : new Date()).toISOString();
             const subject = (parsed.subject || `Re: ${targetMsg.subject}`).slice(0, 255);
 
@@ -346,6 +375,7 @@ async function runInboundSync(force: boolean): Promise<InboundSyncResult> {
               senderEmail,
               subject,
               body: cleanedBody,
+              ...(savedAttachments.length > 0 ? { attachments: savedAttachments } : {}),
               messageId: parsed.messageId || undefined,
               sentAt,
             };

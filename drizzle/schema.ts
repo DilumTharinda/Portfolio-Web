@@ -133,6 +133,14 @@ export const blogComments = pgTable("blog_comments", {
   index("blog_comments_blog_created_idx").on(table.blogId, table.createdAt),
 ]);
 
+// Email attachment stored on a contact message reply
+export type ContactMessageAttachment = {
+  name: string;
+  url: string;
+  contentType?: string;
+  size?: number;
+};
+
 // Contact message reply thread item (outbound from portfolio or inbound visitor reply)
 export type ContactMessageReply = {
   id: string;
@@ -141,6 +149,7 @@ export type ContactMessageReply = {
   senderEmail: string;
   subject: string;
   body: string;
+  attachments?: ContactMessageAttachment[];
   messageId?: string;
   sentAt: string;
 };

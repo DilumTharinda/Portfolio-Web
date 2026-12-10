@@ -256,7 +256,7 @@ export default function Admin() {
               <p className="truncate text-sm font-semibold tracking-tight text-foreground">Admin panel</p>
               <p className="hidden text-xs text-muted-foreground sm:block">Manage your portfolio content</p>
             </div>
-            <div className="relative order-last w-full pb-1 sm:order-none sm:w-56 sm:pb-0 lg:w-[19rem] xl:w-[25rem]">
+            <div className="admin-topbar-search relative min-w-0 flex-1 sm:flex-none sm:w-56 lg:w-[19rem] xl:w-[25rem]">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="admin-search"
@@ -305,7 +305,7 @@ export default function Admin() {
             >
               {theme === "dark" ? <Sun className="h-6 w-6 text-amber-400" /> : <Moon className="h-6 w-6 text-slate-700 dark:text-slate-200" />}
             </Button>
-            <div className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-border sm:flex">
+            <div className="admin-topbar-avatar flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-border">
               {profile?.avatarUrl ? (
                 <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (

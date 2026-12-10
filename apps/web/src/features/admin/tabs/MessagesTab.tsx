@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -14,37 +12,229 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
-  AlertCircle,
   Archive,
-  ArrowDownLeft,
-  ArrowUpRight,
-  CheckCheck,
-  Clock,
+  ArrowLeft,
+  Bold,
+  Code,
   Copy,
-  Inbox,
+  Download,
+  ExternalLink,
+  FileEdit,
+  FileText,
+  Image as ImageIcon,
+  Italic,
+  Link2,
   Loader2,
   Mail,
   MailOpen,
-  MessageSquare,
+  Paperclip,
   RefreshCw,
-  Reply,
   Search,
   Send,
   Trash2,
+  X,
 } from "lucide-react";
 
 type ContactMsg = RouterOutputs["portfolio"]["getContactMessages"][number];
 
-function formatRelativeTime(value: string | Date) {
-  const diffMs = Date.now() - new Date(value).getTime();
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(value).toLocaleDateString();
+type MessageAttachment = {
+  name: string;
+  url: string;
+  contentType?: string;
+  size?: number;
+};
+
+type SavedDraft = {
+  subject: string;
+  body: string;
+  includeOriginal: boolean;
+  attachments?: MessageAttachment[];
+  savedAt: string;
+};
+
+const DRAFT_PREFIX = "portfolio_msg_draft_";
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENTS = 5;
+
+function readDraft(messageId: number): SavedDraft | null {
+  try {
+    const raw = window.localStorage.getItem(`${DRAFT_PREFIX}${messageId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedDraft>;
+    if (typeof parsed.body !== "string") return null;
+    return {
+      subject: typeof parsed.subject === "string" ? parsed.subject : "",
+      body: parsed.body,
+      includeOriginal: typeof parsed.includeOriginal === "boolean" ? parsed.includeOriginal : true,
+      attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
+      savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(messageId: number, draft: SavedDraft): void {
+  try {
+    window.localStorage.setItem(`${DRAFT_PREFIX}${messageId}`, JSON.stringify(draft));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearDraft(messageId: number): void {
+  try {
+    window.localStorage.removeItem(`${DRAFT_PREFIX}${messageId}`);
+  } catch {
+    // ignore
+  }
+}
+
+function listDraftMessageIds(): Set<number> {
+  const ids = new Set<number>();
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(DRAFT_PREFIX)) {
+        const id = Number(key.slice(DRAFT_PREFIX.length));
+        if (Number.isFinite(id)) ids.add(id);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return ids;
+}
+
+function formatListTime(value: string | Date): string {
+  const date = new Date(value);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / 86_400_000);
+  if (diffDays < 7) return `${diffDays} days ago`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function formatHeaderTime(value: string | Date): string {
+  const date = new Date(value);
+  const now = new Date();
+  const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (date.toDateString() === now.toDateString()) return `Today, ${timeStr}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${timeStr}`;
+  return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${timeStr}`;
+}
+
+function formatBubbleTime(value: string | Date): string {
+  const date = new Date(value);
+  const now = new Date();
+  const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (date.toDateString() === now.toDateString()) return timeStr;
+  return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${timeStr}`;
+}
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isImageAttachment(att: MessageAttachment): boolean {
+  if (att.contentType?.toLowerCase().startsWith("image/")) return true;
+  return /\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(att.name || att.url);
+}
+
+function getDefaultReplySubject(subject: string): string {
+  const clean = subject.trim();
+  return /^re:/i.test(clean) ? clean : `Re: ${clean}`;
+}
+
+function AttachmentList({
+  attachments,
+  inverted,
+}: {
+  attachments: MessageAttachment[];
+  inverted: boolean;
+}) {
+  if (!attachments.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {attachments.map((att, index) => {
+        const isImg = isImageAttachment(att);
+        const sizeLabel = formatFileSize(att.size);
+        return (
+          <div
+            key={`${att.url}-${index}`}
+            className={`group flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[0.74rem] transition-colors ${
+              inverted
+                ? "border-current/20 bg-current/10 text-[var(--backup-primary-fg)]"
+                : "border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]"
+            }`}
+          >
+            {isImg ? (
+              <a
+                href={att.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 min-w-0"
+                title={`View ${att.name}`}
+              >
+                <img
+                  src={att.url}
+                  alt={att.name}
+                  className="h-8 w-8 shrink-0 rounded object-cover border border-current/15"
+                />
+                <div className="min-w-0">
+                  <p className="max-w-[160px] truncate font-medium">{att.name}</p>
+                  {sizeLabel && <p className="text-[0.66rem] opacity-70">{sizeLabel}</p>}
+                </div>
+              </a>
+            ) : (
+              <a
+                href={att.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 min-w-0"
+                title={`Open ${att.name}`}
+              >
+                <FileText className="h-4 w-4 shrink-0 opacity-80" />
+                <div className="min-w-0">
+                  <p className="max-w-[170px] truncate font-medium">{att.name}</p>
+                  {sizeLabel && <p className="text-[0.66rem] opacity-70">{sizeLabel}</p>}
+                </div>
+              </a>
+            )}
+            <div className="ml-1 flex shrink-0 items-center gap-1">
+              <a
+                href={att.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="View file"
+                className="rounded p-1 opacity-75 transition-opacity hover:opacity-100"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href={att.url}
+                download={att.name}
+                title="Download file"
+                className="rounded p-1 opacity-75 transition-opacity hover:opacity-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function MessagesTab({
@@ -54,16 +244,25 @@ export function MessagesTab({
   messages: RouterOutputs["portfolio"]["getContactMessages"];
   refetchMessages?: () => unknown;
 }) {
-  const [filter, setFilter] = useState<"unread" | "all" | "archived">("all");
+  const [filter, setFilter] = useState<"all" | "unread" | "replied" | "archived">("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [mobileShowThread, setMobileShowThread] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ContactMsg | null>(null);
+  const [syncBadge, setSyncBadge] = useState<string | null>(null);
+  const [draftIds, setDraftIds] = useState<Set<number>>(() => listDraftMessageIds());
 
-  // In-app Reply Email window state
-  const [replyOpen, setReplyOpen] = useState(false);
+  // Inline composer state
   const [replySubject, setReplySubject] = useState("");
   const [replyBody, setReplyBody] = useState("");
   const [includeOriginal, setIncludeOriginal] = useState(true);
+  const [replyAttachments, setReplyAttachments] = useState<MessageAttachment[]>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [activeDraftSavedAt, setActiveDraftSavedAt] = useState<string | null>(null);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   const utils = trpc.useUtils();
   const refresh = () => {
@@ -73,24 +272,21 @@ export function MessagesTab({
   };
 
   const { data: emailStatus } = trpc.portfolio.getMessageEmailStatus.useQuery();
+  const getUploadSignature = trpc.portfolio.getMediaUploadSignature.useMutation();
 
   const updateStatus = trpc.portfolio.updateContactMessageStatus.useMutation({
     onSuccess: refresh,
     onError: err => toast.error(err.message || "Could not update message"),
   });
 
-  const markAllRead = trpc.portfolio.markAllMessagesRead.useMutation({
-    onSuccess: () => {
-      toast.success("All messages marked as read");
-      refresh();
-    },
-    onError: err => toast.error(err.message || "Could not mark messages read"),
-  });
-
   const deleteMessage = trpc.portfolio.deleteContactMessage.useMutation({
     onSuccess: () => {
       toast.success("Message deleted");
-      if (deleteTarget && selectedId === deleteTarget.id) setSelectedId(null);
+      if (deleteTarget) {
+        clearDraft(deleteTarget.id);
+        setDraftIds(listDraftMessageIds());
+        if (selectedId === deleteTarget.id) setSelectedId(null);
+      }
       setDeleteTarget(null);
       refresh();
     },
@@ -98,11 +294,25 @@ export function MessagesTab({
   });
 
   const replyMutation = trpc.portfolio.replyToContactMessage.useMutation({
-    onSuccess: () => {
+    onSuccess: (data, vars) => {
       toast.success("Reply sent from your portfolio email");
-      setReplyOpen(false);
+      clearDraft(vars.id);
+      setDraftIds(listDraftMessageIds());
       setReplyBody("");
+      setReplyAttachments([]);
+      setActiveDraftSavedAt(null);
+      // Immediately update local cache so the new bubble appears without waiting for a network refetch
+      if (data?.reply) {
+        utils.portfolio.getContactMessages.setData(undefined, prev =>
+          prev?.map(m =>
+            m.id === vars.id
+              ? { ...m, read: true, replies: [...(Array.isArray(m.replies) ? m.replies : []), data.reply] }
+              : m
+          )
+        );
+      }
       refresh();
+      setTimeout(() => threadEndRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
     },
     onError: err => toast.error(err.message || "Failed to send reply email"),
   });
@@ -114,10 +324,13 @@ export function MessagesTab({
         return;
       }
       if (res.syncedCount > 0) {
-        toast.success(`Synced ${res.syncedCount} new ${res.syncedCount === 1 ? "reply" : "replies"} from email`);
+        const label = `Synced ${res.syncedCount} new ${res.syncedCount === 1 ? "reply" : "replies"}`;
+        setSyncBadge(label);
+        toast.success(label);
         refresh();
       } else if (vars?.force) {
-        toast.success("Inbox is up to date — no new email replies");
+        setSyncBadge("Inbox up to date");
+        toast.success("Inbox is up to date — no new replies");
       }
     },
     onError: (err, vars) => {
@@ -125,28 +338,62 @@ export function MessagesTab({
     },
   });
 
-  // Trigger a throttled background sync once when opening the Messages tab
-  const didAutoSync = useRef(false);
+  // Live auto-refresh: poll messages every 5s and sync Gmail IMAP replies every 12s while tab is visible
+  const syncInFlightRef = useRef(false);
   useEffect(() => {
-    if (didAutoSync.current) return;
-    if (!emailStatus?.imapConfigured) return;
-    didAutoSync.current = true;
-    syncReplies.mutate({ force: false });
+    syncInFlightRef.current = syncReplies.isPending;
+  }, [syncReplies.isPending]);
+
+  useEffect(() => {
+    const triggerRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void utils.portfolio.getContactMessages.invalidate();
+      void refetchMessages?.();
+    };
+
+    const triggerImapSync = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!emailStatus?.imapConfigured || syncInFlightRef.current) return;
+      syncReplies.mutate({ force: false });
+    };
+
+    // Run an initial background IMAP sync right away when opening Messages
+    triggerImapSync();
+
+    const dbPollTimer = window.setInterval(triggerRefresh, 5_000);
+    const imapPollTimer = window.setInterval(triggerImapSync, 12_000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        triggerRefresh();
+        triggerImapSync();
+      }
+    };
+
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      window.clearInterval(dbPollTimer);
+      window.clearInterval(imapPollTimer);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
   }, [emailStatus?.imapConfigured]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const stats = useMemo(() => {
-    const unread = messages.filter(m => !m.read && !m.archived).length;
-    const read = messages.filter(m => m.read && !m.archived).length;
-    const archived = messages.filter(m => m.archived).length;
-    return { total: messages.length, unread, read, archived };
-  }, [messages]);
+  const unreadCount = useMemo(
+    () => messages.filter(m => !m.read && !m.archived).length,
+    [messages]
+  );
 
   const filteredMessages = useMemo(() => {
     const q = search.trim().toLowerCase();
     return messages
       .filter(m => {
+        const replies = Array.isArray(m.replies) ? m.replies : [];
         if (filter === "archived") return Boolean(m.archived);
         if (filter === "unread") return !m.read && !m.archived;
+        if (filter === "replied") return !m.archived && replies.length > 0;
         return !m.archived;
       })
       .filter(m => {
@@ -174,37 +421,184 @@ export function MessagesTab({
     return selectedMessage.replies;
   }, [selectedMessage]);
 
+  // Auto-scroll to the latest bubble when new messages arrive in the open conversation
+  const prevReplyCountRef = useRef<{ msgId: number | null; count: number }>({ msgId: null, count: 0 });
+  useEffect(() => {
+    const msgId = selectedMessage?.id ?? null;
+    const count = selectedReplies.length;
+    if (msgId != null && prevReplyCountRef.current.msgId === msgId && count > prevReplyCountRef.current.count) {
+      threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    prevReplyCountRef.current = { msgId, count };
+  }, [selectedMessage?.id, selectedReplies.length]);
+
+  // Load saved draft (or reset composer) whenever the selected message changes
+  const lastLoadedMsgId = useRef<number | null>(null);
+  useEffect(() => {
+    if (!selectedMessage) {
+      lastLoadedMsgId.current = null;
+      return;
+    }
+    if (lastLoadedMsgId.current === selectedMessage.id) return;
+    lastLoadedMsgId.current = selectedMessage.id;
+
+    const draft = readDraft(selectedMessage.id);
+    if (draft) {
+      setReplySubject(draft.subject || getDefaultReplySubject(selectedMessage.subject));
+      setReplyBody(draft.body);
+      setIncludeOriginal(draft.includeOriginal);
+      setReplyAttachments(draft.attachments ?? []);
+      setActiveDraftSavedAt(draft.savedAt);
+    } else {
+      setReplySubject(getDefaultReplySubject(selectedMessage.subject));
+      setReplyBody("");
+      setIncludeOriginal(true);
+      setReplyAttachments([]);
+      setActiveDraftSavedAt(null);
+    }
+  }, [selectedMessage]);
+
   const handleSelectMessage = (msg: ContactMsg) => {
     setSelectedId(msg.id);
+    setMobileShowThread(true);
     if (!msg.read) {
       updateStatus.mutate({ id: msg.id, read: true });
     }
   };
 
-  const handleOpenReplyWindow = (msg: ContactMsg) => {
-    const baseSubject = msg.subject.trim();
-    const defaultSubject = /^re:/i.test(baseSubject) ? baseSubject : `Re: ${baseSubject}`;
-    setReplySubject(defaultSubject);
-    setReplyBody("");
-    setIncludeOriginal(true);
-    setReplyOpen(true);
+  const handleAttachFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = MAX_ATTACHMENTS - replyAttachments.length;
+    if (remaining <= 0) {
+      toast.error(`Maximum ${MAX_ATTACHMENTS} attachments per reply`);
+      return;
+    }
+
+    const toUpload = Array.from(files).slice(0, remaining);
+    setUploadingAttachment(true);
+    try {
+      const sig = await getUploadSignature.mutateAsync({ folder: "message_attachments" });
+      const uploadedList: MessageAttachment[] = [];
+
+      for (const file of toUpload) {
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          toast.error(`${file.name} exceeds the 10 MB limit`);
+          continue;
+        }
+        const isImage = file.type.startsWith("image/");
+        const resourceType = isImage ? "image" : "raw";
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("api_key", sig.apiKey);
+        formData.append("timestamp", String(sig.timestamp));
+        formData.append("signature", sig.signature);
+        formData.append("folder", sig.folder);
+
+        const res = await fetch(
+          `https://api.cloudinary.com/v1_1/${sig.cloudName}/${resourceType}/upload`,
+          { method: "POST", body: formData }
+        );
+        if (!res.ok) {
+          toast.error(`Failed to upload ${file.name}`);
+          continue;
+        }
+        const data = (await res.json()) as {
+          public_id?: string;
+          format?: string;
+          resource_type?: string;
+          secure_url?: string;
+          bytes?: number;
+        };
+        const prefix = `${sig.folder}/`;
+        const relativeId = data.public_id?.startsWith(prefix)
+          ? data.public_id.slice(prefix.length)
+          : data.public_id?.split("/").pop() || file.name;
+        const ext = data.format ? `.${data.format}` : "";
+        const filename =
+          resourceType === "raw"
+            ? relativeId
+            : ext && !relativeId.toLowerCase().endsWith(ext.toLowerCase())
+              ? `${relativeId}${ext}`
+              : relativeId;
+        const rtQuery = resourceType === "raw" ? "?rt=raw" : "";
+        const appUrl = `/media/message_attachments/${filename
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}${rtQuery}`;
+
+        uploadedList.push({
+          name: file.name,
+          url: appUrl,
+          contentType: file.type || undefined,
+          size: data.bytes ?? file.size,
+        });
+      }
+
+      if (uploadedList.length > 0) {
+        setReplyAttachments(prev => [...prev, ...uploadedList]);
+        toast.success(`Attached ${uploadedList.length} ${uploadedList.length === 1 ? "file" : "files"}`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not upload attachment");
+    } finally {
+      setUploadingAttachment(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleSaveDraft = () => {
+    if (!selectedMessage) return;
+    if (!replyBody.trim() && replyAttachments.length === 0) {
+      clearDraft(selectedMessage.id);
+      setDraftIds(listDraftMessageIds());
+      setActiveDraftSavedAt(null);
+      toast.info("Empty draft cleared");
+      return;
+    }
+    const savedAt = new Date().toISOString();
+    writeDraft(selectedMessage.id, {
+      subject: replySubject.trim() || getDefaultReplySubject(selectedMessage.subject),
+      body: replyBody,
+      includeOriginal,
+      attachments: replyAttachments,
+      savedAt,
+    });
+    setDraftIds(listDraftMessageIds());
+    setActiveDraftSavedAt(savedAt);
+    toast.success("Draft saved");
   };
 
   const handleSendReply = () => {
     if (!selectedMessage) return;
-    if (!replySubject.trim()) {
-      toast.error("Please enter an email subject");
-      return;
-    }
+    const subj = replySubject.trim() || getDefaultReplySubject(selectedMessage.subject);
     if (!replyBody.trim()) {
       toast.error("Please write a reply message");
       return;
     }
     replyMutation.mutate({
       id: selectedMessage.id,
-      subject: replySubject.trim(),
+      subject: subj,
       body: replyBody.trim(),
       includeOriginal,
+      ...(replyAttachments.length > 0 ? { attachments: replyAttachments } : {}),
+    });
+  };
+
+  const insertMarkdown = (before: string, after = "", placeholder = "text") => {
+    const el = textareaRef.current;
+    if (!el) {
+      setReplyBody(prev => `${prev}${before}${placeholder}${after}`);
+      return;
+    }
+    const start = el.selectionStart ?? replyBody.length;
+    const end = el.selectionEnd ?? replyBody.length;
+    const selected = replyBody.slice(start, end) || placeholder;
+    const next = `${replyBody.slice(0, start)}${before}${selected}${after}${replyBody.slice(end)}`;
+    setReplyBody(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const cursorStart = start + before.length;
+      el.setSelectionRange(cursorStart, cursorStart + selected.length);
     });
   };
 
@@ -217,48 +611,38 @@ export function MessagesTab({
     }
   };
 
+  const latestActivityTime = useMemo(() => {
+    if (!selectedMessage) return "";
+    if (selectedReplies.length > 0) {
+      return selectedReplies[selectedReplies.length - 1].sentAt;
+    }
+    return selectedMessage.createdAt;
+  }, [selectedMessage, selectedReplies]);
+
+  const providerLabel = emailStatus?.configured
+    ? `${emailStatus.provider === "smtp" ? "Gmail SMTP" : "Resend"} · ${emailStatus.fromEmail}`
+    : "Email not configured";
+
   return (
     <div className="backup-page space-y-4">
-      {/* HERO HEADER */}
-      <div className="backup-hero-header">
-        <div className="backup-hero-title">
-          <span className="backup-hero-icon">
-            <Mail />
-          </span>
-          <div className="min-w-0">
-            <h2>Messages</h2>
-            <p>Read, reply directly from your portfolio email, and receive follow-up replies in one thread.</p>
+      {/* TOP BAR HEADER */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 space-y-1.5">
+          <h2 className="text-[1.45rem] font-bold tracking-tight text-[var(--backup-text)]">
+            Messages
+          </h2>
+          <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2.5 py-1 text-[0.74rem] text-[var(--backup-muted)]">
+            <Mail className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{providerLabel}</span>
           </div>
         </div>
-        <div className="blog-header-actions flex flex-wrap items-center gap-2">
-          <div className="blog-header-tabs inline-flex items-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-0.5">
-            <button
-              type="button"
-              onClick={() => setFilter("unread")}
-              className={`blog-header-tab ${filter === "unread" ? "is-active" : ""}`}
-            >
-              Unread ({stats.unread})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("all")}
-              className={`blog-header-tab ${filter === "all" ? "is-active" : ""}`}
-            >
-              All ({stats.unread + stats.read})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("archived")}
-              className={`blog-header-tab ${filter === "archived" ? "is-active" : ""}`}
-            >
-              Archived ({stats.archived})
-            </button>
-          </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           {emailStatus?.imapConfigured && (
             <Button
               type="button"
               variant="outline"
-              className="backup-outline-btn blog-header-add-btn"
+              className="backup-outline-btn h-9 gap-1.5 px-3 text-[0.8rem]"
               disabled={syncReplies.isPending}
               onClick={() => syncReplies.mutate({ force: true })}
               title="Check portfolio inbox for visitor email replies"
@@ -267,408 +651,490 @@ export function MessagesTab({
               <span>{syncReplies.isPending ? "Syncing..." : "Sync Replies"}</span>
             </Button>
           )}
-          {stats.unread > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              className="backup-outline-btn blog-header-add-btn"
-              disabled={markAllRead.isPending}
-              onClick={() => markAllRead.mutate()}
-            >
-              <CheckCheck className="h-3.5 w-3.5" />
-              <span>Mark All Read</span>
-            </Button>
+          {syncBadge && (
+            <span className="inline-flex h-9 items-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] px-3 text-[0.76rem] font-medium text-[var(--backup-muted)]">
+              {syncBadge}
+            </span>
           )}
         </div>
       </div>
 
-      {/* 4 STAT CARDS */}
-      <div className="backup-stats-grid">
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><Inbox /></span>
-          <div className="min-w-0">
-            <strong>{stats.total}</strong>
-            <span>Total Messages</span>
-          </div>
-        </div>
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><Mail /></span>
-          <div className="min-w-0">
-            <strong>{stats.unread}</strong>
-            <span>Unread</span>
-          </div>
-        </div>
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><MailOpen /></span>
-          <div className="min-w-0">
-            <strong>{stats.read}</strong>
-            <span>Read</span>
-          </div>
-        </div>
-        <div className="backup-stat-card">
-          <span className="backup-stat-icon"><Archive /></span>
-          <div className="min-w-0">
-            <strong>{stats.archived}</strong>
-            <span>Archived</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2-COLUMN SPLIT INBOX */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* LEFT: Message List */}
-        <section className="backup-panel flex flex-col xl:col-span-5">
-          <div className="border-b border-[var(--backup-line)] bg-[var(--backup-soft)]/50 p-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--backup-muted)]" />
-              <Input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search sender, email, subject, or message..."
-                className="h-8 border-[var(--backup-line)] bg-[var(--backup-surface)] pl-8 text-[0.8125rem]"
-              />
-            </div>
-          </div>
-
-          <div className="backup-scroll max-h-[580px] divide-y divide-[var(--backup-line)] overflow-y-auto">
-            {filteredMessages.length === 0 ? (
-              <div className="p-10 text-center text-[0.8125rem] text-[var(--backup-muted)]">
-                {messages.length === 0
-                  ? "No contact messages received yet."
-                  : "No messages match this view."}
-              </div>
-            ) : (
-              filteredMessages.map(msg => {
-                const isSelected = selectedMessage?.id === msg.id;
-                const replies = Array.isArray(msg.replies) ? msg.replies : [];
-                const lastReply = replies.length > 0 ? replies[replies.length - 1] : null;
-                const previewText = lastReply ? lastReply.body : msg.message;
-                const previewTime = lastReply ? lastReply.sentAt : msg.createdAt;
-                return (
-                  <button
-                    key={msg.id}
-                    type="button"
-                    onClick={() => handleSelectMessage(msg)}
-                    className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${
-                      isSelected
-                        ? "bg-[var(--backup-soft)]"
-                        : "hover:bg-[var(--backup-soft)]/60"
-                    }`}
-                  >
-                    <span className="mt-1.5 flex h-2 w-2 shrink-0 items-center justify-center">
-                      {!msg.read && (
-                        <span className="h-2 w-2 rounded-full bg-[var(--backup-primary-bg)]" />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <p className={`truncate text-[0.85rem] text-[var(--backup-text)] ${!msg.read ? "font-bold" : "font-medium"}`}>
-                            {msg.name}
-                          </p>
-                          {replies.length > 0 && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-[var(--backup-line)] bg-[var(--backup-surface)] px-1.5 py-0.5 text-[0.65rem] font-medium text-[var(--backup-muted)]">
-                              <MessageSquare className="h-2.5 w-2.5" />
-                              {replies.length}
-                            </span>
-                          )}
-                        </div>
-                        <span className="shrink-0 text-[0.72rem] text-[var(--backup-muted)]">
-                          {formatRelativeTime(previewTime)}
-                        </span>
-                      </div>
-                      <p className={`truncate text-[0.8rem] ${!msg.read ? "font-semibold text-[var(--backup-text)]" : "text-[var(--backup-text)]/85"}`}>
-                        {msg.subject}
-                      </p>
-                      <p className="line-clamp-1 text-[0.75rem] text-[var(--backup-muted)]">
-                        {lastReply ? `${lastReply.direction === "outbound" ? "You: " : `${msg.name}: `}${previewText}` : previewText}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </section>
-
-        {/* RIGHT: Message Reader & Conversation Thread */}
-        <section className="backup-panel flex flex-col xl:col-span-7">
-          {selectedMessage ? (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--backup-line)] p-5">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-[1.05rem] font-bold text-[var(--backup-text)]">
-                      {selectedMessage.subject}
-                    </h3>
-                    {!selectedMessage.read && (
-                      <span className="rounded-full bg-[var(--backup-primary-bg)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--backup-primary-fg)]">
-                        Unread
-                      </span>
-                    )}
-                    {selectedReplies.length > 0 && (
-                      <span className="rounded-full border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[0.7rem] font-medium text-[var(--backup-text)]">
-                        {selectedReplies.length} {selectedReplies.length === 1 ? "Reply" : "Replies"}
-                      </span>
-                    )}
-                    {selectedMessage.archived && (
-                      <span className="rounded-full border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2 py-0.5 text-[0.7rem] font-medium text-[var(--backup-muted)]">
-                        Archived
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.78rem] text-[var(--backup-muted)]">
-                    <span className="font-semibold text-[var(--backup-text)]">{selectedMessage.name}</span>
-                    <span>&lt;{selectedMessage.email}&gt;</span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyEmail(selectedMessage.email)}
-                      className="inline-flex items-center gap-1 rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[0.7rem] text-[var(--backup-text)] hover:bg-[var(--backup-surface)]"
-                      title="Copy email address"
-                    >
-                      <Copy className="h-3 w-3" /> Copy
-                    </button>
-                  </div>
-                  <p className="inline-flex items-center gap-1 text-[0.75rem] text-[var(--backup-muted)]">
-                    <Clock className="h-3 w-3" />
-                    {new Date(selectedMessage.createdAt).toLocaleString()}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="backup-outline-btn h-8 px-2.5 text-[0.75rem]"
-                    onClick={() =>
-                      updateStatus.mutate({ id: selectedMessage.id, read: !selectedMessage.read })
-                    }
-                  >
-                    {selectedMessage.read ? <Mail className="h-3.5 w-3.5" /> : <MailOpen className="h-3.5 w-3.5" />}
-                    <span>{selectedMessage.read ? "Mark Unread" : "Mark Read"}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="backup-outline-btn h-8 px-2.5 text-[0.75rem]"
-                    onClick={() =>
-                      updateStatus.mutate({
-                        id: selectedMessage.id,
-                        archived: !selectedMessage.archived,
-                      })
-                    }
-                  >
-                    <Archive className="h-3.5 w-3.5" />
-                    <span>{selectedMessage.archived ? "Unarchive" : "Archive"}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    className="h-8 w-8 border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-destructive"
-                    title="Delete message"
-                    onClick={() => setDeleteTarget(selectedMessage)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+      {/* UNIFIED SPLIT INBOX CONTAINER */}
+      <div className="backup-panel overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* LEFT PANE: Search, Filter Tabs, Message Cards (hidden on mobile when viewing a thread) */}
+          <aside className={`${mobileShowThread ? "hidden lg:flex" : "flex"} flex-col border-b border-[var(--backup-line)] lg:col-span-4 lg:border-b-0 lg:border-r xl:col-span-4`}>
+            <div className="space-y-3 p-3.5">
+              {/* Search */}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--backup-muted)]" />
+                <Input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search messages..."
+                  className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 pl-9 text-[0.8125rem] text-[var(--backup-text)] placeholder:text-[var(--backup-muted)]"
+                />
               </div>
 
-              {/* Conversation Thread Body */}
-              <div className="backup-scroll max-h-[460px] flex-1 space-y-4 overflow-y-auto p-5">
-                {/* Original Visitor Inquiry */}
-                <div className="rounded-xl border border-[var(--backup-line)] bg-[var(--backup-soft)]/40 p-4">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.74rem] text-[var(--backup-muted)]">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--backup-text)]">
-                      <ArrowDownLeft className="h-3.5 w-3.5" />
-                      {selectedMessage.name}
-                      <span className="font-normal text-[var(--backup-muted)]">(Contact Form)</span>
-                    </span>
-                    <span>{new Date(selectedMessage.createdAt).toLocaleString()}</span>
-                  </div>
-                  <p className="whitespace-pre-wrap text-[0.875rem] leading-relaxed text-[var(--backup-text)]">
-                    {selectedMessage.message}
-                  </p>
-                </div>
-
-                {/* Replies Thread (Outbound Portfolio & Inbound Visitor Email Replies) */}
-                {selectedReplies.map(reply => {
-                  const isOutbound = reply.direction === "outbound";
+              {/* 4-Tab Segmented Bar: All | Unread (N) | Replied | Archived */}
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-1">
+                {(
+                  [
+                    { key: "all", label: "All" },
+                    { key: "unread", label: `Unread (${unreadCount})` },
+                    { key: "replied", label: "Replied" },
+                    { key: "archived", label: "Archived" },
+                  ] as const
+                ).map(tab => {
+                  const active = filter === tab.key;
                   return (
-                    <div
-                      key={reply.id}
-                      className={`rounded-xl border p-4 ${
-                        isOutbound
-                          ? "ml-0 border-[var(--backup-line)] bg-[var(--backup-surface)] sm:ml-6"
-                          : "mr-0 border-[var(--backup-line)] bg-[var(--backup-soft)]/70 sm:mr-6"
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setFilter(tab.key)}
+                      className={`truncate rounded-md px-1.5 py-1.5 text-[0.72rem] font-medium transition-colors ${
+                        active
+                          ? "bg-[var(--backup-surface)] text-[var(--backup-text)] shadow-xs"
+                          : "text-[var(--backup-muted)] hover:text-[var(--backup-text)]"
                       }`}
                     >
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.74rem] text-[var(--backup-muted)]">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--backup-text)]">
-                          {isOutbound ? (
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          ) : (
-                            <ArrowDownLeft className="h-3.5 w-3.5" />
-                          )}
-                          <span>{isOutbound ? `${reply.senderName} (Portfolio)` : reply.senderName}</span>
-                          <span className="rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[0.65rem] font-medium text-[var(--backup-muted)]">
-                            {isOutbound ? "Sent" : "Email Reply"}
-                          </span>
-                        </span>
-                        <span>{new Date(reply.sentAt).toLocaleString()}</span>
-                      </div>
-                      <p className="mb-1.5 text-[0.74rem] text-[var(--backup-muted)]">
-                        {isOutbound ? `From: ${reply.senderEmail}` : `From: ${reply.senderEmail}`} · Subject: {reply.subject}
-                      </p>
-                      <p className="whitespace-pre-wrap text-[0.875rem] leading-relaxed text-[var(--backup-text)]">
-                        {reply.body}
-                      </p>
-                    </div>
+                      {tab.label}
+                    </button>
                   );
                 })}
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--backup-line)] bg-[var(--backup-soft)]/50 px-5 py-3">
-                <p className="text-[0.74rem] text-[var(--backup-muted)]">
-                  {emailStatus?.configured
-                    ? `Replies send from ${emailStatus.fromFormatted}`
-                    : "Configure PORTFOLIO_SMTP_USER & PORTFOLIO_SMTP_PASS to send replies."}
-                </p>
-                <Button
-                  type="button"
-                  className="backup-primary-btn blog-header-add-btn"
-                  onClick={() => handleOpenReplyWindow(selectedMessage)}
-                >
-                  <Reply className="h-3.5 w-3.5" />
-                  <span>Reply</span>
-                </Button>
-              </div>
-            </>
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center p-12 text-center text-[0.8125rem] text-[var(--backup-muted)]">
-              <Mail className="mb-2 h-8 w-8 opacity-40" />
-              <p>Select a message to read its full contents.</p>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* IN-APP REPLY EMAIL WINDOW */}
-      <Dialog open={replyOpen} onOpenChange={open => { if (!replyMutation.isPending) setReplyOpen(open); }}>
-        <DialogContent className="border-border bg-card text-card-foreground sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Reply className="h-4 w-4" />
-              <span>Reply to {selectedMessage?.name}</span>
-            </DialogTitle>
-            <DialogDescription>
-              Send an email directly from your portfolio account. Replies from the recipient will sync back into this thread.
-            </DialogDescription>
-          </DialogHeader>
-
-          {!emailStatus?.configured && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/50 p-3 text-[0.78rem] text-muted-foreground">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
-              <div>
-                <p className="font-semibold text-foreground">Portfolio email is not configured yet</p>
-                <p className="mt-0.5">
-                  Add <code>PORTFOLIO_SMTP_USER</code> and <code>PORTFOLIO_SMTP_PASS</code> (Gmail App Password) to your server environment variables.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-3.5 py-1">
-            <div className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-[0.78rem]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">From</span>
-                <span className="truncate font-medium text-foreground">
-                  {emailStatus?.configured ? emailStatus.fromFormatted : "Not configured"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-muted-foreground">To</span>
-                <span className="truncate text-foreground">
-                  {selectedMessage?.name} &lt;{selectedMessage?.email}&gt;
-                </span>
-              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="reply-subject" className="text-[0.78rem]">Subject</Label>
-              <Input
-                id="reply-subject"
-                value={replySubject}
-                onChange={e => setReplySubject(e.target.value)}
-                placeholder="Re: Inquiry"
-                disabled={replyMutation.isPending}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="reply-body" className="text-[0.78rem]">Message</Label>
-              <Textarea
-                id="reply-body"
-                rows={7}
-                value={replyBody}
-                onChange={e => setReplyBody(e.target.value)}
-                placeholder={`Hi ${selectedMessage?.name?.split(" ")[0] || "there"},\n\nThank you for reaching out...`}
-                disabled={replyMutation.isPending}
-                className="resize-y"
-              />
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-2 text-[0.78rem] text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={includeOriginal}
-                onChange={e => setIncludeOriginal(e.target.checked)}
-                disabled={replyMutation.isPending}
-                className="h-4 w-4 rounded border-border accent-foreground"
-              />
-              <span>Include original message quote below my reply</span>
-            </label>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={replyMutation.isPending}
-              onClick={() => setReplyOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={replyMutation.isPending || !emailStatus?.configured || !replyBody.trim() || !replySubject.trim()}
-              onClick={handleSendReply}
-            >
-              {replyMutation.isPending ? (
-                <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  <span>Sending...</span>
-                </>
+            {/* Message Cards List */}
+            <div className="backup-scroll max-h-[65vh] flex-1 space-y-2 overflow-y-auto px-3.5 pb-3.5 lg:max-h-[620px]">
+              {filteredMessages.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--backup-line)] p-8 text-center text-[0.8rem] text-[var(--backup-muted)]">
+                  {messages.length === 0
+                    ? "No contact messages received yet."
+                    : "No messages match this filter."}
+                </div>
               ) : (
-                <>
-                  <Send className="mr-1.5 h-3.5 w-3.5" />
-                  <span>Send Reply</span>
-                </>
+                filteredMessages.map(msg => {
+                  const isSelected = selectedMessage?.id === msg.id;
+                  const replies = Array.isArray(msg.replies) ? msg.replies : [];
+                  const totalMsgs = 1 + replies.length;
+                  const lastReply = replies.length > 0 ? replies[replies.length - 1] : null;
+                  const previewText = lastReply ? lastReply.body : msg.message;
+                  const previewTime = lastReply ? lastReply.sentAt : msg.createdAt;
+                  const hasDraft = draftIds.has(msg.id);
+
+                  const rightBadge = hasDraft
+                    ? "Draft"
+                    : totalMsgs > 1
+                      ? `${totalMsgs} msgs`
+                      : !msg.read
+                        ? "Unread"
+                        : null;
+
+                  return (
+                    <button
+                      key={msg.id}
+                      type="button"
+                      onClick={() => handleSelectMessage(msg)}
+                      className={`w-full rounded-xl border p-3.5 text-left transition-all ${
+                        isSelected
+                          ? "border-[var(--backup-text)]/55 bg-[var(--backup-soft)] shadow-xs"
+                          : "border-[var(--backup-line)] bg-[var(--backup-surface)] hover:border-[var(--backup-text)]/25 hover:bg-[var(--backup-soft)]/50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {!msg.read && (
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--backup-text)]" />
+                          )}
+                          <p className={`truncate text-[0.84rem] text-[var(--backup-text)] ${!msg.read ? "font-bold" : "font-semibold"}`}>
+                            {msg.name}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-[0.7rem] text-[var(--backup-muted)]">
+                          {formatListTime(previewTime)}
+                        </span>
+                      </div>
+
+                      <p className="mt-1 truncate text-[0.78rem] font-medium text-[var(--backup-text)]/90">
+                        {msg.subject}
+                      </p>
+
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <p className="line-clamp-1 text-[0.74rem] text-[var(--backup-muted)]">
+                          {previewText}
+                        </p>
+                        {rightBadge && (
+                          <span className="shrink-0 rounded-md border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[0.66rem] font-medium text-[var(--backup-muted)]">
+                            {rightBadge}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
               )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </div>
+          </aside>
+
+          {/* RIGHT PANE: Thread Header + Black & White Chat Bubbles + Inline Reply Composer */}
+          <section className={`${mobileShowThread ? "flex" : "hidden lg:flex"} min-h-[540px] flex-col lg:col-span-8 xl:col-span-8`}>
+            {selectedMessage ? (
+              <>
+                {/* Thread Header */}
+                <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-[var(--backup-line)] px-4 py-3.5 sm:px-5 sm:py-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      onClick={() => setMobileShowThread(false)}
+                      className="mt-0.5 h-8 w-8 shrink-0 border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)] lg:hidden"
+                      title="Back to messages"
+                      aria-label="Back to messages"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="truncate text-[1rem] font-bold text-[var(--backup-text)] sm:text-[1.05rem]">
+                        {selectedMessage.subject}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.74rem] text-[var(--backup-muted)] sm:text-[0.76rem]">
+                        <span className="truncate">
+                          {selectedMessage.name} &lt;{selectedMessage.email}&gt;
+                        </span>
+                        <span>·</span>
+                        <span>{formatHeaderTime(latestActivityTime)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      title={selectedMessage.archived ? "Unarchive" : "Archive"}
+                      onClick={() =>
+                        updateStatus.mutate({
+                          id: selectedMessage.id,
+                          archived: !selectedMessage.archived,
+                        })
+                      }
+                    >
+                      <Archive className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      title={selectedMessage.read ? "Mark as Unread" : "Mark as Read"}
+                      onClick={() =>
+                        updateStatus.mutate({
+                          id: selectedMessage.id,
+                          read: !selectedMessage.read,
+                        })
+                      }
+                    >
+                      {selectedMessage.read ? <Mail className="h-4 w-4" /> : <MailOpen className="h-4 w-4" />}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                      title="Copy sender email"
+                      onClick={() => void handleCopyEmail(selectedMessage.email)}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-destructive"
+                      title="Delete conversation"
+                      onClick={() => setDeleteTarget(selectedMessage)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Conversation Thread Bubbles (Black & White Chat Shapes for Light & Dark Mode) */}
+                <div className="backup-scroll max-h-[380px] flex-1 space-y-3.5 overflow-y-auto bg-[var(--backup-soft)]/35 px-4 py-4 sm:px-5 lg:max-h-[420px]">
+                  {/* Original Visitor Contact Form Bubble (Left — White in Light Mode / Dark in Dark Mode) */}
+                  <div className="mr-auto max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--backup-line)] bg-[var(--backup-surface)] px-4 py-3.5 text-[var(--backup-text)] shadow-xs sm:max-w-[80%]">
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-[0.72rem]">
+                      <span className="font-semibold text-[var(--backup-text)]">
+                        {selectedMessage.name}{" "}
+                        <span className="font-normal text-[var(--backup-muted)]">· Contact Form</span>
+                      </span>
+                      <span className="shrink-0 text-[0.68rem] text-[var(--backup-muted)]">
+                        {formatBubbleTime(selectedMessage.createdAt)}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap text-[0.84rem] leading-relaxed text-[var(--backup-text)]">
+                      {selectedMessage.message}
+                    </p>
+                  </div>
+
+                  {/* Outbound (Inverted Solid B&W Bubble) & Inbound (Surface B&W Bubble) */}
+                  {selectedReplies.map((reply, idx) => {
+                    const isOutbound = reply.direction === "outbound";
+                    const isNewestInbound = !isOutbound && idx === selectedReplies.length - 1;
+                    const attachments = Array.isArray(reply.attachments) ? reply.attachments : [];
+                    return (
+                      <div
+                        key={reply.id}
+                        className={`max-w-[90%] rounded-2xl px-4 py-3.5 shadow-xs sm:max-w-[80%] ${
+                          isOutbound
+                            ? "ml-auto rounded-br-sm bg-[var(--backup-primary-bg)] text-[var(--backup-primary-fg)]"
+                            : "mr-auto rounded-bl-sm border border-[var(--backup-line)] bg-[var(--backup-surface)] text-[var(--backup-text)]"
+                        }`}
+                      >
+                        <div className="mb-1.5 flex items-center justify-between gap-3 text-[0.72rem]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold">
+                              {isOutbound ? "You" : reply.senderName}
+                            </span>
+                            <span className={isOutbound ? "opacity-70" : "text-[var(--backup-muted)]"}>
+                              · {isOutbound ? "Portfolio Email" : "Email Reply"}
+                            </span>
+                            {isNewestInbound && (
+                              <span className="rounded-full bg-[var(--backup-primary-bg)] px-2 py-0.5 text-[0.64rem] font-semibold text-[var(--backup-primary-fg)]">
+                                New
+                              </span>
+                            )}
+                          </div>
+                          <span className={`shrink-0 text-[0.68rem] ${isOutbound ? "opacity-70" : "text-[var(--backup-muted)]"}`}>
+                            {formatBubbleTime(reply.sentAt)}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap text-[0.84rem] leading-relaxed">
+                          {reply.body}
+                        </p>
+                        <AttachmentList attachments={attachments} inverted={isOutbound} />
+                      </div>
+                    );
+                  })}
+                  <div ref={threadEndRef} />
+                </div>
+
+                {/* Inline Reply Composer Dock */}
+                <div className="border-t border-[var(--backup-line)] bg-[var(--backup-surface)] px-4 py-4 sm:px-5">
+                  {/* Hidden file input for attachments */}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={e => void handleAttachFiles(e.target.files)}
+                  />
+
+                  {/* From & Subject */}
+                  <div className="mb-3 space-y-1 text-[0.78rem]">
+                    <div className="flex flex-wrap items-center gap-2 text-[var(--backup-muted)]">
+                      <span>From:</span>
+                      <span className="truncate font-medium text-[var(--backup-text)]">
+                        {emailStatus?.configured ? emailStatus.fromEmail : "Not configured"}
+                      </span>
+                      {activeDraftSavedAt && (
+                        <span className="ml-auto inline-flex items-center gap-1 rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[0.68rem] text-[var(--backup-muted)]">
+                          <FileEdit className="h-2.5 w-2.5" />
+                          Draft saved {formatBubbleTime(activeDraftSavedAt)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="shrink-0 text-[var(--backup-muted)]">Subject:</span>
+                      <input
+                        type="text"
+                        value={replySubject}
+                        onChange={e => setReplySubject(e.target.value)}
+                        disabled={replyMutation.isPending}
+                        className="w-full bg-transparent text-[0.8rem] font-semibold text-[var(--backup-text)] outline-none placeholder:text-[var(--backup-muted)]"
+                        placeholder={getDefaultReplySubject(selectedMessage.subject)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Pending Outbound Attachments */}
+                  {replyAttachments.length > 0 && (
+                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                      {replyAttachments.map((att, idx) => (
+                        <span
+                          key={`${att.url}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] px-2.5 py-1 text-[0.74rem] text-[var(--backup-text)]"
+                        >
+                          {isImageAttachment(att) ? (
+                            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[var(--backup-muted)]" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--backup-muted)]" />
+                          )}
+                          <span className="max-w-[160px] truncate">{att.name}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReplyAttachments(prev => prev.filter((_, i) => i !== idx))
+                            }
+                            className="rounded p-0.5 text-[var(--backup-muted)] hover:text-destructive"
+                            title="Remove attachment"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Reply Textarea */}
+                  <textarea
+                    ref={textareaRef}
+                    rows={3}
+                    value={replyBody}
+                    onChange={e => setReplyBody(e.target.value)}
+                    disabled={replyMutation.isPending}
+                    placeholder="Type your reply here... (Markdown supported · Social links from your Profile are attached automatically)"
+                    className="backup-scroll w-full resize-y rounded-xl border border-[var(--backup-line)] bg-[var(--backup-soft)]/50 px-3.5 py-2.5 text-[0.84rem] text-[var(--backup-text)] placeholder:text-[var(--backup-muted)] focus:border-[var(--backup-text)]/40 focus:outline-none"
+                  />
+
+                  {/* Bottom Toolbar: Include Quote Toggle | Attach + Markdown + Save Draft + Send Reply */}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2.5 select-none">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={includeOriginal}
+                        disabled={replyMutation.isPending}
+                        onClick={() => setIncludeOriginal(prev => !prev)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                          includeOriginal
+                            ? "border-[var(--backup-primary-bg)] bg-[var(--backup-primary-bg)]"
+                            : "border-[var(--backup-line)] bg-[var(--backup-soft)]"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                            includeOriginal
+                              ? "translate-x-4 bg-[var(--backup-primary-fg)]"
+                              : "translate-x-0.5 bg-[var(--backup-muted)]"
+                          }`}
+                        />
+                      </button>
+                      <span className="text-[0.76rem] text-[var(--backup-muted)]">
+                        Include original quote
+                      </span>
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {/* Attach & Markdown quick-format icons */}
+                      <div className="mr-1 flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={replyMutation.isPending || uploadingAttachment || replyAttachments.length >= MAX_ATTACHMENTS}
+                          className="rounded-md p-1.5 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)] disabled:opacity-40"
+                          title="Attach files (max 5, 10 MB each)"
+                        >
+                          {uploadingAttachment ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Paperclip className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertMarkdown("**", "**", "bold")}
+                          disabled={replyMutation.isPending}
+                          className="rounded-md p-1.5 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                          title="Bold"
+                        >
+                          <Bold className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertMarkdown("*", "*", "italic")}
+                          disabled={replyMutation.isPending}
+                          className="rounded-md p-1.5 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                          title="Italic"
+                        >
+                          <Italic className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertMarkdown("[", "](https://)", "link")}
+                          disabled={replyMutation.isPending}
+                          className="rounded-md p-1.5 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                          title="Insert link"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => insertMarkdown("`", "`", "code")}
+                          disabled={replyMutation.isPending}
+                          className="rounded-md p-1.5 text-[var(--backup-muted)] hover:bg-[var(--backup-soft)] hover:text-[var(--backup-text)]"
+                          title="Inline code"
+                        >
+                          <Code className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      {/* Save Draft Button */}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="backup-outline-btn h-8 gap-1.5 px-3 text-[0.78rem]"
+                        disabled={replyMutation.isPending}
+                        onClick={handleSaveDraft}
+                      >
+                        <FileEdit className="h-3.5 w-3.5" />
+                        <span>Save Draft</span>
+                      </Button>
+
+                      {/* Send Reply Button */}
+                      <Button
+                        type="button"
+                        className="backup-primary-btn h-8 gap-1.5 px-3.5 text-[0.78rem]"
+                        disabled={replyMutation.isPending || uploadingAttachment || !emailStatus?.configured || !replyBody.trim()}
+                        onClick={handleSendReply}
+                      >
+                        {replyMutation.isPending ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Sending...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="h-3.5 w-3.5" />
+                            <span>Send Reply</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center p-12 text-center text-[0.82rem] text-[var(--backup-muted)]">
+                <Mail className="mb-2.5 h-8 w-8 opacity-40" />
+                <p>Select a conversation to view messages and reply.</p>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
 
       {/* DELETE CONFIRMATION */}
       <Dialog open={deleteTarget !== null} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
         <DialogContent className="border-border bg-card text-card-foreground sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete Message</DialogTitle>
+            <DialogTitle>Delete Conversation</DialogTitle>
             <DialogDescription>
-              Are you sure you want to permanently delete the message from{" "}
+              Are you sure you want to permanently delete the conversation with{" "}
               <strong>{deleteTarget?.name}</strong>?
             </DialogDescription>
           </DialogHeader>

@@ -84,7 +84,7 @@ export function NotificationBellPopover({
   }, [items]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="admin-topbar-bell relative shrink-0">
       <button
         type="button"
         aria-label="Notifications"
@@ -93,9 +93,9 @@ export function NotificationBellPopover({
         onClick={() => setOpen(v => !v)}
         className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-accent"
       >
-        <Bell className="h-5 w-5" />
+        <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-bold leading-none text-background">
+          <span className="pointer-events-none absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-bold leading-none text-background ring-2 ring-background">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
