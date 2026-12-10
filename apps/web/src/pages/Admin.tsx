@@ -71,6 +71,14 @@ export default function Admin() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [focusTarget, setFocusTarget] = useState<{ section: string; resourceId: string; nonce: number } | null>(null);
+
+  const handleNotificationNavigate = (section: string, resourceId?: string | null) => {
+    setActiveSection(section);
+    if (resourceId) {
+      setFocusTarget({ section, resourceId: String(resourceId), nonce: Date.now() });
+    }
+  };
 
   // Queries
   const { data: profile, refetch: refetchProfile } = trpc.portfolio.getProfile.useQuery();
@@ -293,7 +301,7 @@ export default function Admin() {
               <span className="text-xs font-semibold">Authenticated Owner Mode</span>
             </div>
             <span aria-hidden="true" className="hidden h-6 w-px bg-border sm:block" />
-            <NotificationBellPopover onNavigate={setActiveSection} />
+            <NotificationBellPopover onNavigate={handleNotificationNavigate} />
             <Button
               type="button"
               variant="outline"
@@ -363,23 +371,31 @@ export default function Admin() {
 
           {/* --- BLOG POSTS TAB --- */}
           <TabsContent value="blog" className="space-y-6">
-            <BlogTab blogPosts={blogPosts} refetchBlog={refetchBlog} />
+            <BlogTab
+              blogPosts={blogPosts}
+              refetchBlog={refetchBlog}
+              focusTarget={focusTarget?.section === "blog" ? focusTarget : null}
+            />
           </TabsContent>
 
           {/* --- MESSAGES TAB --- */}
           <TabsContent value="messages" className="space-y-6">
-            <MessagesTab messages={messages} refetchMessages={refetchMessages} />
+            <MessagesTab
+              messages={messages}
+              refetchMessages={refetchMessages}
+              focusTarget={focusTarget?.section === "messages" ? focusTarget : null}
+            />
           </TabsContent>
 
           {/* --- NOTIFICATIONS TAB --- */}
           <TabsContent value="notifications" className="space-y-6">
-            <NotificationsTab onNavigate={setActiveSection} />
+            <NotificationsTab onNavigate={handleNotificationNavigate} />
           </TabsContent>
 
           <TabsContent value="audit" className="space-y-6">
             {activeSection === "audit" && (
               <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading audit logs...</div>}>
-                <AuditLogPanel />
+                <AuditLogPanel focusTarget={focusTarget?.section === "audit" ? focusTarget : null} />
               </Suspense>
             )}
           </TabsContent>

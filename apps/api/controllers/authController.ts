@@ -10,6 +10,31 @@ import { createNotification } from "../services/notifications";
 
 const ADMIN_SESSION_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 const LOGIN_LIMIT = { name: "admin-login", max: 5, windowMs: 15 * 60 * 1000 };
+function summarizeUserAgent(raw?: string): string {
+  if (!raw) return "Unknown browser";
+  const browser = raw.includes("Edg/")
+    ? "Edge"
+    : raw.includes("Chrome/")
+      ? "Chrome"
+      : raw.includes("Firefox/")
+        ? "Firefox"
+        : raw.includes("Safari/")
+          ? "Safari"
+          : "Browser";
+  const os = raw.includes("Android")
+    ? "Android"
+    : raw.includes("iPhone") || raw.includes("iPad")
+      ? "iOS"
+      : raw.includes("Windows")
+        ? "Windows"
+        : raw.includes("Mac OS")
+          ? "macOS"
+          : raw.includes("Linux")
+            ? "Linux"
+            : "Unknown OS";
+  return `${browser} on ${os}`;
+}
+
 export const authRouter = router({
   me: publicProcedure.query(opts => opts.ctx.user),
   logout: publicProcedure.mutation(async ({ ctx }) => {
@@ -32,6 +57,7 @@ export const authRouter = router({
           subtitle: `Blocked login from ${ip}`,
           body: "An invalid password was submitted to the Admin Panel login.",
           targetSection: "audit",
+          resourceId: "auth:failed",
         });
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid password" });
       }
@@ -63,12 +89,16 @@ export const authRouter = router({
       ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
 
       const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
+      const uaSummary = summarizeUserAgent(
+        ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
+      );
       void createNotification({
         type: "security",
         title: "Security Alert: Owner Session",
         subtitle: `New admin sign-in from ${ip}`,
-        body: ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]).slice(0, 180) : undefined,
+        body: `${uaSummary} (${ip})`,
         targetSection: "audit",
+        resourceId: "auth:login",
       });
 
       return { success: true };

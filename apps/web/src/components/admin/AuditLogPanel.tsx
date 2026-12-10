@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -50,7 +50,11 @@ function getSeverityStyle(severity: string) {
   return "bg-emerald-500/10 text-emerald-500";
 }
 
-export function AuditLogPanel() {
+export function AuditLogPanel({
+  focusTarget,
+}: {
+  focusTarget?: { resourceId: string; nonce: number } | null;
+} = {}) {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number] | "">("");
@@ -68,6 +72,28 @@ export function AuditLogPanel() {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  // Deep-link from a clicked security/audit notification straight to the relevant audit category
+  const lastFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusTarget || focusTarget.nonce === lastFocusNonceRef.current) return;
+    lastFocusNonceRef.current = focusTarget.nonce;
+    setSelectedId(null);
+    setPage(1);
+    if (focusTarget.resourceId === "auth:failed") {
+      setCategory("authentication");
+      setOutcome("failure");
+      setFiltersOpen(true);
+    } else if (focusTarget.resourceId === "auth:login") {
+      setCategory("authentication");
+      setOutcome("");
+      setFiltersOpen(true);
+    } else if (focusTarget.resourceId === "backups") {
+      setCategory("backups");
+      setOutcome("");
+      setFiltersOpen(true);
+    }
+  }, [focusTarget]);
 
   const filters = {
     from: toLocalDayIso(fromDate, false),

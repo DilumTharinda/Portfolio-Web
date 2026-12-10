@@ -264,7 +264,7 @@ export function NotificationSettingsDialog({
 export function NotificationsTab({
   onNavigate,
 }: {
-  onNavigate?: (section: string) => void;
+  onNavigate?: (section: string, resourceId?: string | null) => void;
 }) {
   const [filter, setFilter] = useState<"unread" | "all" | "archived">("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "message" | "comment" | "security" | "system">("all");
@@ -346,7 +346,7 @@ export function NotificationsTab({
       markRead.mutate({ ids: [item.id], read: true });
     }
     if (item.targetSection && onNavigate) {
-      onNavigate(item.targetSection);
+      onNavigate(item.targetSection, item.resourceId);
     }
   };
 

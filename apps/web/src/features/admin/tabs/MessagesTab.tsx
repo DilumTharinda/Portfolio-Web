@@ -240,9 +240,11 @@ function AttachmentList({
 export function MessagesTab({
   messages,
   refetchMessages,
+  focusTarget,
 }: {
   messages: RouterOutputs["portfolio"]["getContactMessages"];
   refetchMessages?: () => unknown;
+  focusTarget?: { resourceId: string; nonce: number } | null;
 }) {
   const [filter, setFilter] = useState<"all" | "unread" | "replied" | "archived">("all");
   const [search, setSearch] = useState("");
@@ -415,6 +417,24 @@ export function MessagesTab({
     }
     return filteredMessages[0] ?? null;
   }, [filteredMessages, messages, selectedId]);
+
+  // Deep-link from a clicked notification straight into the exact conversation thread
+  const lastHandledFocusNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusTarget || focusTarget.nonce === lastHandledFocusNonce.current) return;
+    const targetId = Number(focusTarget.resourceId);
+    if (!Number.isFinite(targetId) || targetId <= 0) return;
+    lastHandledFocusNonce.current = focusTarget.nonce;
+
+    const targetMsg = messages.find(m => m.id === targetId);
+    setFilter(targetMsg?.archived ? "archived" : "all");
+    setSearch("");
+    setSelectedId(targetId);
+    setMobileShowThread(true);
+    if (targetMsg && !targetMsg.read) {
+      updateStatus.mutate({ id: targetId, read: true });
+    }
+  }, [focusTarget, messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedReplies = useMemo(() => {
     if (!selectedMessage || !Array.isArray(selectedMessage.replies)) return [];
