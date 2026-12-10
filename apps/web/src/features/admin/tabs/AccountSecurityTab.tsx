@@ -39,11 +39,14 @@ export function AccountSecurityTab() {
   });
   const data = accountQuery.data;
 
-  // Owner Account details
+  // Owner Account details + Email OTP confirmation
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [otpEmail, setOtpEmail] = useState("");
   const [emailChangePassword, setEmailChangePassword] = useState("");
+  const [emailChallengeId, setEmailChallengeId] = useState<string | null>(null);
+  const [emailMaskedTarget, setEmailMaskedTarget] = useState("");
+  const [emailOtpCode, setEmailOtpCode] = useState("");
   const [detailsInitialized, setDetailsInitialized] = useState(false);
 
   // 2FA toggle confirmation
@@ -66,10 +69,23 @@ export function AccountSecurityTab() {
     setDetailsInitialized(true);
   }, [data, detailsInitialized]);
 
+  const requestEmailOtp = trpc.auth.requestEmailChangeOtp.useMutation({
+    onSuccess: res => {
+      setEmailChallengeId(res.challengeId);
+      setEmailMaskedTarget(res.maskedEmail);
+      setEmailOtpCode("");
+      toast.success(`Verification code sent to ${res.maskedEmail}.`);
+    },
+    onError: err => toast.error(getFriendlyErrorMessage(err, "Could not send verification code.")),
+  });
+
   const updateAccount = trpc.auth.updateAccountDetails.useMutation({
     onSuccess: res => {
       toast.success("Owner account details updated.");
       setEmailChangePassword("");
+      setEmailChallengeId(null);
+      setEmailMaskedTarget("");
+      setEmailOtpCode("");
       if (res.user) utils.auth.me.setData(undefined, res.user);
       void accountQuery.refetch();
     },
@@ -147,20 +163,47 @@ export function AccountSecurityTab() {
   });
 
   const emailChanged = Boolean(data && email.trim().toLowerCase() !== data.email.trim().toLowerCase());
+  const otpEmailChanged = Boolean(data && otpEmail.trim().toLowerCase() !== (data.otpEmail || "").trim().toLowerCase());
+  const sensitiveEmailChanged = emailChanged || otpEmailChanged;
   const sessions = data?.sessions ?? [];
   const activeSessionsCount = sessions.filter(s => s.status === "active").length;
 
   const handleSaveAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    if (emailChanged && !emailChangePassword) {
-      toast.error("Enter your current password to change your login email.");
+    if (sensitiveEmailChanged) {
+      if (!emailChangePassword) {
+        toast.error("Enter your current password to update email settings.");
+        return;
+      }
+      requestEmailOtp.mutate({
+        email: email.trim(),
+        otpEmail: otpEmail.trim(),
+        currentPassword: emailChangePassword,
+      });
       return;
     }
     updateAccount.mutate({
       name: name.trim(),
       email: email.trim(),
       otpEmail: otpEmail.trim(),
-      currentPassword: emailChangePassword || undefined,
+    });
+  };
+
+  const handleConfirmEmailChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailChallengeId) return;
+    const cleaned = emailOtpCode.replace(/\D/g, "");
+    if (cleaned.length !== 6) {
+      toast.error("Enter the 6-digit verification code.");
+      return;
+    }
+    updateAccount.mutate({
+      name: name.trim(),
+      email: email.trim(),
+      otpEmail: otpEmail.trim(),
+      currentPassword: emailChangePassword,
+      challengeId: emailChallengeId,
+      code: cleaned,
     });
   };
 
@@ -265,75 +308,143 @@ export function AccountSecurityTab() {
                 </div>
               </div>
 
-              <form onSubmit={handleSaveAccount} className="space-y-3.5">
-                <div className="space-y-1.5">
-                  <Label htmlFor="acct-name" className="text-[0.78rem]">Display Name</Label>
-                  <Input
-                    id="acct-name"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    required
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="acct-email" className="text-[0.78rem]">Login Email</Label>
-                  <Input
-                    id="acct-email"
-                    type="email"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    required
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="acct-otp-email" className="text-[0.78rem]">
-                    Separate OTP Delivery Email <span className="text-[var(--backup-muted)]">(optional)</span>
-                  </Label>
-                  <Input
-                    id="acct-otp-email"
-                    type="email"
-                    value={otpEmail}
-                    onChange={e => setOtpEmail(e.target.value)}
-                    placeholder={`Defaults to ${email || "your login email"}`}
-                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
-                  />
-                  <p className="text-[0.72rem] text-[var(--backup-muted)]">
-                    6-digit login &amp; password reset codes will be sent to{" "}
-                    <strong className="text-[var(--backup-text)]">{otpEmail.trim() || email.trim() || "your login email"}</strong>.
-                  </p>
-                </div>
-
-                {emailChanged && (
-                  <div className="space-y-1.5 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3">
-                    <Label htmlFor="acct-email-pass" className="text-[0.76rem]">
-                      Confirm Current Password to Change Login Email
-                    </Label>
+              {emailChallengeId ? (
+                <form onSubmit={handleConfirmEmailChange} className="space-y-3.5">
+                  <div className="rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3 text-[0.76rem] text-[var(--backup-muted)]">
+                    Enter the 6-digit verification code sent to{" "}
+                    <strong className="text-[var(--backup-text)]">{emailMaskedTarget}</strong> to confirm your email change.
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="email-otp-code" className="text-[0.78rem]">6-Digit Verification Code</Label>
                     <Input
-                      id="acct-email-pass"
-                      type="password"
-                      value={emailChangePassword}
-                      onChange={e => setEmailChangePassword(e.target.value)}
-                      placeholder="Enter current password"
+                      id="email-otp-code"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={emailOtpCode}
+                      onChange={e => setEmailOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="000000"
+                      autoFocus
                       required
-                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-surface)] text-[0.82rem]"
+                      disabled={updateAccount.isPending}
+                      className="h-11 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-center font-mono text-lg font-bold tracking-[0.4em]"
                     />
                   </div>
-                )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={updateAccount.isPending}
+                      onClick={() => {
+                        setEmailChallengeId(null);
+                        setEmailOtpCode("");
+                      }}
+                      className="backup-outline-btn h-8 px-3 text-[0.76rem]"
+                    >
+                      Cancel
+                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={requestEmailOtp.isPending || updateAccount.isPending}
+                        onClick={() =>
+                          requestEmailOtp.mutate({
+                            email: email.trim(),
+                            otpEmail: otpEmail.trim(),
+                            currentPassword: emailChangePassword,
+                          })
+                        }
+                        className="backup-outline-btn h-8 px-3 text-[0.76rem]"
+                      >
+                        {requestEmailOtp.isPending ? "Sending..." : "Resend Code"}
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={updateAccount.isPending || emailOtpCode.length !== 6}
+                        className="backup-primary-btn h-8 px-4 text-[0.78rem]"
+                      >
+                        {updateAccount.isPending ? "Confirming..." : "Confirm & Save Email"}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleSaveAccount} className="space-y-3.5">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acct-name" className="text-[0.78rem]">Display Name</Label>
+                    <Input
+                      id="acct-name"
+                      value={name}
+                      onChange={e => setName(e.target.value)}
+                      required
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
+                    />
+                  </div>
 
-                <div className="flex justify-end pt-1">
-                  <Button
-                    type="submit"
-                    disabled={updateAccount.isPending}
-                    className="backup-primary-btn h-8 px-4 text-[0.78rem]"
-                  >
-                    {updateAccount.isPending ? "Saving..." : "Save Account Details"}
-                  </Button>
-                </div>
-              </form>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acct-email" className="text-[0.78rem]">Login Email</Label>
+                    <Input
+                      id="acct-email"
+                      type="email"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      required
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acct-otp-email" className="text-[0.78rem]">
+                      Separate OTP Delivery Email <span className="text-[var(--backup-muted)]">(optional)</span>
+                    </Label>
+                    <Input
+                      id="acct-otp-email"
+                      type="email"
+                      value={otpEmail}
+                      onChange={e => setOtpEmail(e.target.value)}
+                      placeholder={`Defaults to ${email || "your login email"}`}
+                      className="h-9 border-[var(--backup-line)] bg-[var(--backup-soft)]/50 text-[0.82rem]"
+                    />
+                    <p className="text-[0.72rem] text-[var(--backup-muted)]">
+                      6-digit login &amp; security codes will be sent to{" "}
+                      <strong className="text-[var(--backup-text)]">{otpEmail.trim() || email.trim() || "your login email"}</strong>.
+                    </p>
+                  </div>
+
+                  {sensitiveEmailChanged && (
+                    <div className="space-y-1.5 rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] p-3">
+                      <Label htmlFor="acct-email-pass" className="text-[0.76rem]">
+                        Confirm Current Password (6-digit Email OTP will be sent to verify)
+                      </Label>
+                      <Input
+                        id="acct-email-pass"
+                        type="password"
+                        value={emailChangePassword}
+                        onChange={e => setEmailChangePassword(e.target.value)}
+                        placeholder="Enter current password"
+                        required
+                        className="h-9 border-[var(--backup-line)] bg-[var(--backup-surface)] text-[0.82rem]"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      type="submit"
+                      disabled={updateAccount.isPending || requestEmailOtp.isPending}
+                      className="backup-primary-btn h-8 px-4 text-[0.78rem]"
+                    >
+                      {requestEmailOtp.isPending
+                        ? "Sending Code..."
+                        : updateAccount.isPending
+                          ? "Saving..."
+                          : sensitiveEmailChanged
+                            ? "Send Verification Code"
+                            : "Save Account Details"}
+                    </Button>
+                  </div>
+                </form>
+              )}
             </section>
 
             {/* TWO-FACTOR AUTHENTICATION CARD */}

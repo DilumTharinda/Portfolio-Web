@@ -479,27 +479,34 @@ export async function sendLoginOtpEmail(params: {
   to: string;
   ownerName: string;
   code: string;
-  purpose: "login" | "reset" | "change_password";
+  purpose: "login" | "reset" | "change_password" | "change_email";
   ip?: string;
   deviceSummary?: string;
 }): Promise<{ sent: boolean; error?: string }> {
   const isReset = params.purpose === "reset";
   const isChangePassword = params.purpose === "change_password";
+  const isChangeEmail = params.purpose === "change_email";
   const subject = isReset
     ? `[Portfolio Admin] Password Reset Code: ${params.code}`
     : isChangePassword
       ? `[Portfolio Admin] Confirm Password Change Code: ${params.code}`
-      : `[Portfolio Admin] Your Sign-In Verification Code: ${params.code}`;
+      : isChangeEmail
+        ? `[Portfolio Admin] Confirm Email Change Code: ${params.code}`
+        : `[Portfolio Admin] Your Sign-In Verification Code: ${params.code}`;
   const heading = isReset
     ? "Password Reset Verification"
     : isChangePassword
       ? "Confirm Password Change"
-      : "Admin Sign-In Verification";
+      : isChangeEmail
+        ? "Confirm Account Email Change"
+        : "Admin Sign-In Verification";
   const intro = isReset
     ? "Use the 6-digit security code below to reset your Portfolio Admin password."
     : isChangePassword
       ? "Use the 6-digit security code below to confirm changing your Portfolio Admin password."
-      : "Use the 6-digit verification code below to finish signing in to your Portfolio Admin dashboard.";
+      : isChangeEmail
+        ? "Use the 6-digit security code below to confirm updating your Portfolio Admin login or OTP delivery email."
+        : "Use the 6-digit verification code below to finish signing in to your Portfolio Admin dashboard.";
 
   const cleanIp = params.ip ? params.ip.replace(/^::ffff:/i, "") : undefined;
   const text = [

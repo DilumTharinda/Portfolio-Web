@@ -655,6 +655,80 @@ export const authRouter = router({
     };
   }),
 
+  requestEmailChangeOtp: adminProcedure
+    .input(
+      z.object({
+        email: z.string().trim().email("Enter a valid login email").max(320),
+        otpEmail: z.union([z.string().trim().email("Enter a valid OTP email").max(320), z.literal("")]),
+        currentPassword: z.string().min(1, "Current password is required").max(256),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      assertRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
+      const db = await getDb();
+      const user = ctx.user!;
+
+      if (user.passwordHash) {
+        const ok = await verifyPassword(input.currentPassword, user.passwordHash);
+        if (!ok) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
+        }
+      }
+
+      // Send OTP to the currently verified email address before allowing any email redirect
+      const otpDestination = (user.otpEmail?.trim() || user.email || "").trim();
+      if (!otpDestination || !getPortfolioEmailConfig().configured) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Email delivery is not configured to send a verification code.",
+        });
+      }
+
+      const challengeId = crypto.randomUUID();
+      const code = generateOtpCode();
+      const otpHash = hashOtpCode(code, challengeId);
+      const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
+
+      await db
+        .update(users)
+        .set({
+          pendingOtpHash: otpHash,
+          pendingOtpExpiresAt: expiresAt,
+          pendingOtpPurpose: "change_email",
+          pendingOtpAttempts: 0,
+          pendingOtpChallengeId: challengeId,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(users.id, user.id));
+
+      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+      const uaSummary = summarizeUserAgent(
+        ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
+      );
+
+      const sent = await sendLoginOtpEmail({
+        to: otpDestination,
+        ownerName: user.name || "Admin",
+        code,
+        purpose: "change_email",
+        ip,
+        deviceSummary: uaSummary,
+      });
+
+      if (!sent.sent) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Unable to send verification code right now.",
+        });
+      }
+
+      return {
+        success: true,
+        challengeId,
+        maskedEmail: maskEmailAddress(otpDestination),
+      };
+    }),
+
   updateAccountDetails: adminProcedure
     .input(
       z.object({
@@ -662,6 +736,8 @@ export const authRouter = router({
         email: z.string().trim().email("Enter a valid login email").max(320),
         otpEmail: z.union([z.string().trim().email("Enter a valid OTP email").max(320), z.literal("")]),
         currentPassword: z.string().max(256).optional(),
+        challengeId: z.string().min(8).max(64).optional(),
+        code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit verification code").optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -670,14 +746,57 @@ export const authRouter = router({
       const normalizedEmail = input.email.toLowerCase();
       const normalizedOtpEmail = input.otpEmail ? input.otpEmail.toLowerCase() : null;
       const emailChanged = normalizedEmail !== (user.email || "").toLowerCase();
+      const otpEmailChanged = (normalizedOtpEmail || "") !== (user.otpEmail || "").toLowerCase();
+      const sensitiveEmailChanged = emailChanged || otpEmailChanged;
 
-      if (emailChanged && user.passwordHash) {
-        if (!input.currentPassword) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Enter your current password to change your login email." });
+      if (sensitiveEmailChanged) {
+        if (user.passwordHash) {
+          if (!input.currentPassword) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Enter your current password to update email settings.",
+            });
+          }
+          const ok = await verifyPassword(input.currentPassword, user.passwordHash);
+          if (!ok) {
+            throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
+          }
         }
-        const ok = await verifyPassword(input.currentPassword, user.passwordHash);
-        if (!ok) {
-          throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
+
+        if (
+          !input.challengeId ||
+          !input.code ||
+          !user.pendingOtpHash ||
+          !user.pendingOtpExpiresAt ||
+          user.pendingOtpPurpose !== "change_email" ||
+          user.pendingOtpChallengeId !== input.challengeId
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Email verification code is required to update email settings.",
+          });
+        }
+
+        if (new Date(user.pendingOtpExpiresAt).getTime() < Date.now()) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Verification code expired. Please request a new code.",
+          });
+        }
+
+        if ((user.pendingOtpAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: "Too many invalid attempts. Request a new code.",
+          });
+        }
+
+        if (!verifyOtpCode(input.code, input.challengeId, user.pendingOtpHash)) {
+          await db
+            .update(users)
+            .set({ pendingOtpAttempts: (user.pendingOtpAttempts ?? 0) + 1 })
+            .where(eq(users.id, user.id));
+          throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid verification code." });
         }
       }
 
@@ -687,10 +806,31 @@ export const authRouter = router({
           name: input.name,
           email: normalizedEmail,
           otpEmail: normalizedOtpEmail,
+          ...(sensitiveEmailChanged
+            ? {
+                pendingOtpHash: null,
+                pendingOtpExpiresAt: null,
+                pendingOtpPurpose: null,
+                pendingOtpAttempts: 0,
+                pendingOtpChallengeId: null,
+              }
+            : {}),
           updatedAt: new Date().toISOString(),
         })
         .where(eq(users.id, user.id))
         .returning();
+
+      if (sensitiveEmailChanged) {
+        void createNotification({
+          type: "security",
+          title: "Admin Email Settings Updated",
+          subtitle: emailChanged
+            ? "Owner login email updated after Email OTP confirmation"
+            : "OTP delivery email updated after Email OTP confirmation",
+          targetSection: "audit",
+          resourceId: "auth:login",
+        });
+      }
 
       return { success: true, user: toSafeUser(updated) };
     }),
