@@ -1351,36 +1351,36 @@ export function BlogTab({
                     ))}
                   </div>
                 ) : filteredComments.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-[var(--backup-muted)]">
+                  <div className="p-10 text-center text-[0.8125rem] text-[var(--backup-muted)]">
                     No comments found{commentPostFilter !== "all" ? " for this article yet." : "."}
                   </div>
                 ) : (
                   filteredComments.map(comment => (
-                    <div key={comment.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div key={comment.id} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.76rem] leading-snug">
                           <span className="font-semibold text-[var(--backup-text)]">{comment.name}</span>
                           {comment.isAuthor && (
-                            <span className="rounded bg-[var(--backup-primary-bg)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--backup-primary-fg)]">
+                            <span className="inline-flex items-center rounded bg-[var(--backup-primary-bg)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wider leading-none text-[var(--backup-primary-fg)]">
                               Author
                             </span>
                           )}
                           <span className="text-[var(--backup-muted)]">on</span>
                           <span className="truncate font-medium text-[var(--backup-text)]">{comment.postTitle}</span>
-                          <span className="inline-flex items-center gap-1 text-[var(--backup-muted)]">
+                          <span className="inline-flex items-center gap-1 text-[0.72rem] text-[var(--backup-muted)]">
                             <Clock className="h-3 w-3" />
                             {new Date(comment.createdAt).toLocaleString()}
                           </span>
                         </div>
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--backup-text)]/90">
+                        <div className="whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-[var(--backup-text)]/90">
                           {comment.content}
-                        </p>
-                        <div className="flex items-center gap-4 pt-1 text-xs text-[var(--backup-muted)]">
+                        </div>
+                        <div className="flex items-center gap-4 pt-0.5 text-[0.72rem] text-[var(--backup-muted)]">
                           <span className="inline-flex items-center gap-1">
-                            <ThumbsUp className="h-3.5 w-3.5" /> {comment.likes}
+                            <ThumbsUp className="h-3 w-3" /> {comment.likes}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <ThumbsDown className="h-3.5 w-3.5" /> {comment.dislikes}
+                            <ThumbsDown className="h-3 w-3" /> {comment.dislikes}
                           </span>
                         </div>
                       </div>
@@ -1388,11 +1388,11 @@ export function BlogTab({
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="backup-outline-btn shrink-0 self-start hover:text-destructive"
+                        className="backup-outline-btn h-7 shrink-0 self-start px-2.5 text-[0.74rem] hover:text-destructive"
                         disabled={deleteComment.isPending}
                         onClick={() => deleteComment.mutate({ id: comment.id })}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3 w-3" />
                         <span>Delete</span>
                       </Button>
                     </div>
