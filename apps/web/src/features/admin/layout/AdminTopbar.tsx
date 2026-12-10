@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, Moon, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
+import { ArrowUpRight, Menu, Moon, PanelLeftClose, Search, Shield, Sun, X } from "lucide-react";
 import { NotificationBellPopover } from "../components/NotificationBellPopover";
 import type { AdminSearchMatch } from "./adminRoutes";
 
@@ -37,6 +37,7 @@ export function AdminTopbar({
 }: AdminTopbarProps) {
   const isDesktop = typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
   const searchTerm = searchQuery.trim();
+  const isDark = theme === "dark";
 
   return (
     <header
@@ -44,12 +45,13 @@ export function AdminTopbar({
         sidebarCollapsed ? "lg:left-0" : "lg:left-[216px]"
       }`}
     >
-      <div className="flex min-h-[52px] flex-wrap items-center gap-3 px-4 py-1 md:gap-4 md:px-4">
+      <div className="flex min-h-[54px] flex-nowrap items-center gap-2.5 px-3 py-1.5 sm:gap-3 sm:px-4">
+        {/* LEFT: Sidebar Toggle + Visit Site Pill */}
         <Button
           type="button"
           variant="outline"
           size="icon"
-          className="h-9 w-9 shrink-0 rounded-xl border-border bg-card text-foreground shadow-sm transition-colors hover:border-sky-500/50 hover:bg-sky-500/10 focus-visible:ring-2 focus-visible:ring-sky-500/50"
+          className="h-9 w-9 shrink-0 rounded-xl border-border bg-card text-foreground shadow-sm transition-colors hover:bg-accent"
           aria-label="Toggle navigation menu"
           aria-expanded={isDesktop ? !sidebarCollapsed : mobileMenuOpen}
           title="Toggle navigation menu"
@@ -63,32 +65,44 @@ export function AdminTopbar({
         >
           {isDesktop ? (
             sidebarCollapsed ? (
-              <Menu className="h-6 w-6" />
+              <Menu className="h-[18px] w-[18px]" />
             ) : (
-              <PanelLeftClose className="h-6 w-6" />
+              <PanelLeftClose className="h-[18px] w-[18px]" />
             )
           ) : mobileMenuOpen ? (
-            <X className="h-6 w-6" />
+            <X className="h-[18px] w-[18px]" />
           ) : (
-            <Menu className="h-6 w-6" />
+            <Menu className="h-[18px] w-[18px]" />
           )}
         </Button>
 
-        <div className="hidden min-w-0 flex-1 pl-1">
-          <p className="truncate text-sm font-semibold tracking-tight text-foreground">Admin panel</p>
-          <p className="hidden text-xs text-muted-foreground sm:block">Manage your portfolio content</p>
-        </div>
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl bg-foreground px-3.5 text-xs font-semibold text-background shadow-sm transition-opacity hover:opacity-90 sm:inline-flex"
+          title="Open live portfolio in a new tab"
+        >
+          <span>Visit Site</span>
+          <ArrowUpRight className="h-3.5 w-3.5" />
+        </a>
 
-        <div className="admin-topbar-search relative min-w-0 flex-1 sm:w-56 sm:flex-none lg:w-[19rem] xl:w-[25rem]">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+        {/* CENTER: Search Bar with ⌘K shortcut badge */}
+        <div className="hidden flex-1 sm:block" aria-hidden="true" />
+
+        <div className="admin-topbar-search relative min-w-0 flex-1 sm:w-64 sm:flex-none md:w-80 lg:w-[22rem] xl:w-[26rem]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             id="admin-search"
             value={searchQuery}
             onChange={event => onSearchQueryChange(event.target.value)}
-            placeholder="Search in admin panel..."
+            placeholder="Search commands, posts..."
             aria-label="Search portfolio content"
-            className="h-9 rounded-xl border-border bg-card pl-11 pr-3 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:border-sky-500/60 focus-visible:ring-2 focus-visible:ring-sky-500/20"
+            className="h-9 rounded-xl border-border bg-card pl-9 pr-3 text-sm text-foreground shadow-sm placeholder:text-muted-foreground sm:pr-12"
           />
+          <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center rounded-md border border-border bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline-flex">
+            ⌘K
+          </kbd>
           {searchTerm && (
             <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl">
               {searchMatches.length ? (
@@ -110,33 +124,40 @@ export function AdminTopbar({
           )}
         </div>
 
-        <div className="min-w-4 flex-1" aria-hidden="true" />
+        <div className="hidden flex-1 sm:block" aria-hidden="true" />
 
-        <div className="hidden h-9 items-center gap-2 rounded-xl border border-emerald-600/20 bg-emerald-500/10 px-3.5 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300 sm:flex">
-          <ShieldCheck className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-          <span className="text-xs font-semibold">Authenticated Owner Mode</span>
+        {/* RIGHT: Owner Pill + Pill Theme Toggle + Notification Bell (with count) + Current Profile Icon */}
+        <div className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-muted-foreground shadow-sm md:inline-flex">
+          <Shield className="h-3.5 w-3.5 text-foreground" />
+          <span className="text-foreground">Owner</span>
         </div>
 
-        <span aria-hidden="true" className="hidden h-6 w-px bg-border sm:block" />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isDark}
+          onClick={() => onToggleTheme?.()}
+          className="admin-topbar-theme-pill relative inline-flex h-8 w-[54px] shrink-0 items-center rounded-full border border-border bg-card p-1 shadow-sm transition-colors hover:bg-accent"
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background shadow-xs transition-transform duration-200 ${
+              isDark ? "translate-x-0" : "translate-x-[22px]"
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground transition-all ${
+              isDark ? "right-2" : "left-2"
+            }`}
+          >
+            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </span>
+        </button>
 
         <NotificationBellPopover onNavigate={onNotificationNavigate} />
 
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={() => onToggleTheme?.()}
-          className="h-9 w-9 shrink-0 rounded-xl border-border bg-card text-foreground shadow-sm transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-amber-500/40"
-          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-        >
-          {theme === "dark" ? (
-            <Sun className="h-6 w-6 text-amber-400" />
-          ) : (
-            <Moon className="h-6 w-6 text-slate-700 dark:text-slate-200" />
-          )}
-        </Button>
-
+        {/* Current Profile Icon UI (unchanged) */}
         <div className="admin-topbar-avatar flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-sm font-semibold text-secondary-foreground shadow-sm ring-1 ring-border">
           {ownerAvatarUrl ? (
             <img src={ownerAvatarUrl} alt="" className="h-full w-full object-cover" />

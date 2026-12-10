@@ -1547,8 +1547,12 @@ html:not(.dark) .admin-dashboard-sidebar .bg-background\/70 {
   background: transparent !important;
 }
 
-.admin-dashboard-topbar > div > button[aria-label^="Switch to"] {
-  border-radius: 9999px;
+.admin-dashboard-topbar > div > button[aria-label^="Switch to"],
+.admin-dashboard-topbar > div > .admin-topbar-theme-pill {
+  border-radius: 9999px !important;
+  width: 3.375rem !important;
+  height: 2rem !important;
+  padding: 0.25rem !important;
 }
 
 .admin-dashboard-topbar > div > [role="img"] {
@@ -1781,8 +1785,15 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
     display: none;
   }
 
-  .admin-mobile-topbar > div > .admin-topbar-bell {
+  .admin-mobile-topbar > div > .admin-topbar-theme-pill {
     order: 3;
+    height: 1.95rem;
+    width: 3.1rem;
+    flex: none;
+  }
+
+  .admin-mobile-topbar > div > .admin-topbar-bell {
+    order: 4;
     flex: none;
     width: auto !important;
   }
@@ -1790,13 +1801,6 @@ html:not(.dark) .admin-dashboard-topbar .text-emerald-400 {
   .admin-mobile-topbar > div > .admin-topbar-bell > button {
     height: 2.15rem;
     width: 2.15rem;
-  }
-
-  .admin-mobile-topbar > div > button[aria-label^="Switch to"] {
-    order: 4;
-    height: 2.15rem;
-    width: 2.15rem;
-    flex: none;
   }
 
   .admin-mobile-topbar > div > .admin-topbar-avatar {
