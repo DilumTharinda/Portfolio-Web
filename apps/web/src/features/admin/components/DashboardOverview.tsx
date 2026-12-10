@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowUpRight, Award, Clock3, Code2, Database, FileText, FolderGit2, History, Home as HomeIcon, LayoutDashboard, Layers, Mail, Milestone, UserRound } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Bell, Clock3, Database, FileText, FolderGit2, History, Home as HomeIcon, LayoutDashboard, Layers, Mail, Milestone, UserRound } from "lucide-react";
 
 type StatCardProps = {
   label: string;
@@ -58,6 +58,7 @@ export const navigationItems = [
   { value: "messages", label: "Messages", icon: Mail },
   { value: "audit", label: "Audit Log", icon: History },
   { value: "database", label: "Backup & Restore", icon: Database },
+  { value: "notifications", label: "Notifications", icon: Bell },
 ];
 
 export function DashboardOverview({

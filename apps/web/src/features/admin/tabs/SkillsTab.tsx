@@ -49,10 +49,7 @@ function formatYear(value?: string | null): string {
   return match ? match[0] : value;
 }
 
-export function SkillsTab(_props?: {
-  skills?: RouterOutputs["portfolio"]["getSkills"];
-  refetchSkills?: () => unknown;
-}) {
+export function SkillsTab() {
   const [expView, setExpView] = useState<"list" | "form">("list");
 
   const [expSearch, setExpSearch] = useState("");

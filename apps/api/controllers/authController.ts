@@ -6,6 +6,7 @@ import { TRPCError } from "@trpc/server";
 import { getUserByOpenId, incrementUserTokenVersion, upsertUser } from "../models/User";
 import { createSessionToken } from "../services/session";
 import { assertRateLimit, resetRateLimit, verifyAdminPassword } from "../middleware/security";
+import { createNotification } from "../services/notifications";
 
 const ADMIN_SESSION_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 const LOGIN_LIMIT = { name: "admin-login", max: 5, windowMs: 15 * 60 * 1000 };
@@ -24,6 +25,14 @@ export const authRouter = router({
     .mutation(async ({ input, ctx }) => {
       assertRateLimit(ctx.req, LOGIN_LIMIT.name, LOGIN_LIMIT.max, LOGIN_LIMIT.windowMs);
       if (!verifyAdminPassword(input.password)) {
+        const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
+        void createNotification({
+          type: "security",
+          title: "Failed Admin Login Attempt",
+          subtitle: `Blocked login from ${ip}`,
+          body: "An invalid password was submitted to the Admin Panel login.",
+          targetSection: "audit",
+        });
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid password" });
       }
       resetRateLimit(ctx.req, LOGIN_LIMIT.name);
@@ -52,7 +61,16 @@ export const authRouter = router({
       // Set cookie
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ADMIN_SESSION_MS });
-      
+
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown IP";
+      void createNotification({
+        type: "security",
+        title: "Security Alert: Owner Session",
+        subtitle: `New admin sign-in from ${ip}`,
+        body: ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]).slice(0, 180) : undefined,
+        targetSection: "audit",
+      });
+
       return { success: true };
     }),
 });

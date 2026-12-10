@@ -136,9 +136,31 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         subject VARCHAR(255) NOT NULL,
         message TEXT NOT NULL,
         read BOOLEAN NOT NULL DEFAULT FALSE,
+        archived BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
+    await db.execute(sql.raw(
+      "ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE"
+    ));
+
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(24) NOT NULL DEFAULT 'system',
+        title VARCHAR(255) NOT NULL,
+        subtitle VARCHAR(255),
+        body TEXT,
+        target_section VARCHAR(32),
+        resource_id VARCHAR(64),
+        read BOOLEAN NOT NULL DEFAULT FALSE,
+        archived BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `));
+    await db.execute(sql.raw(
+      "CREATE INDEX IF NOT EXISTS notifications_state_created_idx ON notifications (archived, read, created_at DESC)"
+    ));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS profile_settings (

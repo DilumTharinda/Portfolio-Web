@@ -141,8 +141,25 @@ export const contactMessages = pgTable("contact_messages", {
   subject: varchar("subject", { length: 255 }).notNull(),
   message: text("message").notNull(),
   read: boolean("read").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
 });
+
+// Admin notifications table
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  type: varchar("type", { length: 24 }).notNull().default("system"),
+  title: varchar("title", { length: 255 }).notNull(),
+  subtitle: varchar("subtitle", { length: 255 }),
+  body: text("body"),
+  targetSection: varchar("target_section", { length: 32 }),
+  resourceId: varchar("resource_id", { length: 64 }),
+  read: boolean("read").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("notifications_state_created_idx").on(table.archived, table.read, table.createdAt),
+]);
 
 // Append-only activity history. Updates and deletes are not exposed by the app.
 export const auditLogs = pgTable("audit_logs", {
@@ -210,5 +227,6 @@ export type Certificate = typeof certificates.$inferSelect;
 export type BlogPost = typeof blogPosts.$inferSelect;
 export type BlogComment = typeof blogComments.$inferSelect;
 export type ContactMessage = typeof contactMessages.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type TrafficVisit = typeof trafficVisits.$inferSelect;

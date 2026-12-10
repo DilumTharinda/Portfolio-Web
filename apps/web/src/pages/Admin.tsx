@@ -5,13 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { useTheme } from "@/contexts/ThemeContext";
-import { ArrowLeft, Bell, Layers, Menu, Moon, MoreHorizontal, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
+import { ArrowLeft, Layers, Menu, Moon, MoreHorizontal, PanelLeftClose, Search, ShieldCheck, Sun, X } from "lucide-react";
 import { Link, useLocation, useRoute } from "wouter";
 const AuditLogPanel = lazy(() =>
   import("@/components/admin/AuditLogPanel").then(m => ({ default: m.AuditLogPanel }))
 );
 import { DashboardOverview, navigationItems } from "@/features/admin/components/DashboardOverview";
+import { NotificationBellPopover } from "@/features/admin/components/NotificationBellPopover";
 import { MessagesTab } from "@/features/admin/tabs/MessagesTab";
+import { NotificationsTab } from "@/features/admin/tabs/NotificationsTab";
 import { DatabaseTab } from "@/features/admin/tabs/DatabaseTab";
 import { SkillsTab } from "@/features/admin/tabs/SkillsTab";
 import { ProfileTab } from "@/features/admin/tabs/ProfileTab";
@@ -29,6 +31,7 @@ const SECTION_TO_SLUG: Record<string, string> = {
   messages: "messages",
   audit: "audit",
   database: "backup",
+  notifications: "notifications",
 };
 
 const SLUG_TO_SECTION: Record<string, string> = {
@@ -74,7 +77,13 @@ export default function Admin() {
   const { data: projects = [], refetch: refetchProjects } = trpc.portfolio.getAdminProjects.useQuery(undefined, { enabled: isAuthenticated });
   const { data: certificates = [], refetch: refetchCertificates } = trpc.portfolio.getCertificates.useQuery();
   const { data: blogPosts = [], refetch: refetchBlog } = trpc.portfolio.getAdminBlogPosts.useQuery(undefined, { enabled: isAuthenticated });
-  const { data: messages = [] } = trpc.portfolio.getContactMessages.useQuery();
+  const { data: messages = [], refetch: refetchMessages } = trpc.portfolio.getContactMessages.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: notificationsSummary } = trpc.portfolio.getNotifications.useQuery(
+    { filter: "unread", type: "all", limit: 1 },
+    { enabled: isAuthenticated, refetchInterval: 30_000 }
+  );
+  const unreadMessagesCount = messages.filter(m => !m.read && !m.archived).length;
+  const unreadNotificationsCount = notificationsSummary?.unreadCount ?? 0;
   const { data: skills = [], refetch: refetchSkills } = trpc.portfolio.getSkills.useQuery();
 
   const searchTerm = searchQuery.trim().toLowerCase();
@@ -152,9 +161,13 @@ export default function Admin() {
             const isActive = activeSection === item.value;
             return (
               <div key={item.value}>
-                {(item.value === "overview" || item.value === "profile") && (
+                {(item.value === "overview" || item.value === "profile" || item.value === "notifications") && (
                   <p className={`px-3 pb-2 pt-4 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-                    {item.value === "overview" ? "Overview" : "Content management"}
+                    {item.value === "overview"
+                      ? "Overview"
+                      : item.value === "profile"
+                        ? "Content management"
+                        : "Notifications"}
                   </p>
                 )}
                 <Button
@@ -172,7 +185,12 @@ export default function Admin() {
                   <span className={`min-w-0 truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>{item.label === "Dashboard Overview" ? "Dashboard" : item.label}</span>
                   {item.value === "messages" && (
                     <span className={`ml-auto rounded-full bg-secondary px-2 py-0.5 text-[10px] tabular-nums text-secondary-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-                      {messages.length}
+                      {unreadMessagesCount}
+                    </span>
+                  )}
+                  {item.value === "notifications" && unreadNotificationsCount > 0 && (
+                    <span className={`ml-auto rounded-full bg-secondary px-2 py-0.5 text-[10px] tabular-nums text-secondary-foreground ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+                      {unreadNotificationsCount}
                     </span>
                   )}
                 </Button>
@@ -275,14 +293,7 @@ export default function Admin() {
               <span className="text-xs font-semibold">Authenticated Owner Mode</span>
             </div>
             <span aria-hidden="true" className="hidden h-6 w-px bg-border sm:block" />
-            <span
-              role="img"
-              aria-label="Notifications"
-              title="Notifications"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm"
-            >
-              <Bell className="h-6 w-6" />
-            </span>
+            <NotificationBellPopover onNavigate={setActiveSection} />
             <Button
               type="button"
               variant="outline"
@@ -312,7 +323,7 @@ export default function Admin() {
             setSidebarCollapsed(true);
           }}
         >
-          {activeSection !== "overview" && activeSection !== "profile" && activeSection !== "audit" && activeSection !== "projects" && activeSection !== "database" && activeSection !== "blog" && activeSection !== "certificates" && activeSection !== "skills" && (
+          {activeSection !== "overview" && activeSection !== "profile" && activeSection !== "audit" && activeSection !== "projects" && activeSection !== "database" && activeSection !== "blog" && activeSection !== "certificates" && activeSection !== "skills" && activeSection !== "messages" && activeSection !== "notifications" && (
             <div className="mb-6">
               <h1 className="text-2xl font-semibold tracking-tight">{activeSectionLabel}</h1>
               <p className="mt-1 text-sm text-muted-foreground">Manage and update your portfolio {activeSection === "database" ? "data" : activeSection}.</p>
@@ -332,7 +343,7 @@ export default function Admin() {
 
           {/* --- SKILLS TAB --- */}
           <TabsContent value="skills" className="space-y-6">
-            <SkillsTab skills={skills} refetchSkills={refetchSkills} />
+            <SkillsTab />
           </TabsContent>
 
           {/* --- PROFILE & THEME SETTINGS TAB --- */}
@@ -357,7 +368,12 @@ export default function Admin() {
 
           {/* --- MESSAGES TAB --- */}
           <TabsContent value="messages" className="space-y-6">
-            <MessagesTab messages={messages} />
+            <MessagesTab messages={messages} refetchMessages={refetchMessages} />
+          </TabsContent>
+
+          {/* --- NOTIFICATIONS TAB --- */}
+          <TabsContent value="notifications" className="space-y-6">
+            <NotificationsTab onNavigate={setActiveSection} />
           </TabsContent>
 
           <TabsContent value="audit" className="space-y-6">

@@ -105,6 +105,14 @@ describe("portfolio tRPC procedures", () => {
     await expect(caller.portfolio.deleteExperience({ id: 1 })).rejects.toThrow();
   });
 
+  it("denies admin notifications & message management for non-admin users", async () => {
+    const caller = appRouter.createCaller(createTestContext("user"));
+    await expect(caller.portfolio.getNotifications()).rejects.toThrow();
+    await expect(caller.portfolio.getNotificationSettings()).rejects.toThrow();
+    await expect(caller.portfolio.markAllNotificationsRead()).rejects.toThrow();
+    await expect(caller.portfolio.deleteContactMessage({ id: 1 })).rejects.toThrow();
+  });
+
   it("normalizes legacy and new blog categories accurately", () => {
     expect(BLOG_CATEGORIES).toEqual([
       "DevOps & Cloud",
