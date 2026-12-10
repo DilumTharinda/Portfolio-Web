@@ -117,31 +117,14 @@ export function AdminSidebar({
             </div>
           );
         })}
-        <div>
-          <Button
-            type="button"
-            variant="ghost"
-            title={sidebarCollapsed ? "Sign Out" : undefined}
-            onClick={() => {
-              onCloseMobileMenu();
-              onSignOut();
-            }}
-            className={`h-10 w-full justify-start gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground ${
-              sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
-            }`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            <span className={`min-w-0 truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>Sign Out</span>
-          </Button>
-        </div>
       </nav>
 
-      <div className="border-t border-border/70 p-3">
+      <div className="space-y-1 border-t border-border/70 p-3">
         <Button
           type="button"
           variant="ghost"
           asChild
-          className={`w-full justify-start gap-3 text-muted-foreground ${
+          className={`h-9 w-full justify-start gap-3 text-muted-foreground ${
             sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
           }`}
         >
@@ -150,8 +133,23 @@ export function AdminSidebar({
             <span className={sidebarCollapsed ? "lg:hidden" : ""}>Back to portfolio</span>
           </Link>
         </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          title={sidebarCollapsed ? "Sign Out" : undefined}
+          onClick={() => {
+            onCloseMobileMenu();
+            onSignOut();
+          }}
+          className={`h-9 w-full justify-start gap-3 text-muted-foreground hover:bg-destructive/10 hover:text-destructive ${
+            sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
+          }`}
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          <span className={sidebarCollapsed ? "lg:hidden" : ""}>Sign Out</span>
+        </Button>
         <div
-          className={`mt-3 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${
+          className={`mt-2 flex items-center gap-3 rounded-lg bg-background/70 p-2 ${
             sidebarCollapsed ? "lg:justify-center lg:bg-transparent lg:p-0" : ""
           }`}
         >

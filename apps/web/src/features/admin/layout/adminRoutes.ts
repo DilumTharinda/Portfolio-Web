@@ -51,15 +51,22 @@ export const SLUG_TO_SECTION: Record<string, string> = {
 };
 
 export const adminNavigationItems: AdminNavItem[] = [
+  // OVERVIEW
   { value: "overview", label: "Dashboard Overview", icon: LayoutDashboard, groupHeader: "Overview" },
-  { value: "profile", label: "Profile & Theme", icon: UserRound, groupHeader: "Content management" },
-  { value: "skills", label: "Milestones", icon: Milestone },
+
+  // PORTFOLIO (Public site content)
+  { value: "profile", label: "Profile & Theme", icon: UserRound, groupHeader: "Portfolio" },
   { value: "projects", label: "Projects", icon: FolderGit2 },
-  { value: "certificates", label: "Certificates", icon: Award },
   { value: "blog", label: "Blog Posts", icon: FileText },
-  { value: "messages", label: "Messages", icon: Mail },
+  { value: "certificates", label: "Certificates", icon: Award },
+  { value: "skills", label: "Milestones", icon: Milestone },
+
+  // INBOX (Communication & alerts)
+  { value: "messages", label: "Messages", icon: Mail, groupHeader: "Inbox" },
+  { value: "notifications", label: "Notifications", icon: Bell },
+
+  // SYSTEM & SECURITY (Admin operations)
+  { value: "account", label: "Account & Security", icon: Shield, groupHeader: "System & Security" },
   { value: "audit", label: "Audit Log", icon: History },
   { value: "database", label: "Backup & Restore", icon: Database },
-  { value: "notifications", label: "Notifications", icon: Bell, groupHeader: "Notifications" },
-  { value: "account", label: "Account & Security", icon: Shield, groupHeader: "Account" },
 ];
