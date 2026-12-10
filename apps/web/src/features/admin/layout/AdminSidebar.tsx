@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Layers, MoreHorizontal, X } from "lucide-react";
+import { ArrowLeft, Layers, LogOut, MoreHorizontal, X } from "lucide-react";
 import { adminNavigationItems } from "./adminRoutes";
 
 export type AdminSidebarProps = {
@@ -13,6 +13,7 @@ export type AdminSidebarProps = {
   unreadNotificationsCount: number;
   ownerName: string;
   ownerAvatarUrl?: string | null;
+  onSignOut: () => void;
 };
 
 export function AdminSidebar({
@@ -25,6 +26,7 @@ export function AdminSidebar({
   unreadNotificationsCount,
   ownerName,
   ownerAvatarUrl,
+  onSignOut,
 }: AdminSidebarProps) {
   return (
     <aside
@@ -115,6 +117,23 @@ export function AdminSidebar({
             </div>
           );
         })}
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            title={sidebarCollapsed ? "Sign Out" : undefined}
+            onClick={() => {
+              onCloseMobileMenu();
+              onSignOut();
+            }}
+            className={`h-10 w-full justify-start gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground ${
+              sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
+            }`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span className={`min-w-0 truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>Sign Out</span>
+          </Button>
+        </div>
       </nav>
 
       <div className="border-t border-border/70 p-3">

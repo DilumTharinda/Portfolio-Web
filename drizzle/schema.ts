@@ -1,12 +1,22 @@
 import { pgTable, serial, text, varchar, timestamp, boolean, integer, jsonb, index } from "drizzle-orm/pg-core";
 import type { BlogAttachment } from "../packages/shared/const";
 
-// Users table (for authentication)
+// Users table (for authentication — excluded from Backup & Restore)
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   openId: varchar("open_id", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
+  passwordHash: text("password_hash"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(true),
+  otpEmail: varchar("otp_email", { length: 320 }),
+  failedLoginAttempts: integer("failed_login_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { mode: "string", withTimezone: true }),
+  pendingOtpHash: text("pending_otp_hash"),
+  pendingOtpExpiresAt: timestamp("pending_otp_expires_at", { mode: "string", withTimezone: true }),
+  pendingOtpPurpose: varchar("pending_otp_purpose", { length: 24 }),
+  pendingOtpAttempts: integer("pending_otp_attempts").notNull().default(0),
+  pendingOtpChallengeId: varchar("pending_otp_challenge_id", { length: 64 }),
   loginMethod: varchar("login_method", { length: 64 }),
   role: varchar("role", { length: 16 }).notNull().default("user"),
   tokenVersion: integer("token_version").notNull().default(0),

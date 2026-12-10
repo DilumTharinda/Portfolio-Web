@@ -27,6 +27,36 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
     await db.execute(sql.raw(
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0"
     ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN NOT NULL DEFAULT TRUE"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_email VARCHAR(320)"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INT NOT NULL DEFAULT 0"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_otp_hash TEXT"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_otp_expires_at TIMESTAMPTZ"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_otp_purpose VARCHAR(24)"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_otp_attempts INT NOT NULL DEFAULT 0"
+    ));
+    await db.execute(sql.raw(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_otp_challenge_id VARCHAR(64)"
+    ));
 
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS projects (

@@ -474,3 +474,81 @@ export async function sendPortfolioReplyEmail(params: {
     messageId: result.messageId || generatedMessageId,
   };
 }
+
+export async function sendLoginOtpEmail(params: {
+  to: string;
+  ownerName: string;
+  code: string;
+  purpose: "login" | "reset";
+  ip?: string;
+  deviceSummary?: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const isReset = params.purpose === "reset";
+  const subject = isReset
+    ? `[Portfolio Admin] Password Reset Code: ${params.code}`
+    : `[Portfolio Admin] Your Sign-In Verification Code: ${params.code}`;
+  const heading = isReset ? "Password Reset Verification" : "Admin Sign-In Verification";
+  const intro = isReset
+    ? "Use the 6-digit security code below to reset your Portfolio Admin password."
+    : "Use the 6-digit verification code below to finish signing in to your Portfolio Admin dashboard.";
+
+  const text = [
+    heading,
+    "",
+    `Hi ${params.ownerName},`,
+    intro,
+    "",
+    `Verification Code: ${params.code}`,
+    "This code expires in 5 minutes.",
+    "",
+    params.deviceSummary ? `Device: ${params.deviceSummary}` : "",
+    params.ip ? `IP Address: ${params.ip}` : "",
+    "",
+    "If you did not request this code, ignore this email and consider changing your password.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const spacedCode = params.code.split("").join(" ");
+  const html = `
+    <div style="margin:0;padding:24px 12px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden;">
+        <tr>
+          <td style="padding:20px 26px;background:#18181b;color:#ffffff;">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#a1a1aa;">Portfolio Admin Security</div>
+            <div style="margin-top:4px;font-size:17px;font-weight:700;color:#ffffff;">${escapeHtml(heading)}</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:26px;color:#18181b;font-size:14px;line-height:1.6;">
+            <p style="margin:0 0 12px;">Hi ${escapeHtml(params.ownerName)},</p>
+            <p style="margin:0 0 20px;color:#3f3f46;">${escapeHtml(intro)}</p>
+            <div style="margin:0 auto 20px;padding:18px 20px;text-align:center;background:#fafafa;border:1px solid #d4d4d8;border-radius:12px;">
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:30px;font-weight:800;letter-spacing:0.18em;color:#18181b;">${escapeHtml(spacedCode)}</div>
+              <div style="margin-top:8px;font-size:12px;color:#71717a;">Expires in 5 minutes · Single use</div>
+            </div>
+            ${
+              params.deviceSummary || params.ip
+                ? `<div style="padding:12px 14px;background:#fafafa;border-radius:8px;border:1px solid #e4e4e7;font-size:12px;color:#52525b;">
+                    ${params.deviceSummary ? `<div><strong>Device:</strong> ${escapeHtml(params.deviceSummary)}</div>` : ""}
+                    ${params.ip ? `<div style="margin-top:2px;"><strong>IP Address:</strong> ${escapeHtml(params.ip)}</div>` : ""}
+                  </div>`
+                : ""
+            }
+            <p style="margin:18px 0 0;font-size:12px;color:#71717a;">
+              If you did not initiate this request, you can safely ignore this email.
+            </p>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+
+  const result = await sendPortfolioEmail({
+    to: params.to,
+    subject,
+    text,
+    html,
+  });
+  return { sent: result.sent, error: result.error };
+}

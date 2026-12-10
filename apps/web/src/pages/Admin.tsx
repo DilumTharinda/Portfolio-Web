@@ -14,6 +14,9 @@ import {
 } from "@/features/admin/layout/adminRoutes";
 
 // Lazy-load admin tabs so each section loads on demand and keeps the main Admin bundle lean
+const AccountSecurityTab = lazy(() =>
+  import("@/features/admin/tabs/AccountSecurityTab").then(m => ({ default: m.AccountSecurityTab }))
+);
 const AuditLogTab = lazy(() =>
   import("@/features/admin/tabs/AuditLogTab").then(m => ({ default: m.AuditLogTab }))
 );
@@ -79,6 +82,13 @@ export default function Admin() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [focusTarget, setFocusTarget] = useState<{ section: string; resourceId: string; nonce: number } | null>(null);
+  const utils = trpc.useUtils();
+  const logoutMutation = trpc.auth.logout.useMutation({
+    onSuccess: () => {
+      utils.auth.me.setData(undefined, null);
+      setLocation("/login");
+    },
+  });
 
   const handleNotificationNavigate = (section: string, resourceId?: string | null) => {
     setActiveSection(section);
@@ -161,6 +171,7 @@ export default function Admin() {
       onToggleTheme={toggleTheme}
       ownerName={ownerName}
       ownerAvatarUrl={profile?.avatarUrl}
+      onSignOut={() => logoutMutation.mutate()}
     >
       <Tabs
         value={activeSection}
@@ -242,6 +253,14 @@ export default function Admin() {
           {activeSection === "notifications" && (
             <Suspense fallback={<TabLoadingFallback label="notifications" />}>
               <NotificationsTab onNavigate={handleNotificationNavigate} />
+            </Suspense>
+          )}
+        </TabsContent>
+
+        <TabsContent value="account" className="space-y-6">
+          {activeSection === "account" && (
+            <Suspense fallback={<TabLoadingFallback label="account security" />}>
+              <AccountSecurityTab />
             </Suspense>
           )}
         </TabsContent>

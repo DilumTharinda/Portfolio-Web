@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Mail,
   Milestone,
+  Shield,
   UserRound,
 } from "lucide-react";
 
@@ -37,6 +38,7 @@ export const SECTION_TO_SLUG: Record<string, string> = {
   audit: "audit",
   database: "backup",
   notifications: "notifications",
+  account: "account",
 };
 
 export const SLUG_TO_SECTION: Record<string, string> = {
@@ -59,4 +61,5 @@ export const adminNavigationItems: AdminNavItem[] = [
   { value: "audit", label: "Audit Log", icon: History },
   { value: "database", label: "Backup & Restore", icon: Database },
   { value: "notifications", label: "Notifications", icon: Bell, groupHeader: "Notifications" },
+  { value: "account", label: "Account & Security", icon: Shield, groupHeader: "Account" },
 ];

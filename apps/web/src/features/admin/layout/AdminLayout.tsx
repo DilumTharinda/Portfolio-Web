@@ -20,6 +20,7 @@ export type AdminLayoutProps = {
   onToggleTheme?: () => void;
   ownerName: string;
   ownerAvatarUrl?: string | null;
+  onSignOut: () => void;
   children: ReactNode;
 };
 
@@ -40,6 +41,7 @@ export function AdminLayout({
   onToggleTheme,
   ownerName,
   ownerAvatarUrl,
+  onSignOut,
   children,
 }: AdminLayoutProps) {
   const mainPaddingClass =
@@ -74,6 +76,7 @@ export function AdminLayout({
         unreadNotificationsCount={unreadNotificationsCount}
         ownerName={ownerName}
         ownerAvatarUrl={ownerAvatarUrl}
+        onSignOut={onSignOut}
       />
 
       <div className={`min-h-screen transition-[padding] duration-200 ${sidebarCollapsed ? "lg:pl-0" : "lg:pl-[216px]"}`}>

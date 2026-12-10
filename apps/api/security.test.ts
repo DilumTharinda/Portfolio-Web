@@ -18,7 +18,15 @@ import {
   restoreBackupInputSchema,
 } from "./controllers/admin/backup";
 import { formatMediaFolderLabel } from "./services/cloudinary";
-import { createSessionToken, verifySession } from "./services/session";
+import { createSessionToken, createTrustedDeviceToken, verifySession } from "./services/session";
+import {
+  generateOtpCode,
+  hashOtpCode,
+  hashPassword,
+  maskEmailAddress,
+  verifyOtpCode,
+  verifyPassword,
+} from "./services/password";
 
 function mockReq(ip = "203.0.113.10"): TrpcContext["req"] {
   return {
@@ -152,6 +160,27 @@ describe("security middleware", () => {
     expect(verifyBearerSecret(undefined, "top-secret")).toBe(false);
     expect(verifyBearerSecret("Bearer top-secret", undefined)).toBe(false);
   });
+
+  it("hashes and verifies passwords asynchronously with salted scrypt and validates 6-digit OTPs", async () => {
+    const hash = await hashPassword("MyStr0ng!Pass");
+    expect(hash.startsWith("scrypt$")).toBe(true);
+    expect(await verifyPassword("MyStr0ng!Pass", hash)).toBe(true);
+    expect(await verifyPassword("wrong-pass", hash)).toBe(false);
+    expect(await verifyPassword("", hash)).toBe(false);
+
+    const code = generateOtpCode();
+    expect(code).toMatch(/^\d{6}$/);
+    const otpHash = hashOtpCode(code, "challenge-123");
+    expect(verifyOtpCode(code, "challenge-123", otpHash)).toBe(true);
+    expect(verifyOtpCode("000000", "challenge-123", otpHash)).toBe(code === "000000");
+    expect(verifyOtpCode(code, "other-challenge", otpHash)).toBe(false);
+
+    expect(maskEmailAddress("tharindadilum6@gmail.com")).toBe("th***@gmail.com");
+
+    process.env.JWT_SECRET = "b".repeat(32);
+    const trusted = await createTrustedDeviceToken("owner-1", 2);
+    expect(trusted.split(".").length).toBe(3);
+  });
 });
 
 describe("input validation and auth guards", () => {
@@ -181,6 +210,8 @@ describe("input validation and auth guards", () => {
     await expect(
       caller.portfolio.getMediaRestoreSignature({ folder: "projects", publicId: "demo", resourceType: "image" })
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.auth.getAccountSecurity()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.auth.revokeAllSessions()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
   it("dynamic backup table allowlist blocks users and SQL injection identifiers", () => {
@@ -213,6 +244,16 @@ describe("input validation and auth guards", () => {
       openId: "regular-user",
       email: "user@example.com",
       name: "Regular",
+      passwordHash: null,
+      twoFactorEnabled: true,
+      otpEmail: null,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      pendingOtpHash: null,
+      pendingOtpExpiresAt: null,
+      pendingOtpPurpose: null,
+      pendingOtpAttempts: 0,
+      pendingOtpChallengeId: null,
       loginMethod: "password",
       role: "user" as const,
       tokenVersion: 0,
@@ -228,11 +269,13 @@ describe("input validation and auth guards", () => {
     const ip = "198.51.100.99";
     const caller = appRouter.createCaller(createContext(null, ip));
     for (let i = 0; i < 5; i++) {
-      await expect(caller.auth.loginWithPassword({ password: "wrong" })).rejects.toMatchObject({
-        code: "UNAUTHORIZED",
-      });
+      await expect(
+        caller.auth.loginWithPassword({ email: "nobody@example.com", password: "wrong" })
+      ).rejects.toThrow();
     }
-    await expect(caller.auth.loginWithPassword({ password: "wrong" })).rejects.toMatchObject({
+    await expect(
+      caller.auth.loginWithPassword({ email: "nobody@example.com", password: "wrong" })
+    ).rejects.toMatchObject({
       code: "TOO_MANY_REQUESTS",
     });
   });
@@ -243,6 +286,16 @@ describe("input validation and auth guards", () => {
       openId: "admin-user",
       email: "admin@example.com",
       name: "Admin",
+      passwordHash: null,
+      twoFactorEnabled: true,
+      otpEmail: null,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      pendingOtpHash: null,
+      pendingOtpExpiresAt: null,
+      pendingOtpPurpose: null,
+      pendingOtpAttempts: 0,
+      pendingOtpChallengeId: null,
       loginMethod: "password",
       role: "admin" as const,
       tokenVersion: 0,

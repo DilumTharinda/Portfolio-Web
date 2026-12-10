@@ -7,6 +7,9 @@ import type { User } from "../../../drizzle/schema";
 import { getUserByOpenId, upsertUser } from "../models/User";
 import { ENV } from "../middleware/env";
 
+export const TRUSTED_DEVICE_COOKIE_NAME = "portfolio_trusted_device";
+export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
 export type SessionPayload = {
   openId: string;
   appId: string;
@@ -74,6 +77,46 @@ export async function verifySession(
     };
   } catch {
     return null;
+  }
+}
+
+export async function createTrustedDeviceToken(
+  openId: string,
+  tokenVersion: number,
+  expiresInMs: number = SEVEN_DAYS_MS
+): Promise<string> {
+  const expirationSeconds = Math.floor((Date.now() + expiresInMs) / 1000);
+  const secretKey = getSessionSecret();
+
+  return new SignJWT({
+    openId,
+    tv: tokenVersion,
+    kind: "trusted_device",
+  })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setExpirationTime(expirationSeconds)
+    .sign(secretKey);
+}
+
+export async function verifyTrustedDeviceCookie(
+  req: Request,
+  expectedOpenId: string,
+  expectedTokenVersion: number
+): Promise<boolean> {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies.get(TRUSTED_DEVICE_COOKIE_NAME);
+  if (!token) return false;
+  try {
+    const secretKey = getSessionSecret();
+    const { payload } = await jwtVerify(token, secretKey, { algorithms: ["HS256"] });
+    const { openId, tv, kind } = payload as Record<string, unknown>;
+    return (
+      kind === "trusted_device" &&
+      openId === expectedOpenId &&
+      tv === expectedTokenVersion
+    );
+  } catch {
+    return false;
   }
 }
 
