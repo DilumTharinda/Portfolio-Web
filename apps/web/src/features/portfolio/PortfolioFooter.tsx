@@ -22,7 +22,7 @@ export function PortfolioFooter({ profile }: { profile: Profile | undefined }) {
           <a href="#experience" className="transition-colors hover:text-foreground">Milestones</a>
           <a href="#projects" className="transition-colors hover:text-foreground">Projects</a>
           <a href="#certificates" className="transition-colors hover:text-foreground">Certificates</a>
-          <a href="#blog" className="transition-colors hover:text-foreground">Insights</a>
+          <a href="#blog" className="transition-colors hover:text-foreground">Articles</a>
           <a href="#contact" className="transition-colors hover:text-foreground">Contact</a>
         </nav>
       </motion.div>

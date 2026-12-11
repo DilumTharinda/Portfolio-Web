@@ -34,7 +34,7 @@ export function AboutSection() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <ScrollReveal variant="drop-down" className="mx-auto mb-8 max-w-3xl space-y-2 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Engineering at Scale
+            What I Build
           </h2>
           <p className="text-sm text-muted-foreground sm:text-base">
             Core engineering pillars bridging cloud automation, embedded telemetry, and production web systems.

@@ -43,7 +43,7 @@ export function BlogSection({
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <ScrollReveal variant="drop-down" className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Engineering Insights
+            Articles &amp; Notes
           </h2>
           <p className="text-sm text-muted-foreground sm:text-base">
             Deep dives into DevOps &amp; Cloud, IoT &amp; Embedded systems, Software Development, AI, and UI/UX.
