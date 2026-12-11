@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { writeBootProfileCache } from "@/lib/bootProfileCache";
 import { Activity, BriefcaseBusiness, Check, ChevronRight, FileText, Home as HomeIcon, Image as ImageIcon, Info, Layers, Link2, Mail, Palette, Pencil, Radio, Terminal, Upload, UserRound } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 
@@ -47,7 +48,14 @@ export function ProfileTab({
   }, [profile]);
 
   const updateProfile = trpc.portfolio.updateProfile.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      writeBootProfileCache({
+        name: variables.name,
+        title: variables.title,
+        email: variables.email,
+        githubUrl: variables.githubUrl,
+        activeTheme: variables.activeTheme,
+      });
       toast.success("Profile and active theme updated successfully!");
       refetchProfile();
     },

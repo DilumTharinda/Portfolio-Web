@@ -1,6 +1,9 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
+import { AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { Navbar } from "@/components/Navbar";
+import { DevOpsTerminalLoader } from "@/components/loaders/DevOpsTerminalLoader";
+import { readBootProfileCache, writeBootProfileCache } from "@/lib/bootProfileCache";
 import type { ProjectItem } from "@/components/ProjectDetailModal";
 import type { BlogPostItem } from "@/components/BlogPostModal";
 import type { Profile } from "@/types/profile";
@@ -115,10 +118,42 @@ export default function Home() {
   // Data queries
   const { data: profile, isLoading: profileLoading } = trpc.portfolio.getProfile.useQuery();
   const typedProfile = profile as Profile | undefined;
-  const { data: experiences = [] } = trpc.portfolio.getExperiences.useQuery();
-  const { data: projects = [] } = trpc.portfolio.getProjects.useQuery();
-  const { data: certificates = [] } = trpc.portfolio.getCertificates.useQuery();
-  const { data: blogPosts = [] } = trpc.portfolio.getBlogPosts.useQuery();
+  const { data: experiences = [], isLoading: experiencesLoading } = trpc.portfolio.getExperiences.useQuery();
+  const { data: projects = [], isLoading: projectsLoading } = trpc.portfolio.getProjects.useQuery();
+  const { data: certificates = [], isLoading: certificatesLoading } = trpc.portfolio.getCertificates.useQuery();
+  const { data: blogPosts = [], isLoading: blogLoading } = trpc.portfolio.getBlogPosts.useQuery();
+
+  // Cached profile snapshot so the DevOps terminal boot screen shows latest personal data from frame 0ms
+  const [cachedBootProfile] = useState(() => readBootProfileCache());
+
+  useEffect(() => {
+    if (typedProfile) {
+      writeBootProfileCache(typedProfile);
+    }
+  }, [typedProfile]);
+
+  const effectiveTheme = typedProfile?.activeTheme ?? cachedBootProfile?.activeTheme ?? "devops";
+
+  // Show full-screen DevOps Linux terminal boot on `/` when DevOps theme is active (skip on direct ?project= / ?blog= deep-links)
+  const [bootDismissed, setBootDismissed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("project") || params.get("blog")) return true;
+    const cached = readBootProfileCache();
+    return Boolean(cached?.activeTheme && cached.activeTheme !== "devops");
+  });
+
+  const handleDismissBoot = useCallback(() => {
+    setBootDismissed(true);
+  }, []);
+
+  const showDevOpsBoot = !bootDismissed && effectiveTheme === "devops";
+  const isAllDataReady =
+    !profileLoading &&
+    !projectsLoading &&
+    !certificatesLoading &&
+    !blogLoading &&
+    !experiencesLoading;
 
   // Update document title dynamically
   useEffect(() => {
@@ -180,6 +215,23 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background text-foreground bg-gradient-mesh selection:bg-primary selection:text-primary-foreground">
+      {/* Full-Screen DevOps Linux Terminal Boot Overlay */}
+      <AnimatePresence>
+        {showDevOpsBoot && (
+          <DevOpsTerminalLoader
+            profile={typedProfile ?? cachedBootProfile ?? undefined}
+            isDataReady={isAllDataReady}
+            counts={{
+              projects: projects.length,
+              insights: blogPosts.length,
+              certificates: certificates.length,
+              milestones: experiences.length,
+            }}
+            onComplete={handleDismissBoot}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Navbar */}
       <Navbar profile={typedProfile} isLoading={profileLoading} />
 
