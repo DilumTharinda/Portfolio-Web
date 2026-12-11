@@ -94,7 +94,7 @@ export function ProjectsSection({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
+          <div className="portfolio-depth-grid grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             {filteredProjects.map(p => {
               const showImage = Boolean(p.imageUrl && !failedImages[p.id]);
               const categoryLabel = normalizeBlogCategory(p.category);
@@ -112,7 +112,7 @@ export function ProjectsSection({
                       openProject();
                     }
                   }}
-                  className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-300 hover:border-foreground/30 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="portfolio-depth-card group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="relative aspect-video overflow-hidden bg-muted/50">
                     {showImage ? (

@@ -1688,6 +1688,55 @@ html:not(.dark) .admin-dashboard-sidebar .bg-background\/70 {
   }
 }
 
+/* Modern Depth Hover Zoom for Home Portfolio Cards (Projects, Certificates, Blog) */
+.portfolio-depth-card {
+  position: relative;
+  z-index: 1;
+  will-change: transform;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    opacity 260ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .portfolio-depth-grid:has(.portfolio-depth-card:hover) .portfolio-depth-card:not(:hover) {
+    opacity: 0.78;
+    transform: scale(0.985);
+  }
+
+  .portfolio-depth-card:hover,
+  .portfolio-depth-card:focus-visible {
+    z-index: 20;
+    transform: translateY(-8px) scale(1.035);
+    border-color: color-mix(in oklab, var(--border) 45%, rgb(16 185 129) 55%);
+    box-shadow:
+      0 22px 44px -14px rgb(0 0 0 / 22%),
+      0 8px 18px -8px rgb(0 0 0 / 12%),
+      0 0 0 1px rgb(16 185 129 / 18%);
+  }
+
+  .dark .portfolio-depth-card:hover,
+  .dark .portfolio-depth-card:focus-visible {
+    box-shadow:
+      0 28px 54px -14px rgb(0 0 0 / 72%),
+      0 12px 24px -10px rgb(0 0 0 / 55%),
+      0 0 0 1px rgb(16 185 129 / 30%),
+      inset 0 1px 0 0 rgb(255 255 255 / 12%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-depth-card,
+  .portfolio-depth-grid:has(.portfolio-depth-card:hover) .portfolio-depth-card:not(:hover),
+  .portfolio-depth-card:hover,
+  .portfolio-depth-card:focus-visible {
+    transform: none !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease !important;
+  }
+}
+
 .admin-dashboard-topbar > div > button[aria-label^="Switch to"],
 .admin-dashboard-topbar > div > .admin-topbar-theme-pill {
   border-radius: 9999px !important;

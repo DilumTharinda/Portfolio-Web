@@ -94,7 +94,7 @@ export function BlogSection({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+          <div className="portfolio-depth-grid grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             {visiblePosts.map(b => {
               const category = normalizeBlogCategory(b.category);
               const tags = String(b.tags ?? "")
@@ -126,7 +126,7 @@ export function BlogSection({
                       openPost();
                     }
                   }}
-                  className="group rounded-xl border border-border bg-card overflow-hidden shadow-sm hover:shadow-xl hover:border-primary/40 transition-all duration-300 flex flex-col cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="portfolio-depth-card group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="aspect-[16/9] relative overflow-hidden bg-muted/60">
                     {showImg ? (
