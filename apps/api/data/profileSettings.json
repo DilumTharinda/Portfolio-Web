@@ -1,16 +1,16 @@
 [
   {
-    "name": "Alex Chen",
-    "title": "DevOps, IoT & Full Stack Principal Engineer",
-    "bio": "Senior systems and cloud architect specializing in resilient multi-cloud infrastructure, industrial IoT edge telemetry pipelines, and high-throughput web platforms.",
-    "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop",
-    "githubUrl": "https://github.com/executive-chen",
-    "linkedinUrl": "https://linkedin.com/in/alex-chen-devops",
-    "twitterUrl": "https://twitter.com/alexchen_eng",
-    "email": "alex.chen@executive-tech.io",
+    "name": "Dilum Tharinda",
+    "title": "Aspiring DevOps Engineer | Full-Stack Developer & IoT Enthusiast",
+    "bio": "IT undergraduate at the University of Kelaniya (Department of Industrial Management), passionate about modern software architecture, systems automation, cloud ecosystems, and full-stack web development. Experienced with the MERN stack, MySQL, and microcontrollers (Arduino/ESP32), with a focus on DevOps and hardware integration.",
+    "avatarUrl": "",
+    "githubUrl": "https://github.com/DilumTharinda",
+    "linkedinUrl": "https://www.linkedin.com/in/dilumtharinda/",
+    "twitterUrl": "https://www.youtube.com/@TechnicalBroSL",
+    "email": "",
     "activeTheme": "devops",
     "id": 1,
     "createdAt": "2026-08-15T16:19:47.520Z",
-    "updatedAt": "2026-08-15T16:19:47.520Z"
+    "updatedAt": "2026-12-11T10:30:00.000Z"
   }
 ]

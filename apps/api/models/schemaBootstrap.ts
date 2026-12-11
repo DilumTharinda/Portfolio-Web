@@ -216,8 +216,8 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS profile_settings (
         id SERIAL PRIMARY KEY,
-        name VARCHAR(255) NOT NULL DEFAULT 'Alex Chen',
-        title VARCHAR(255) NOT NULL DEFAULT 'DevOps, IoT & Full Stack Principal Engineer',
+        name VARCHAR(255) NOT NULL DEFAULT 'Dilum Tharinda',
+        title VARCHAR(255) NOT NULL DEFAULT 'Aspiring DevOps Engineer | Full-Stack Developer & IoT Enthusiast',
         bio TEXT NOT NULL,
         avatar_url TEXT NOT NULL,
         github_url VARCHAR(255),

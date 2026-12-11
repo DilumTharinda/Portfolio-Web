@@ -28,15 +28,15 @@ function readJsonData<T>(filename: string, fallback: T): T {
 }
 
 export const DEFAULT_PROFILE = {
-  name: "Alex Chen",
-  title: "DevOps, IoT & Full Stack Principal Engineer",
-  bio: "Senior systems and cloud architect specializing in resilient multi-cloud infrastructure, industrial IoT edge telemetry pipelines, and high-throughput web platforms.",
-  avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop",
+  name: "Dilum Tharinda",
+  title: "Aspiring DevOps Engineer | Full-Stack Developer & IoT Enthusiast",
+  bio: "IT undergraduate at the University of Kelaniya (Department of Industrial Management), passionate about modern software architecture, systems automation, cloud ecosystems, and full-stack web development. Experienced with the MERN stack, MySQL, and microcontrollers (Arduino/ESP32), with a focus on DevOps and hardware integration.",
+  avatarUrl: "",
   cvUrl: null as string | null,
-  githubUrl: "https://github.com/executive-chen",
-  linkedinUrl: "https://linkedin.com/in/alex-chen-devops",
-  twitterUrl: "https://twitter.com/alexchen_eng",
-  email: "alex.chen@executive-tech.io",
+  githubUrl: "https://github.com/DilumTharinda",
+  linkedinUrl: "https://www.linkedin.com/in/dilumtharinda/",
+  twitterUrl: "https://www.youtube.com/@TechnicalBroSL",
+  email: "",
   activeTheme: "devops" as const,
 };
 

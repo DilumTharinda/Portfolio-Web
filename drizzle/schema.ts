@@ -43,8 +43,8 @@ export const userSessions = pgTable("user_sessions", {
 // Profile settings table
 export const profileSettings = pgTable("profile_settings", {
   id: serial("id").primaryKey(),
-  name: varchar("name", { length: 255 }).notNull().default("Alex Chen"),
-  title: varchar("title", { length: 255 }).notNull().default("DevOps, IoT & Full Stack Principal Engineer"),
+  name: varchar("name", { length: 255 }).notNull().default("Dilum Tharinda"),
+  title: varchar("title", { length: 255 }).notNull().default("Aspiring DevOps Engineer | Full-Stack Developer & IoT Enthusiast"),
   bio: text("bio").notNull(),
   avatarUrl: text("avatar_url").notNull(),
   githubUrl: varchar("github_url", { length: 255 }),

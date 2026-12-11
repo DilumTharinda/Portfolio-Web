@@ -12,6 +12,7 @@ import {
   Globe,
   Mail,
   Play,
+  User,
 } from "lucide-react";
 
 type IdeTab = "profile" | "api" | "schema";
@@ -59,8 +60,8 @@ export function FullStackHero({ profile, counts }: FullStackHeroProps) {
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                 className="flex flex-row items-center gap-3.5 sm:gap-5 lg:items-start xl:gap-6"
               >
-                {profile?.avatarUrl && (
-                  <div className="relative shrink-0">
+                <div className="relative shrink-0">
+                  {profile?.avatarUrl?.trim() ? (
                     <img
                       src={profile.avatarUrl}
                       alt={ownerName}
@@ -68,8 +69,15 @@ export function FullStackHero({ profile, counts }: FullStackHeroProps) {
                       decoding="async"
                       className="h-24 w-24 rounded-xl border-2 border-indigo-500/40 bg-white object-cover shadow-xl sm:h-44 sm:w-44 sm:rounded-2xl lg:h-36 lg:w-36 xl:h-48 xl:w-48"
                     />
-                  </div>
-                )}
+                  ) : (
+                    <div
+                      aria-label={ownerName}
+                      className="flex h-24 w-24 items-center justify-center rounded-xl border-2 border-indigo-500/40 bg-muted/70 text-muted-foreground/70 shadow-xl sm:h-44 sm:w-44 sm:rounded-2xl lg:h-36 lg:w-36 xl:h-48 xl:w-48"
+                    >
+                      <User className="h-11 w-11 sm:h-20 sm:w-20 lg:h-16 lg:w-16 xl:h-20 xl:w-20" strokeWidth={1.5} />
+                    </div>
+                  )}
+                </div>
 
                 <h1 className="min-w-0 flex-1 text-[1.25rem] font-bold leading-[1.18] tracking-tight text-foreground sm:text-3xl sm:leading-[1.12] md:text-4xl lg:text-[1.85rem] xl:text-[2.45rem] 2xl:text-[2.75rem]">
                   {ownerTitle}
