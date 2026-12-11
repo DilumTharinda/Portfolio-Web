@@ -246,7 +246,7 @@ export default function Home() {
         </Suspense>
       )}
 
-      <AboutSection profile={typedProfile} activeTheme={activeTheme} />
+      <AboutSection />
       <ExperienceSection experiences={experiences} />
       <ProjectsSection
         projects={projects}

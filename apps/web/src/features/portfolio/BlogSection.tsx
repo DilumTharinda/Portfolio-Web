@@ -38,25 +38,24 @@ export function BlogSection({
   return (
     <motion.section
       id="blog"
-      className="py-20 border-t border-border bg-card/30"
+      className="border-t border-border bg-card/30 py-10 md:py-12"
       initial={{ opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-100px" }}
       transition={{ duration: 0.7 }}
     >
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="max-w-3xl mx-auto text-center space-y-4 mb-10">
-          <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
-            Technical Insights &amp; Articles
-          </span>
-          <h2 className="text-3xl md:text-4xl font-serif font-bold">Engineering Insights</h2>
-          <p className="text-muted-foreground">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Engineering Insights
+          </h2>
+          <p className="text-sm text-muted-foreground sm:text-base">
             Deep dives into DevOps &amp; Cloud, IoT &amp; Embedded systems, Software Development, AI, and UI/UX.
           </p>
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center justify-center gap-2 mb-10">
+        <div className="mb-7 flex flex-wrap items-center justify-center gap-2">
           {["All", ...BLOG_CATEGORIES].map(category => {
             const count = categoryCounts[category] ?? 0;
             const isActive = selectedCategory === category;
@@ -70,14 +69,14 @@ export function BlogSection({
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
                   isActive
-                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                    ? "border-foreground bg-foreground text-background shadow-sm"
                     : "border-border bg-card text-muted-foreground hover:border-foreground/40 hover:text-foreground"
                 }`}
               >
                 <span>{category}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
-                    isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                    isActive ? "bg-background/20 text-background" : "bg-muted text-muted-foreground"
                   }`}
                 >
                   {count}
@@ -165,7 +164,7 @@ export function BlogSection({
                         </span>
                       </div>
 
-                      <h3 className="text-lg font-serif font-bold group-hover:text-primary transition-colors line-clamp-2">
+                      <h3 className="line-clamp-2 text-lg font-bold tracking-tight text-foreground transition-colors group-hover:text-emerald-500">
                         {b.title}
                       </h3>
 

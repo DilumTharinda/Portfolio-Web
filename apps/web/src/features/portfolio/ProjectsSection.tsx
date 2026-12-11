@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import type { ProjectItem } from "@/components/ProjectDetailModal";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, FolderGit2 } from "lucide-react";
+import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
 import type { RouterOutputs } from "@/lib/trpc";
-
-const DEFAULT_CATEGORIES = ["DevOps", "IoT", "Full Stack"] as const;
 
 export function ProjectsSection({
   projects,
@@ -18,57 +16,74 @@ export function ProjectsSection({
   const [projectCategoryFilter, setProjectCategoryFilter] = useState<string>("All");
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
-  const categories = useMemo(() => {
-    const set = new Set<string>(DEFAULT_CATEGORIES);
+  const { categories, categoryCounts } = useMemo(() => {
+    const counts: Record<string, number> = { All: projects.length };
     for (const project of projects) {
-      if (project.category?.trim()) set.add(project.category.trim());
+      const cat = normalizeBlogCategory(project.category);
+      counts[cat] = (counts[cat] ?? 0) + 1;
     }
-    return ["All", ...Array.from(set)];
+    const ordered = BLOG_CATEGORIES.filter(cat => (counts[cat] ?? 0) > 0);
+    return {
+      categories: ["All", ...ordered],
+      categoryCounts: counts,
+    };
   }, [projects]);
 
   const filteredProjects = useMemo(() => {
     if (projectCategoryFilter === "All") return projects;
-    return projects.filter(p => p.category === projectCategoryFilter);
+    return projects.filter(p => normalizeBlogCategory(p.category) === projectCategoryFilter);
   }, [projects, projectCategoryFilter]);
 
   return (
     <motion.section
       id="projects"
-      className="border-t border-border bg-card/30 py-20"
+      className="border-t border-border bg-card/30 py-10 md:py-12"
       initial={{ opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-100px" }}
       transition={{ duration: 0.7 }}
     >
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
-          <div className="space-y-3">
-            <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-              Portfolio Case Studies
-            </span>
-            <h2 className="font-serif text-3xl font-bold md:text-4xl">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+          <div className="space-y-2">
+            <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Featured Projects &amp; Architecture
             </h2>
-            <p className="max-w-xl text-muted-foreground">
-              Explore comprehensive case studies detailing the problem, architecture, and impact for DevOps, IoT, and Full Stack systems.
+            <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
+              Explore engineering case studies detailing the problem, architecture, and impact across Cloud, IoT, and Software systems.
             </p>
           </div>
 
-          {/* Category Filter */}
-          <div className="flex flex-wrap gap-2">
-            {categories.map(cat => (
-              <Button
-                key={cat}
-                type="button"
-                variant={projectCategoryFilter === cat ? "default" : "outline"}
-                size="sm"
-                onClick={() => setProjectCategoryFilter(cat)}
-                className="font-mono text-xs"
-              >
-                {cat}
-              </Button>
-            ))}
-          </div>
+          {/* Standardized Category Filter Pills */}
+          {categories.length > 2 && (
+            <div className="flex flex-wrap gap-2">
+              {categories.map(cat => {
+                const isActive = projectCategoryFilter === cat;
+                const count = categoryCounts[cat] ?? 0;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setProjectCategoryFilter(cat)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                      isActive
+                        ? "border-foreground bg-foreground text-background shadow-sm"
+                        : "border-border bg-card text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                        isActive ? "bg-background/20 text-background" : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Projects Grid */}
@@ -79,9 +94,10 @@ export function ProjectsSection({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             {filteredProjects.map(p => {
               const showImage = Boolean(p.imageUrl && !failedImages[p.id]);
+              const categoryLabel = normalizeBlogCategory(p.category);
               const openProject = () => onSelectProject(p as ProjectItem);
 
               return (
@@ -96,9 +112,9 @@ export function ProjectsSection({
                       openProject();
                     }
                   }}
-                  className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-300 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-300 hover:border-foreground/30 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <div className="relative aspect-video overflow-hidden bg-muted">
+                  <div className="relative aspect-video overflow-hidden bg-muted/50">
                     {showImage ? (
                       <img
                         src={p.imageUrl}
@@ -116,15 +132,15 @@ export function ProjectsSection({
                       </div>
                     )}
                     <div className="absolute left-3 top-3">
-                      <Badge className="border border-border bg-background/90 font-mono text-xs text-foreground backdrop-blur-md">
-                        {p.category}
+                      <Badge className="border border-border bg-background/90 font-mono text-[11px] text-foreground backdrop-blur-md">
+                        {categoryLabel}
                       </Badge>
                     </div>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between space-y-4 p-6">
                     <div className="space-y-2">
-                      <h3 className="line-clamp-2 font-serif text-xl font-bold transition-colors group-hover:text-primary">
+                      <h3 className="line-clamp-2 text-lg font-bold tracking-tight text-foreground transition-colors group-hover:text-emerald-500">
                         {p.title}
                       </h3>
                       <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
@@ -133,10 +149,10 @@ export function ProjectsSection({
                     </div>
 
                     <div className="flex items-center justify-between border-t border-border pt-4 text-xs">
-                      <span className="max-w-[200px] truncate font-mono text-muted-foreground">
+                      <span className="max-w-[190px] truncate font-mono text-muted-foreground">
                         {p.technologies}
                       </span>
-                      <span className="flex items-center gap-1 font-bold text-primary transition-transform group-hover:translate-x-1">
+                      <span className="flex items-center gap-1 font-semibold text-foreground transition-transform group-hover:translate-x-1 group-hover:text-emerald-500">
                         Case Study <ArrowRight className="h-3.5 w-3.5" />
                       </span>
                     </div>

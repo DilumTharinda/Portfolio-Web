@@ -6,12 +6,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ExternalLink, Award, Eye, FileText } from "lucide-react";
-import { normalizeBlogCategory } from "@shared/const";
+import { Award, ExternalLink, FileText, Maximize2, X } from "lucide-react";
+import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
 import { getSafeHref } from "@/lib/safeUrl";
 import type { RouterOutputs } from "@/lib/trpc";
 
@@ -28,11 +27,18 @@ function formatCertDate(value?: string | null) {
   return value;
 }
 
-function getCertificatePreviewSrc(url: string): string {
-  if (url.startsWith("/media/") && /\.pdf(\?|$)/i.test(url)) {
+function isPdfUrl(url: string): boolean {
+  return /\.pdf(\?|$)/i.test(url) || url.includes("format=pdf");
+}
+
+function getCertificateImagePreviewSrc(url: string): string | null {
+  if (url.startsWith("/media/") && isPdfUrl(url) && !url.includes("rt=raw")) {
     return url.includes("?") ? `${url}&preview=1` : `${url}?preview=1`;
   }
-  return url;
+  if (!isPdfUrl(url)) {
+    return url;
+  }
+  return null;
 }
 
 export function CertificatesSection({
@@ -42,14 +48,21 @@ export function CertificatesSection({
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [previewCert, setPreviewCert] = useState<CertificateItem | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<number, boolean>>({});
+  const [modalImgFailed, setModalImgFailed] = useState(false);
 
-  const categories = useMemo(() => {
-    const unique = new Set<string>();
+  // Only show standardized Admin Panel categories that currently have at least 1 certificate
+  const { visibleCategories, categoryCounts } = useMemo(() => {
+    const counts: Record<string, number> = { All: certificates.length };
     for (const c of certificates) {
-      unique.add(normalizeBlogCategory(c.category));
+      const cat = normalizeBlogCategory(c.category);
+      counts[cat] = (counts[cat] ?? 0) + 1;
     }
-    return ["All", ...Array.from(unique)];
+    const ordered = BLOG_CATEGORIES.filter(cat => (counts[cat] ?? 0) > 0);
+    return {
+      visibleCategories: ["All", ...ordered],
+      categoryCounts: counts,
+    };
   }, [certificates]);
 
   const filteredCertificates = useMemo(() => {
@@ -59,168 +72,276 @@ export function CertificatesSection({
 
   const safePreviewBadge = getSafeHref(previewCert?.badgeUrl);
   const safePreviewVerify = getSafeHref(previewCert?.verificationUrl);
+  const modalPreviewImg = safePreviewBadge ? getCertificateImagePreviewSrc(safePreviewBadge) : null;
+  const modalIsPdf = safePreviewBadge ? isPdfUrl(safePreviewBadge) : false;
 
   return (
     <motion.section
       id="certificates"
-      className="border-t border-border py-20"
+      className="border-t border-border py-10 md:py-12"
       initial={{ opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-100px" }}
       transition={{ duration: 0.7 }}
     >
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="mx-auto mb-10 max-w-3xl space-y-4 text-center">
-          <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            Credentials &amp; Verification
-          </span>
-          <h2 className="font-serif text-3xl font-bold md:text-4xl">Certificates &amp; Awards</h2>
-          <p className="text-muted-foreground">
-            Professionally certified across DevOps &amp; Cloud, IoT &amp; Embedded, Software Development, AI, and UI/UX.
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Certificates &amp; Awards
+          </h2>
+          <p className="text-sm text-muted-foreground sm:text-base">
+            Verified credentials across DevOps &amp; Cloud, IoT &amp; Embedded, Software Development, AI, and UI/UX.
           </p>
         </div>
 
-        {/* Category Filter Pills (shown when multiple categories exist) */}
-        {categories.length > 2 && (
-          <div className="mb-10 flex flex-wrap items-center justify-center gap-2">
-            {categories.map(category => {
+        {/* Category Filter Pills (only populated Admin categories, with counts) */}
+        {visibleCategories.length > 2 && (
+          <div className="mb-7 flex flex-wrap items-center justify-center gap-2">
+            {visibleCategories.map(category => {
+              const count = categoryCounts[category] ?? 0;
               const isActive = selectedCategory === category;
               return (
                 <button
                   key={category}
                   type="button"
                   onClick={() => setSelectedCategory(category)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
                     isActive
-                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                      ? "border-foreground bg-foreground text-background shadow-sm"
                       : "border-border bg-card text-muted-foreground hover:border-foreground/40 hover:text-foreground"
                   }`}
                 >
-                  {category}
+                  <span>{category}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                      isActive ? "bg-background/20 text-background" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {count}
+                  </span>
                 </button>
               );
             })}
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {filteredCertificates.map(c => {
-            const safeBadgeUrl = getSafeHref(c.badgeUrl);
-            const safeVerifyUrl = getSafeHref(c.verificationUrl);
+        {filteredCertificates.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border bg-card/50 p-12 text-center">
+            <p className="text-sm text-muted-foreground">No certificates available in this category yet.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredCertificates.map(c => {
+              const safeBadgeUrl = getSafeHref(c.badgeUrl);
+              const safeVerifyUrl = getSafeHref(c.verificationUrl);
+              const thumbSrc = safeBadgeUrl ? getCertificateImagePreviewSrc(safeBadgeUrl) : null;
+              const isPdf = safeBadgeUrl ? isPdfUrl(safeBadgeUrl) : false;
+              const showImg = Boolean(thumbSrc && !failedThumbIds[c.id]);
 
-            return (
-              <div
-                key={c.id}
-                className="flex flex-col justify-between space-y-4 rounded-xl border border-border bg-card p-6 shadow-sm transition-colors hover:border-primary/50"
-              >
-                <div className="space-y-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Award className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <Badge variant="outline" className="mb-2 font-mono text-xs">
-                      {normalizeBlogCategory(c.category)}
-                    </Badge>
-                    <h3 className="font-serif text-lg font-bold leading-snug">{c.title}</h3>
-                    {c.issuer && <p className="mt-1 text-xs text-muted-foreground">{c.issuer}</p>}
-                  </div>
-                </div>
+              const openPreview = () => {
+                if (!safeBadgeUrl) return;
+                setModalImgFailed(false);
+                setPreviewCert(c);
+              };
 
-                <div className="space-y-2 border-t border-border pt-4 font-mono text-xs text-muted-foreground">
-                  {c.credentialId && <div className="truncate">ID: {c.credentialId}</div>}
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span>Issued: {formatCertDate(c.issueDate)}</span>
-                    {c.expiryDate && <span>Exp: {formatCertDate(c.expiryDate)}</span>}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 pt-1 font-sans">
+              return (
+                <div
+                  key={c.id}
+                  role={safeBadgeUrl ? "button" : undefined}
+                  tabIndex={safeBadgeUrl ? 0 : undefined}
+                  onClick={openPreview}
+                  onKeyDown={e => {
+                    if (safeBadgeUrl && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      openPreview();
+                    }
+                  }}
+                  className={`group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-300 ${
+                    safeBadgeUrl
+                      ? "cursor-pointer hover:border-foreground/30 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      : ""
+                  }`}
+                >
+                  {/* Always-Visible Certificate Visual Preview (Image or PDF) */}
+                  <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-muted/40">
+                    {showImg && thumbSrc ? (
+                      <img
+                        src={thumbSrc}
+                        alt={c.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full bg-white object-contain p-2 transition-transform duration-500 group-hover:scale-[1.03]"
+                        onError={() =>
+                          setFailedThumbIds(prev => (prev[c.id] ? prev : { ...prev, [c.id]: true }))
+                        }
+                      />
+                    ) : safeBadgeUrl && isPdf ? (
+                      <iframe
+                        src={`${safeBadgeUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
+                        title={c.title}
+                        className="pointer-events-none h-full w-full border-0 bg-white"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                        <Award className="h-10 w-10 opacity-45" />
+                        <span className="font-mono text-[11px] uppercase tracking-wider">Certificate</span>
+                      </div>
+                    )}
+
+                    {/* Category Pill Overlay */}
+                    <div className="absolute left-3 top-3">
+                      <Badge className="border border-border bg-background/90 font-mono text-[11px] text-foreground backdrop-blur-md">
+                        {normalizeBlogCategory(c.category)}
+                      </Badge>
+                    </div>
+
+                    {/* Hover Expand Indicator */}
                     {safeBadgeUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewFailed(false);
-                          setPreviewCert(c);
-                        }}
-                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                      >
-                        <Eye className="h-3.5 w-3.5" /> View Certificate
-                      </button>
-                    )}
-                    {safeVerifyUrl && (
-                      <a
-                        href={safeVerifyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                      >
-                        Verify <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <div className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background/90 text-foreground opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100">
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      </div>
                     )}
                   </div>
+
+                  {/* Card Details */}
+                  <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
+                    <div>
+                      <h3 className="line-clamp-2 text-base font-bold leading-snug text-foreground transition-colors group-hover:text-emerald-500">
+                        {c.title}
+                      </h3>
+                      {c.issuer && <p className="mt-1 text-xs text-muted-foreground">{c.issuer}</p>}
+                    </div>
+
+                    <div className="space-y-1.5 border-t border-border pt-3.5 font-mono text-xs text-muted-foreground">
+                      {c.credentialId && <div className="truncate">ID: {c.credentialId}</div>}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>Issued: {formatCertDate(c.issueDate)}</span>
+                        {c.expiryDate && <span>Exp: {formatCertDate(c.expiryDate)}</span>}
+                        {safeVerifyUrl && (
+                          <a
+                            href={safeVerifyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={e => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 font-sans font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                          >
+                            Verify <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* In-Page Certificate Preview Modal */}
+      {/* Full-Size Certificate Lightbox Modal */}
       <Dialog
         open={previewCert !== null}
         onOpenChange={open => {
           if (!open) setPreviewCert(null);
         }}
       >
-        <DialogContent className="flex max-h-[90vh] flex-col border-border bg-card text-card-foreground sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle className="font-serif text-xl">{previewCert?.title}</DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              {[
-                previewCert?.issuer,
-                previewCert?.issueDate ? `Issued ${formatCertDate(previewCert.issueDate)}` : null,
-                previewCert?.credentialId ? `ID: ${previewCert.credentialId}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent
+          showCloseButton={false}
+          className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 text-foreground sm:h-[92vh] sm:max-h-[92vh] sm:w-[94vw] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+        >
+          <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left sm:px-6 sm:py-4">
+            <div className="min-w-0">
+              <DialogTitle className="truncate text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                {previewCert?.title}
+              </DialogTitle>
+              <DialogDescription className="mt-0.5 truncate text-xs text-muted-foreground">
+                {[
+                  previewCert?.issuer,
+                  previewCert?.issueDate ? `Issued ${formatCertDate(previewCert.issueDate)}` : null,
+                  previewCert?.credentialId ? `ID: ${previewCert.credentialId}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </DialogDescription>
+            </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40 p-2">
-            {safePreviewBadge && !previewFailed ? (
-              <img
-                src={getCertificatePreviewSrc(safePreviewBadge)}
-                alt={previewCert?.title || "Certificate preview"}
-                className="max-h-[60vh] w-auto max-w-full rounded object-contain bg-white"
-                onError={() => setPreviewFailed(true)}
-              />
-            ) : (
-              <div className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted-foreground">
-                <FileText className="h-10 w-10 opacity-50" />
-                <p>Preview unavailable for this document format.</p>
-              </div>
-            )}
-          </div>
-
-          <DialogFooter className="gap-2 sm:justify-between">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {safePreviewBadge && (
-                <Button variant="outline" size="sm" asChild>
-                  <a href={safePreviewBadge} target="_blank" rel="noopener noreferrer" className="gap-1.5">
-                    <ExternalLink className="h-3.5 w-3.5" /> Open Full File
+                <Button variant="outline" size="sm" asChild className="hidden h-8 gap-1.5 text-xs sm:inline-flex">
+                  <a href={safePreviewBadge} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Open Full File</span>
                   </a>
                 </Button>
               )}
               {safePreviewVerify && (
-                <Button size="sm" asChild>
-                  <a href={safePreviewVerify} target="_blank" rel="noopener noreferrer" className="gap-1.5">
-                    <ExternalLink className="h-3.5 w-3.5" /> Verify Credential
+                <Button size="sm" asChild className="hidden h-8 gap-1.5 text-xs sm:inline-flex">
+                  <a href={safePreviewVerify} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Verify</span>
+                  </a>
+                </Button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPreviewCert(null)}
+                aria-label="Close certificate preview"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground transition-colors hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </DialogHeader>
+
+          <div className="backup-scroll flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30 p-3 sm:p-6">
+            {safePreviewBadge && modalPreviewImg && !modalImgFailed ? (
+              <img
+                src={modalPreviewImg}
+                alt={previewCert?.title || "Certificate preview"}
+                className="max-h-full w-auto max-w-full rounded-lg border border-border bg-white object-contain shadow-lg"
+                onError={() => setModalImgFailed(true)}
+              />
+            ) : safePreviewBadge && modalIsPdf ? (
+              <iframe
+                src={safePreviewBadge}
+                title={previewCert?.title || "Certificate PDF"}
+                className="h-full min-h-[65vh] w-full rounded-lg border border-border bg-white shadow-lg"
+              />
+            ) : (
+              <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
+                <FileText className="h-10 w-10 opacity-50" />
+                <p>Preview unavailable for this document format.</p>
+                {safePreviewBadge && (
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={safePreviewBadge} target="_blank" rel="noopener noreferrer" className="gap-1.5">
+                      <ExternalLink className="h-3.5 w-3.5" /> Open Full File
+                    </a>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Mobile Footer Actions */}
+          {(safePreviewBadge || safePreviewVerify) && (
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card/95 px-4 py-3 sm:hidden">
+              {safePreviewBadge && (
+                <Button variant="outline" size="sm" asChild className="flex-1 gap-1.5 text-xs">
+                  <a href={safePreviewBadge} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" /> Open File
+                  </a>
+                </Button>
+              )}
+              {safePreviewVerify && (
+                <Button size="sm" asChild className="flex-1 gap-1.5 text-xs">
+                  <a href={safePreviewVerify} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" /> Verify
                   </a>
                 </Button>
               )}
             </div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewCert(null)}>
-              Close
-            </Button>
-          </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
     </motion.section>

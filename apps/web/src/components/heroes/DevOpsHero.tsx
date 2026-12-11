@@ -52,7 +52,6 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         output: () => (
           <div className="pl-4 text-muted-foreground space-y-0.5">
             <p><span className="text-foreground">NAME:</span> {profile?.name}</p>
-            {profile?.email && <p><span className="text-foreground">EMAIL:</span> {profile.email}</p>}
             {safeGithub && (
               <p>
                 <span className="text-foreground">GITHUB:</span>{" "}
@@ -154,7 +153,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
   }, [commandIndex, profile]);
 
   return (
-    <section className="relative overflow-hidden pb-20 pt-28 md:pb-28 md:pt-36">
+    <section className="relative overflow-hidden pb-10 pt-24 md:pb-12 md:pt-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
           {/* LEFT COLUMN: Identity, Headline, Bio, CTAs (height-matched to full Terminal) + Tech Stack */}

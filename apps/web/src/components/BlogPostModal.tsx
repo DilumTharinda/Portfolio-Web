@@ -12,6 +12,7 @@ import {
   Tag,
   ThumbsDown,
   ThumbsUp,
+  X,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
@@ -260,46 +261,98 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
     year: "numeric",
   });
 
+  const safeExternalUrl = getSafeHref(post.externalUrl);
+
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="backup-scroll w-[95vw] max-w-[95vw] sm:max-w-[90vw] md:max-w-[80vw] lg:max-w-[70vw] xl:max-w-5xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex flex-wrap items-center gap-3 mb-2">
-            <Badge variant="outline" className="text-xs font-mono uppercase tracking-wider">
+    <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 text-foreground sm:h-[92vh] sm:max-h-[92vh] sm:w-[95vw] sm:max-w-6xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+      >
+        {/* Sticky Top Bar */}
+        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left backdrop-blur-md sm:px-6 sm:py-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <Badge
+              variant="outline"
+              className="border-border bg-muted/60 font-mono text-[11px] uppercase tracking-wider text-foreground"
+            >
               {normalizeBlogCategory(post.category)}
             </Badge>
-            <span className="flex items-center gap-1 text-xs text-muted-foreground font-mono">
-              <Calendar className="w-3.5 h-3.5" /> {dateFormatted}
+            <span className="hidden items-center gap-1 font-mono text-xs text-muted-foreground sm:inline-flex">
+              <Calendar className="h-3.5 w-3.5" /> {dateFormatted}
             </span>
-            <span className="flex items-center gap-1 text-xs text-muted-foreground font-mono">
-              <Clock className="w-3.5 h-3.5" /> {post.readTime}
+            <span className="hidden items-center gap-1 font-mono text-xs text-muted-foreground sm:inline-flex">
+              <Clock className="h-3.5 w-3.5" /> {post.readTime}
             </span>
           </div>
-          <DialogTitle className="text-2xl sm:text-3xl font-serif font-bold tracking-tight text-left">
-            {post.title}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground text-sm sm:text-base pt-2 text-left">
-            {post.summary}
-          </DialogDescription>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {safeExternalUrl && (
+              <Button type="button" variant="outline" size="sm" asChild className="hidden h-8 gap-1.5 text-xs sm:inline-flex">
+                <a href={safeExternalUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Open Link</span>
+                </a>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleCopyLink()}
+              className="hidden h-8 gap-1.5 text-xs sm:inline-flex"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              <span>Copy Link</span>
+            </Button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close article"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground transition-colors hover:bg-muted"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </DialogHeader>
 
-        <div className="mt-5 space-y-6">
-          {post.coverImage && (
-            <div className="rounded-lg overflow-hidden border border-border shadow-md aspect-[21/9] relative">
-              <img
-                src={post.coverImage}
-                alt={post.title}
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover"
-              />
+        {/* Scrollable Article + Discussion Column */}
+        <div className="backup-scroll min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+          <div className="mx-auto max-w-4xl space-y-6">
+            {/* Title, Mobile Meta & Summary */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground sm:hidden">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5" /> {dateFormatted}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" /> {post.readTime}
+                </span>
+              </div>
+              <DialogTitle className="text-left text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+                {post.title}
+              </DialogTitle>
+              <DialogDescription className="text-left text-sm leading-relaxed text-muted-foreground sm:text-base">
+                {post.summary}
+              </DialogDescription>
             </div>
-          )}
 
-          {/* Article markdown content */}
-          <div className="prose dark:prose-invert max-w-none pt-4 border-t border-border text-foreground">
-            <Streamdown>{post.content}</Streamdown>
-          </div>
+            {post.coverImage && (
+              <div className="relative aspect-[21/9] overflow-hidden rounded-xl border border-border shadow-md">
+                <img
+                  src={post.coverImage}
+                  alt={post.title}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+
+            {/* Article markdown content */}
+            <div className="prose max-w-none border-t border-border pt-6 text-foreground dark:prose-invert">
+              <Streamdown>{post.content}</Streamdown>
+            </div>
 
           {/* Attached Documents & Files */}
           {Array.isArray(post.attachments) && post.attachments.length > 0 && (
@@ -370,67 +423,73 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
           )}
 
           {/* Post Reaction & Share Bar */}
-          <div className="pt-5 border-t border-border flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
             <div className="flex flex-wrap items-center gap-2">
-              <Button
+              <button
                 type="button"
-                variant={postReaction === "like" ? "default" : "outline"}
-                size="sm"
                 onClick={() => handlePostReact("like")}
-                className="gap-1.5"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                  postReaction === "like"
+                    ? "border-emerald-500 bg-emerald-500 text-zinc-950 shadow-xs"
+                    : "border-border bg-card text-foreground hover:border-foreground/40 hover:bg-muted"
+                }`}
+                aria-label="Like article"
               >
-                <ThumbsUp className={`w-4 h-4 ${postReaction === "like" ? "fill-current" : ""}`} />
-                <span>{localLikes}</span>
+                <ThumbsUp className={`h-4 w-4 ${postReaction === "like" ? "fill-current" : ""}`} />
+                <span className="tabular-nums">{localLikes}</span>
                 <span className="hidden sm:inline">{localLikes === 1 ? "Like" : "Likes"}</span>
-              </Button>
+              </button>
 
-              <Button
+              <button
                 type="button"
-                variant={postReaction === "dislike" ? "default" : "outline"}
-                size="sm"
                 onClick={() => handlePostReact("dislike")}
-                className="gap-1.5"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                  postReaction === "dislike"
+                    ? "border-foreground bg-foreground text-background shadow-xs"
+                    : "border-border bg-card text-foreground hover:border-foreground/40 hover:bg-muted"
+                }`}
+                aria-label="Dislike article"
               >
-                <ThumbsDown className={`w-4 h-4 ${postReaction === "dislike" ? "fill-current" : ""}`} />
-                <span>{localDislikes}</span>
+                <ThumbsDown className={`h-4 w-4 ${postReaction === "dislike" ? "fill-current" : ""}`} />
+                <span className="tabular-nums">{localDislikes}</span>
                 <span className="hidden sm:inline">{localDislikes === 1 ? "Dislike" : "Dislikes"}</span>
-              </Button>
+              </button>
 
-              <div className="ml-2 text-sm text-muted-foreground flex items-center gap-1.5">
-                <MessageSquare className="w-4 h-4" />
+              <div className="ml-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground sm:text-sm">
+                <MessageSquare className="h-4 w-4" />
                 <span>{comments?.length ?? 0} {comments?.length === 1 ? "Comment" : "Comments"}</span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {getSafeHref(post.externalUrl) && (
-                <Button type="button" variant="outline" size="sm" asChild className="gap-1.5">
-                  <a href={getSafeHref(post.externalUrl)} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="w-3.5 h-3.5" />
+              {safeExternalUrl && (
+                <Button type="button" variant="outline" size="sm" asChild className="h-9 gap-1.5 text-xs">
+                  <a href={safeExternalUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" />
                     <span>Open Link</span>
                   </a>
                 </Button>
               )}
-              <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyLink()} className="gap-1.5">
-                <Link2 className="w-3.5 h-3.5" />
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyLink()} className="h-9 gap-1.5 text-xs">
+                <Link2 className="h-3.5 w-3.5" />
                 <span>Copy Link</span>
               </Button>
             </div>
           </div>
 
           {/* Comments Section */}
-          <div className="pt-6 border-t border-border">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-              <h3 className="text-xl font-serif font-semibold">
+          <div className="border-t border-border pt-6">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-xl font-bold tracking-tight text-foreground">
                 Discussion ({comments?.length ?? 0})
               </h3>
-              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+              <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setCommentSort("newest")}
-                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
                     commentSort === "newest"
-                      ? "bg-background text-foreground shadow-xs"
+                      ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -439,9 +498,9 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
                 <button
                   type="button"
                   onClick={() => setCommentSort("top")}
-                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
                     commentSort === "top"
-                      ? "bg-background text-foreground shadow-xs"
+                      ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -535,49 +594,50 @@ export function BlogPostModal({ post, isOpen, onClose }: BlogPostModalProps) {
                         </span>
                       </div>
 
-                      <p className="text-muted-foreground text-sm whitespace-pre-wrap leading-relaxed pl-10">
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground sm:pl-10">
                         {comment.content}
                       </p>
 
-                      <div className="flex items-center gap-2 pl-10 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1 sm:pl-10">
                         <button
                           type="button"
                           onClick={() => handleCommentReact(comment.id, "like")}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                             reaction === "like"
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-muted-foreground hover:text-foreground"
+                              ? "border-emerald-500 bg-emerald-500 text-zinc-950 shadow-xs"
+                              : "border-border bg-muted/50 text-foreground hover:border-foreground/40 hover:bg-muted"
                           }`}
                           aria-label="Like comment"
                         >
-                          <ThumbsUp className={`w-3.5 h-3.5 ${reaction === "like" ? "fill-current" : ""}`} />
-                          <span>{counts.likes}</span>
+                          <ThumbsUp className={`h-3.5 w-3.5 ${reaction === "like" ? "fill-current" : ""}`} />
+                          <span className="tabular-nums">{counts.likes}</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleCommentReact(comment.id, "dislike")}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                             reaction === "dislike"
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-muted-foreground hover:text-foreground"
+                              ? "border-foreground bg-foreground text-background shadow-xs"
+                              : "border-border bg-muted/50 text-foreground hover:border-foreground/40 hover:bg-muted"
                           }`}
                           aria-label="Dislike comment"
                         >
-                          <ThumbsDown className={`w-3.5 h-3.5 ${reaction === "dislike" ? "fill-current" : ""}`} />
-                          <span>{counts.dislikes}</span>
+                          <ThumbsDown className={`h-3.5 w-3.5 ${reaction === "dislike" ? "fill-current" : ""}`} />
+                          <span className="tabular-nums">{counts.dislikes}</span>
                         </button>
                       </div>
                     </div>
                   );
                 })
               ) : (
-                <p className="text-muted-foreground text-sm italic text-center py-4">
+                <p className="py-4 text-center text-sm italic text-muted-foreground">
                   No comments yet. Be the first to start the discussion!
                 </p>
               )}
             </div>
           </div>
+        </div>
         </div>
       </DialogContent>
     </Dialog>

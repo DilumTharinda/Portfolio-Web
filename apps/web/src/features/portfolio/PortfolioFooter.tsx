@@ -4,7 +4,7 @@ export function PortfolioFooter({ profile }: { profile: Profile | undefined }) {
   const ownerName = profile?.name?.trim() || "Portfolio Owner";
 
   return (
-    <footer className="border-t border-border bg-card/50 py-12">
+    <footer className="border-t border-border bg-card/50 py-8">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-6 font-mono text-xs text-muted-foreground md:flex-row">
         <div>
           &copy; {new Date().getFullYear()} {ownerName}. All rights reserved.

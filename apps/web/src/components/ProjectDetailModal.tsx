@@ -1,15 +1,17 @@
+import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ExternalLink, Github, Image as ImageIcon, Layers } from "lucide-react";
+import { ExternalLink, FolderGit2, Github, Layers, X } from "lucide-react";
 import { getSafeHref } from "@/lib/safeUrl";
+import { normalizeBlogCategory } from "@shared/const";
 
 export type ProjectItem = {
   id: number;
   title: string;
   slug: string;
   summary: string;
-  category: "DevOps" | "IoT" | "Full Stack";
+  category: string;
   imageUrl: string;
   githubUrl?: string | null;
   liveUrl?: string | null;
@@ -27,111 +29,192 @@ interface ProjectDetailModalProps {
 }
 
 export function ProjectDetailModal({ project, isOpen, onClose }: ProjectDetailModalProps) {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+
   if (!project) return null;
 
-  const techList = project.technologies.split(",").map(t => t.trim()).filter(Boolean);
+  const techList = String(project.technologies ?? "")
+    .split(",")
+    .map(t => t.trim())
+    .filter(Boolean);
   const safeGithubUrl = getSafeHref(project.githubUrl);
   const safeLiveUrl = getSafeHref(project.liveUrl);
+  const showImage = Boolean(project.imageUrl && failedImageUrl !== project.imageUrl);
+  const categoryLabel = normalizeBlogCategory(project.category);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-2 mb-2">
-            <Badge variant="outline" className="text-xs font-mono uppercase tracking-wider">
-              {project.category}
+    <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 text-foreground sm:h-[92vh] sm:max-h-[92vh] sm:w-[95vw] sm:max-w-6xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+      >
+        {/* Sticky Top Header Bar */}
+        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left backdrop-blur-md sm:px-6 sm:py-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge
+              variant="outline"
+              className="border-border bg-muted/60 font-mono text-[11px] uppercase tracking-wider text-foreground"
+            >
+              {categoryLabel}
             </Badge>
             {project.featured && (
-              <Badge className="bg-primary text-primary-foreground text-xs">Featured Case Study</Badge>
-            )}
-          </div>
-          <DialogTitle className="text-2xl font-serif font-bold tracking-tight">
-            {project.title}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground text-base pt-1">
-            {project.summary}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="mt-4 space-y-6">
-          {/* Cover image */}
-          <div className="rounded-lg overflow-hidden border border-border shadow-md aspect-video relative">
-            {project.imageUrl ? (
-              <img
-                src={project.imageUrl}
-                alt={project.title}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground" aria-label="No project image">
-                <ImageIcon className="h-12 w-12" aria-hidden="true" />
-              </div>
+              <Badge className="border border-emerald-500/30 bg-emerald-500/15 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                Featured Case Study
+              </Badge>
             )}
           </div>
 
-          {/* Tech stack */}
-          <div>
-            <h4 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-primary" /> Technologies & Infrastructure
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {techList.map((tech, i) => (
-                <Badge key={i} variant="secondary" className="font-mono text-xs">
-                  {tech}
-                </Badge>
-              ))}
-            </div>
-          </div>
-
-          {/* Case Study Sections (Problem -> Architecture -> Impact) */}
-          <div className="space-y-4 pt-2 border-t border-border">
-            <div className="bg-card p-4 rounded-lg border border-border">
-              <h4 className="text-base font-bold text-foreground mb-2 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center text-xs font-mono">1</span>
-                Problem Statement
-              </h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                {project.problem}
-              </p>
-            </div>
-
-            <div className="bg-card p-4 rounded-lg border border-border">
-              <h4 className="text-base font-bold text-foreground mb-2 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-blue-500/10 text-blue-600 flex items-center justify-center text-xs font-mono">2</span>
-                Architecture & Solution
-              </h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                {project.architecture}
-              </p>
-            </div>
-
-            <div className="bg-card p-4 rounded-lg border border-border">
-              <h4 className="text-base font-bold text-foreground mb-2 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center text-xs font-mono">3</span>
-                Business & Technical Impact
-              </h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                {project.impact}
-              </p>
-            </div>
-          </div>
-
-          {/* Action Links */}
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
+          <div className="flex shrink-0 items-center gap-2">
             {safeGithubUrl && (
-              <Button variant="outline" asChild>
-                <a href={safeGithubUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
-                  <Github className="w-4 h-4" /> View Source
+              <Button variant="outline" size="sm" asChild className="hidden h-8 gap-1.5 text-xs sm:inline-flex">
+                <a href={safeGithubUrl} target="_blank" rel="noopener noreferrer">
+                  <Github className="h-3.5 w-3.5" />
+                  <span>Source</span>
                 </a>
               </Button>
             )}
             {safeLiveUrl && (
-              <Button asChild>
-                <a href={safeLiveUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
-                  <ExternalLink className="w-4 h-4" /> Live Deployment
+              <Button size="sm" asChild className="hidden h-8 gap-1.5 text-xs sm:inline-flex">
+                <a href={safeLiveUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Live Demo</span>
                 </a>
               </Button>
             )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close project case study"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground transition-colors hover:bg-muted"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </DialogHeader>
+
+        {/* Scrollable Full-Width Body */}
+        <div className="backup-scroll min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+          <div className="mx-auto max-w-5xl space-y-8">
+            {/* Title & Summary */}
+            <div className="space-y-2.5">
+              <DialogTitle className="text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+                {project.title}
+              </DialogTitle>
+              <DialogDescription className="max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                {project.summary}
+              </DialogDescription>
+            </div>
+
+            {/* Responsive 2-Column Content Grid */}
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+              {/* Left Column: Cover Image + Tech Stack + Action Links */}
+              <div className="space-y-6 lg:col-span-5">
+                <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-muted/40 shadow-sm">
+                  {showImage ? (
+                    <img
+                      src={project.imageUrl}
+                      alt={project.title}
+                      className="h-full w-full object-cover"
+                      onError={() => setFailedImageUrl(project.imageUrl)}
+                    />
+                  ) : (
+                    <div
+                      className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground"
+                      aria-label="No project preview image"
+                    >
+                      <FolderGit2 className="h-10 w-10 opacity-45" aria-hidden="true" />
+                      <span className="font-mono text-xs">No preview image</span>
+                    </div>
+                  )}
+                </div>
+
+                {techList.length > 0 && (
+                  <div className="rounded-xl border border-border bg-card p-5">
+                    <h4 className="mb-3 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <Layers className="h-4 w-4 text-emerald-500" />
+                      <span>Technologies &amp; Stack</span>
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {techList.map((tech, i) => (
+                        <Badge
+                          key={i}
+                          variant="secondary"
+                          className="border border-border/70 bg-muted/60 font-mono text-xs text-foreground"
+                        >
+                          {tech}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(safeGithubUrl || safeLiveUrl) && (
+                  <div className="flex flex-wrap gap-3">
+                    {safeGithubUrl && (
+                      <Button variant="outline" asChild className="flex-1 min-w-[140px] gap-2">
+                        <a href={safeGithubUrl} target="_blank" rel="noopener noreferrer">
+                          <Github className="h-4 w-4" />
+                          <span>View Source</span>
+                        </a>
+                      </Button>
+                    )}
+                    {safeLiveUrl && (
+                      <Button asChild className="flex-1 min-w-[140px] gap-2">
+                        <a href={safeLiveUrl} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink className="h-4 w-4" />
+                          <span>Live Deployment</span>
+                        </a>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Right Column: Problem -> Architecture -> Impact */}
+              <div className="space-y-4 lg:col-span-7">
+                {project.problem && (
+                  <div className="rounded-xl border border-border bg-card p-5 sm:p-6">
+                    <h4 className="mb-2.5 flex items-center gap-2.5 text-base font-bold text-foreground">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/10 font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        01
+                      </span>
+                      <span>Problem Statement</span>
+                    </h4>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                      {project.problem}
+                    </p>
+                  </div>
+                )}
+
+                {project.architecture && (
+                  <div className="rounded-xl border border-border bg-card p-5 sm:p-6">
+                    <h4 className="mb-2.5 flex items-center gap-2.5 text-base font-bold text-foreground">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/10 font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        02
+                      </span>
+                      <span>Architecture &amp; Solution</span>
+                    </h4>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                      {project.architecture}
+                    </p>
+                  </div>
+                )}
+
+                {project.impact && (
+                  <div className="rounded-xl border border-border bg-card p-5 sm:p-6">
+                    <h4 className="mb-2.5 flex items-center gap-2.5 text-base font-bold text-foreground">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/10 font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        03
+                      </span>
+                      <span>Business &amp; Technical Impact</span>
+                    </h4>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                      {project.impact}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </DialogContent>

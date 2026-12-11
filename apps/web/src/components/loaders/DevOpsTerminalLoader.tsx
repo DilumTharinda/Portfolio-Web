@@ -72,7 +72,7 @@ export function DevOpsTerminalLoader({
     return `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}`;
   }, []);
 
-  const identityDetail = profile?.email?.trim() || shortRole;
+  const identityDetail = shortRole;
   const runtimePackage = githubHandle
     ? `${githubHandle.toLowerCase()}/devops-runtime`
     : "cloud-native/devops-runtime";

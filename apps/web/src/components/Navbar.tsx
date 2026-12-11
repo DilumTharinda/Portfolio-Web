@@ -47,6 +47,7 @@ interface NavbarProps {
 export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarProps = {}) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("");
   const { theme, toggleTheme } = useTheme();
   const profileQuery = trpc.portfolio.getProfile.useQuery(undefined, {
     enabled: propProfile === undefined && propLoading === undefined,
@@ -103,6 +104,28 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
   }, []);
 
   useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const ids = NAV_LINKS.map(link => link.href.slice(1));
+    const elements = ids
+      .map(id => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveSection(`#${entry.target.id}`);
+          }
+        }
+      },
+      { rootMargin: "-35% 0px -55% 0px", threshold: 0 }
+    );
+    elements.forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     if (!mobileMenuOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileMenuOpen(false);
@@ -149,15 +172,20 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           aria-label="Primary navigation"
           className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex lg:gap-8 lg:text-[15px]"
         >
-          {NAV_LINKS.map(link => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="transition-colors hover:text-foreground"
-            >
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map(link => {
+            const isActive = activeSection === link.href;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                className={`transition-colors hover:text-foreground ${
+                  isActive ? "font-semibold text-foreground" : ""
+                }`}
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         {/* Right: SYS_OK + Social Icons + Theme Toggle + Mobile Menu */}
