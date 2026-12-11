@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useTheme } from "@/contexts/ThemeContext";
 import { trpc } from "@/lib/trpc";
 import { getSafeHref } from "@/lib/safeUrl";
-import { Menu, X } from "lucide-react";
-import { ThemePillSwitch } from "./ThemePillSwitch";
+import { Menu, Moon, Sun, X } from "lucide-react";
 import type { Profile } from "@/types/profile";
 
 function GitHubIcon({ className = "h-4 w-4" }: { className?: string }) {
@@ -212,7 +212,41 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
             </div>
           )}
 
-          <ThemePillSwitch theme={theme} onToggle={toggleTheme} size="compact" />
+          <button
+            type="button"
+            onClick={() => toggleTheme?.()}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted/70 ${
+              theme === "dark" ? "hover:text-amber-400" : "hover:text-foreground"
+            }`}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {theme === "dark" ? (
+                <motion.span
+                  key="sun"
+                  initial={{ rotate: -70, scale: 0.55, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  exit={{ rotate: 70, scale: 0.55, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-flex items-center justify-center"
+                >
+                  <Sun className="h-[19px] w-[19px] fill-current" />
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="moon"
+                  initial={{ rotate: 70, scale: 0.55, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  exit={{ rotate: -70, scale: 0.55, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-flex items-center justify-center"
+                >
+                  <Moon className="h-[19px] w-[19px] fill-current" />
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </button>
 
           {/* Mobile Menu Trigger */}
           <button
