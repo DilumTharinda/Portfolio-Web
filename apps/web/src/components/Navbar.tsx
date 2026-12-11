@@ -69,7 +69,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           key: "github",
           label: "GitHub",
           href: safeGithub,
-          icon: <GitHubIcon className="h-[17px] w-[17px]" />,
+          icon: <GitHubIcon className="h-[19px] w-[19px]" />,
           hoverClass: "hover:text-foreground",
         }
       : null,
@@ -78,7 +78,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           key: "linkedin",
           label: "LinkedIn",
           href: safeLinkedin,
-          icon: <LinkedInIcon className="h-[16px] w-[16px]" />,
+          icon: <LinkedInIcon className="h-[18px] w-[18px]" />,
           hoverClass: "hover:text-[#0A66C2]",
         }
       : null,
@@ -87,7 +87,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           key: "youtube",
           label: "YouTube",
           href: safeYoutube,
-          icon: <YouTubeIcon className="h-[18px] w-[18px]" />,
+          icon: <YouTubeIcon className="h-[20px] w-[20px]" />,
           hoverClass: "hover:text-[#FF0000]",
         }
       : null,
@@ -122,9 +122,9 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         {/* Left: Clean Brand Title + Status Dot + Subtitle */}
         <a href="/" className="group flex min-w-0 flex-col">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span
-              className={`truncate text-sm font-semibold tracking-tight text-foreground sm:text-[15px] ${
+              className={`truncate text-base font-bold tracking-tight text-foreground sm:text-[17px] ${
                 isLoading ? "opacity-0" : "opacity-100 transition-opacity"
               }`}
             >
@@ -132,11 +132,11 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
             </span>
             <span
               aria-hidden="true"
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse"
+              className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse"
             />
           </div>
           <span
-            className={`max-w-[180px] truncate font-mono text-[11px] text-muted-foreground sm:max-w-[220px] ${
+            className={`max-w-[200px] truncate font-mono text-xs text-muted-foreground sm:max-w-[260px] ${
               isLoading ? "opacity-0" : "opacity-100 transition-opacity"
             }`}
           >
@@ -147,7 +147,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
         {/* Center: Clean Horizontal Navigation Links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-7 text-[13px] font-medium text-muted-foreground md:flex"
+          className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex lg:gap-8 lg:text-[15px]"
         >
           {NAV_LINKS.map(link => (
             <a
@@ -162,12 +162,12 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
 
         {/* Right: SYS_OK + Social Icons + Theme Toggle + Mobile Menu */}
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-          <span className="hidden font-mono text-[11px] tracking-wider text-muted-foreground/80 lg:inline-block">
+          <span className="hidden font-mono text-xs tracking-wider text-muted-foreground/85 lg:inline-block">
             SYS_OK
           </span>
 
           {socialLinks.length > 0 && (
-            <div className="hidden items-center gap-1 lg:flex">
+            <div className="hidden items-center gap-1.5 lg:flex">
               {socialLinks.map(social => (
                 <a
                   key={social.key}
@@ -184,7 +184,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
             </div>
           )}
 
-          <ThemePillSwitch theme={theme} onToggle={toggleTheme} />
+          <ThemePillSwitch theme={theme} onToggle={toggleTheme} size="compact" />
 
           {/* Mobile Menu Trigger */}
           <button
