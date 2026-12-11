@@ -158,13 +158,13 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-8 xl:gap-12">
           {/* LEFT COLUMN: Identity, Headline, Bio, CTAs (height-matched to full Terminal) */}
           <div className="flex lg:col-span-6">
-            <div className="flex w-full flex-col justify-between gap-6 text-center sm:text-left lg:min-h-[520px]">
-              {/* Square Profile Portrait (Centered on mobile, Left on desktop) + Executive Headline */}
+            <div className="flex w-full flex-col justify-between gap-5 text-left sm:gap-6 lg:min-h-[520px]">
+              {/* Square Profile Portrait (Left) + Executive Headline (Right, same row on mobile & desktop) */}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-5 lg:items-start xl:gap-6"
+                className="flex flex-row items-center gap-3.5 sm:gap-5 lg:items-start xl:gap-6"
               >
                 {profile?.avatarUrl && (
                   <div className="relative shrink-0">
@@ -173,12 +173,12 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                       alt={profile.name || "Portfolio owner"}
                       fetchPriority="high"
                       decoding="async"
-                      className="h-40 w-40 rounded-2xl border-2 border-border bg-white object-cover shadow-xl sm:h-44 sm:w-44 lg:h-36 lg:w-36 xl:h-48 xl:w-48"
+                      className="h-24 w-24 rounded-xl border-2 border-border bg-white object-cover shadow-xl sm:h-44 sm:w-44 sm:rounded-2xl lg:h-36 lg:w-36 xl:h-48 xl:w-48"
                     />
                   </div>
                 )}
 
-                <h1 className="min-w-0 flex-1 text-2xl font-bold leading-[1.12] tracking-tight text-foreground sm:text-3xl md:text-4xl lg:text-[1.85rem] xl:text-[2.45rem] 2xl:text-[2.75rem]">
+                <h1 className="min-w-0 flex-1 text-[1.25rem] font-bold leading-[1.18] tracking-tight text-foreground sm:text-3xl sm:leading-[1.12] md:text-4xl lg:text-[1.85rem] xl:text-[2.45rem] 2xl:text-[2.75rem]">
                   {profile?.title || "DevOps Engineer & Full-Stack Developer"}
                 </h1>
               </motion.div>
@@ -188,7 +188,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="mx-auto max-w-2xl text-[15px] leading-relaxed text-muted-foreground sm:mx-0 sm:max-w-none sm:text-base sm:leading-[1.72] lg:text-[15px] lg:leading-[1.68] xl:text-[1.06rem] xl:leading-[1.72]"
+                className="text-[14px] leading-[1.65] text-muted-foreground sm:text-base sm:leading-[1.72] lg:text-[15px] lg:leading-[1.68] xl:text-[1.06rem] xl:leading-[1.72]"
               >
                 {profile?.bio}
               </motion.p>
@@ -198,7 +198,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-wrap items-center justify-center gap-3 sm:justify-start"
+                className="flex flex-wrap items-center justify-start gap-2.5 sm:gap-3"
               >
                 <Button
                   size="lg"
