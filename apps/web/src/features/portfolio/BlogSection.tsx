@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { BlogPostItem } from "@/components/BlogPostModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
 import { ArrowRight, Calendar, Clock, FileText, MessageSquare, Paperclip, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/motion/ScrollReveal";
 import type { RouterOutputs } from "@/lib/trpc";
 
 export function BlogSection({
@@ -36,26 +36,22 @@ export function BlogSection({
   const visiblePosts = showAll ? filteredPosts : filteredPosts.slice(0, 6);
 
   return (
-    <motion.section
+    <section
       id="blog"
-      className="border-t border-border bg-card/30 py-10 md:py-12"
-      initial={{ opacity: 0, y: 40 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-100px" }}
-      transition={{ duration: 0.7 }}
+      className="overflow-x-clip border-t border-border bg-card/30 py-10 md:py-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
+        <ScrollReveal variant="drop-down" className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             Engineering Insights
           </h2>
           <p className="text-sm text-muted-foreground sm:text-base">
             Deep dives into DevOps &amp; Cloud, IoT &amp; Embedded systems, Software Development, AI, and UI/UX.
           </p>
-        </div>
+        </ScrollReveal>
 
         {/* Category Filter Pills */}
-        <div className="mb-7 flex flex-wrap items-center justify-center gap-2">
+        <ScrollReveal variant="fade-up" delay={0.08} className="mb-7 flex flex-wrap items-center justify-center gap-2">
           {["All", ...BLOG_CATEGORIES].map(category => {
             const count = categoryCounts[category] ?? 0;
             const isActive = selectedCategory === category;
@@ -84,7 +80,7 @@ export function BlogSection({
               </button>
             );
           })}
-        </div>
+        </ScrollReveal>
 
         {/* Blog Grid */}
         {visiblePosts.length === 0 ? (
@@ -94,7 +90,11 @@ export function BlogSection({
             </p>
           </div>
         ) : (
-          <div className="portfolio-depth-grid grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
+          <StaggerContainer
+            key={selectedCategory}
+            stagger={0.07}
+            className="portfolio-depth-grid grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3"
+          >
             {visiblePosts.map(b => {
               const category = normalizeBlogCategory(b.category);
               const tags = String(b.tags ?? "")
@@ -115,8 +115,8 @@ export function BlogSection({
                 });
 
               return (
+                <StaggerItem key={b.id} variant="fade-up" className="flex">
                 <article
-                  key={b.id}
                   role="button"
                   tabIndex={0}
                   onClick={openPost}
@@ -126,7 +126,7 @@ export function BlogSection({
                       openPost();
                     }
                   }}
-                  className="portfolio-depth-card group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="portfolio-depth-card group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="aspect-[16/9] relative overflow-hidden bg-muted/60">
                     {showImg ? (
@@ -210,9 +210,10 @@ export function BlogSection({
                     </div>
                   </div>
                 </article>
+                </StaggerItem>
               );
             })}
-          </div>
+          </StaggerContainer>
         )}
 
         {filteredPosts.length > 6 && (
@@ -223,6 +224,6 @@ export function BlogSection({
           </div>
         )}
       </div>
-    </motion.section>
+    </section>
   );
 }

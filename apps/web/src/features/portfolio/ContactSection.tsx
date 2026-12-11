@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,6 +9,7 @@ import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { getSafeHref } from "@/lib/safeUrl";
 import { MessageSquare, Send } from "lucide-react";
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import type { Profile } from "@/types/profile";
 
 function GitHubIcon({ className = "h-4 w-4" }: { className?: string }) {
@@ -62,17 +62,13 @@ export function ContactSection({ profile }: { profile: Profile | undefined }) {
   });
 
   return (
-    <motion.section
+    <section
       id="contact"
-      className="border-t border-border py-10 md:py-12"
-      initial={{ opacity: 0, y: 40 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-100px" }}
-      transition={{ duration: 0.7 }}
+      className="overflow-x-clip border-t border-border py-10 md:py-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-          <div className="space-y-5 lg:col-span-5">
+          <ScrollReveal variant="slide-left" className="space-y-5 lg:col-span-5">
             <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Let&apos;s Build Something Exceptional
             </h2>
@@ -120,9 +116,9 @@ export function ContactSection({ profile }: { profile: Profile | undefined }) {
                 </a>
               )}
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="lg:col-span-7">
+          <ScrollReveal variant="slide-right" delay={0.1} className="lg:col-span-7">
             <Card className="rounded-xl border border-border bg-card p-6 shadow-sm md:p-8">
               <form
                 onSubmit={e => {
@@ -208,9 +204,9 @@ export function ContactSection({ profile }: { profile: Profile | undefined }) {
                 </Button>
               </form>
             </Card>
-          </div>
+          </ScrollReveal>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Briefcase, ChevronLeft, ChevronRight, GraduationCap } from "lucide-react";
+import { MODERN_EASE, ScrollReveal } from "@/components/motion/ScrollReveal";
 import type { RouterOutputs } from "@/lib/trpc";
 
 function extractYear(value?: string | null): number | null {
@@ -77,29 +78,25 @@ export function ExperienceSection({
   if (experiences.length === 0) return null;
 
   return (
-    <motion.section
+    <section
       id="experience"
-      className="border-t border-border py-10 md:py-12"
-      initial={{ opacity: 0, y: 32 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.65 }}
+      className="overflow-x-clip border-t border-border py-10 md:py-12"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* Header Row */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1.5">
+          <ScrollReveal variant="slide-left" className="space-y-1.5">
             <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Milestones
             </h2>
             <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
               A chronological interactive roadmap of professional experience and education.
             </p>
-          </div>
+          </ScrollReveal>
 
-          <div className="flex flex-row items-center justify-between gap-4 sm:flex-col sm:items-end">
+          <ScrollReveal variant="drop-down" delay={0.1} className="flex flex-row items-center justify-between gap-4 sm:flex-col sm:items-end">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -121,7 +118,7 @@ export function ExperienceSection({
             {yearRange && (
               <span className="font-mono text-xs text-muted-foreground">{yearRange}</span>
             )}
-          </div>
+          </ScrollReveal>
         </div>
 
         {/* DESKTOP HORIZONTAL ROADMAP (md+) */}
@@ -132,8 +129,14 @@ export function ExperienceSection({
               minWidth: `${Math.max(sorted.length * 290, 760)}px`,
             }}
           >
-            {/* Central Glowing Horizontal Axis (DevOps Emerald + Monochrome) */}
-            <div className="pointer-events-none absolute left-4 right-4 top-1/2 -translate-y-1/2">
+            {/* Central Glowing Horizontal Axis (Draws Left -> Right on Scroll) */}
+            <motion.div
+              initial={{ scaleX: 0, opacity: 0 }}
+              whileInView={{ scaleX: 1, opacity: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.75, ease: MODERN_EASE }}
+              className="pointer-events-none absolute left-4 right-4 top-1/2 origin-left -translate-y-1/2"
+            >
               <div className="relative h-[2px] w-full overflow-hidden rounded-full bg-border">
                 <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/20 via-emerald-500/75 to-emerald-500/20" />
                 <motion.div
@@ -143,7 +146,7 @@ export function ExperienceSection({
                 />
               </div>
               <div className="absolute -right-1 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-r-2 border-t-2 border-emerald-500/80" />
-            </div>
+            </motion.div>
 
             {/* Columns */}
             <div
@@ -368,6 +371,6 @@ export function ExperienceSection({
           })}
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

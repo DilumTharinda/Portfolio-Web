@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { Navbar } from "@/components/Navbar";
 import { DevOpsTerminalLoader } from "@/components/loaders/DevOpsTerminalLoader";
+import { ScrollProgressBar } from "@/components/motion/ScrollReveal";
 import { readBootProfileCache, writeBootProfileCache } from "@/lib/bootProfileCache";
 import type { ProjectItem } from "@/components/ProjectDetailModal";
 import type { BlogPostItem } from "@/components/BlogPostModal";
@@ -234,7 +235,11 @@ export default function Home() {
   const activeTheme = typedProfile?.activeTheme || "devops";
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-background text-foreground bg-gradient-mesh selection:bg-primary selection:text-primary-foreground">
+      {/* Global Emerald Scroll Progress Rail */}
+      <ScrollProgressBar />
+
       {/* Full-Screen DevOps Linux Terminal Boot Overlay */}
       <AnimatePresence>
         {showDevOpsBoot && (
@@ -318,5 +323,6 @@ export default function Home() {
         </Suspense>
       )}
     </div>
+    </MotionConfig>
   );
 }

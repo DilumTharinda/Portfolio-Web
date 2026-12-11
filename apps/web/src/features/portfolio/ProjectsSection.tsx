@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import type { ProjectItem } from "@/components/ProjectDetailModal";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, FolderGit2 } from "lucide-react";
 import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
+import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/motion/ScrollReveal";
 import type { RouterOutputs } from "@/lib/trpc";
 
 export function ProjectsSection({
@@ -35,28 +35,24 @@ export function ProjectsSection({
   }, [projects, projectCategoryFilter]);
 
   return (
-    <motion.section
+    <section
       id="projects"
-      className="border-t border-border bg-card/30 py-10 md:py-12"
-      initial={{ opacity: 0, y: 40 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-100px" }}
-      transition={{ duration: 0.7 }}
+      className="overflow-x-clip border-t border-border bg-card/30 py-10 md:py-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-          <div className="space-y-2">
+          <ScrollReveal variant="slide-left" className="space-y-2">
             <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Featured Projects &amp; Architecture
             </h2>
             <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
               Explore engineering case studies detailing the problem, architecture, and impact across Cloud, IoT, and Software systems.
             </p>
-          </div>
+          </ScrollReveal>
 
           {/* Standardized Category Filter Pills */}
           {categories.length > 2 && (
-            <div className="flex flex-wrap gap-2">
+            <ScrollReveal variant="drop-down" delay={0.08} className="flex flex-wrap gap-2">
               {categories.map(cat => {
                 const isActive = projectCategoryFilter === cat;
                 const count = categoryCounts[cat] ?? 0;
@@ -82,7 +78,7 @@ export function ProjectsSection({
                   </button>
                 );
               })}
-            </div>
+            </ScrollReveal>
           )}
         </div>
 
@@ -94,15 +90,19 @@ export function ProjectsSection({
             </p>
           </div>
         ) : (
-          <div className="portfolio-depth-grid grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
+          <StaggerContainer
+            key={projectCategoryFilter}
+            stagger={0.07}
+            className="portfolio-depth-grid grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3"
+          >
             {filteredProjects.map(p => {
               const showImage = Boolean(p.imageUrl && !failedImages[p.id]);
               const categoryLabel = normalizeBlogCategory(p.category);
               const openProject = () => onSelectProject(p as ProjectItem);
 
               return (
+                <StaggerItem key={p.id} variant="scale-up" className="flex">
                 <div
-                  key={p.id}
                   role="button"
                   tabIndex={0}
                   onClick={openProject}
@@ -112,7 +112,7 @@ export function ProjectsSection({
                       openProject();
                     }
                   }}
-                  className="portfolio-depth-card group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="portfolio-depth-card group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="relative aspect-video overflow-hidden bg-muted/50">
                     {showImage ? (
@@ -158,11 +158,12 @@ export function ProjectsSection({
                     </div>
                   </div>
                 </div>
+                </StaggerItem>
               );
             })}
-          </div>
+          </StaggerContainer>
         )}
       </div>
-    </motion.section>
+    </section>
   );
 }

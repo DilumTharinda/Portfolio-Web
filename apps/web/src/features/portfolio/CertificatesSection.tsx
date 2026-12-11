@@ -12,6 +12,7 @@ import {
 import { Award, ExternalLink, FileText, Maximize2, X } from "lucide-react";
 import { BLOG_CATEGORIES, normalizeBlogCategory } from "@shared/const";
 import { getSafeHref } from "@/lib/safeUrl";
+import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/motion/ScrollReveal";
 import type { RouterOutputs } from "@/lib/trpc";
 
 type CertificateItem = RouterOutputs["portfolio"]["getCertificates"][number];
@@ -76,27 +77,23 @@ export function CertificatesSection({
   const modalIsPdf = safePreviewBadge ? isPdfUrl(safePreviewBadge) : false;
 
   return (
-    <motion.section
+    <section
       id="certificates"
-      className="border-t border-border py-10 md:py-12"
-      initial={{ opacity: 0, y: 40 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-100px" }}
-      transition={{ duration: 0.7 }}
+      className="overflow-x-clip border-t border-border py-10 md:py-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
+        <ScrollReveal variant="drop-down" className="mx-auto mb-7 max-w-3xl space-y-2 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             Certificates &amp; Awards
           </h2>
           <p className="text-sm text-muted-foreground sm:text-base">
             Verified credentials across DevOps &amp; Cloud, IoT &amp; Embedded, Software Development, AI, and UI/UX.
           </p>
-        </div>
+        </ScrollReveal>
 
         {/* Category Filter Pills (only populated Admin categories, with counts) */}
         {visibleCategories.length > 2 && (
-          <div className="mb-7 flex flex-wrap items-center justify-center gap-2">
+          <ScrollReveal variant="fade-up" delay={0.08} className="mb-7 flex flex-wrap items-center justify-center gap-2">
             {visibleCategories.map(category => {
               const count = categoryCounts[category] ?? 0;
               const isActive = selectedCategory === category;
@@ -122,7 +119,7 @@ export function CertificatesSection({
                 </button>
               );
             })}
-          </div>
+          </ScrollReveal>
         )}
 
         {filteredCertificates.length === 0 ? (
@@ -130,7 +127,11 @@ export function CertificatesSection({
             <p className="text-sm text-muted-foreground">No certificates available in this category yet.</p>
           </div>
         ) : (
-          <div className="portfolio-depth-grid grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <StaggerContainer
+            key={selectedCategory}
+            stagger={0.08}
+            className="portfolio-depth-grid grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {filteredCertificates.map(c => {
               const safeBadgeUrl = getSafeHref(c.badgeUrl);
               const safeVerifyUrl = getSafeHref(c.verificationUrl);
@@ -145,8 +146,8 @@ export function CertificatesSection({
               };
 
               return (
+                <StaggerItem key={c.id} variant="blur-left" className="flex">
                 <div
-                  key={c.id}
                   role={safeBadgeUrl ? "button" : undefined}
                   tabIndex={safeBadgeUrl ? 0 : undefined}
                   onClick={openPreview}
@@ -156,7 +157,7 @@ export function CertificatesSection({
                       openPreview();
                     }
                   }}
-                  className={`portfolio-depth-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm ${
+                  className={`portfolio-depth-card group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm ${
                     safeBadgeUrl
                       ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       : ""
@@ -233,9 +234,10 @@ export function CertificatesSection({
                     </div>
                   </div>
                 </div>
+                </StaggerItem>
               );
             })}
-          </div>
+          </StaggerContainer>
         )}
       </div>
 
@@ -358,6 +360,6 @@ export function CertificatesSection({
           </motion.div>
         </DialogContent>
       </Dialog>
-    </motion.section>
+    </section>
   );
 }

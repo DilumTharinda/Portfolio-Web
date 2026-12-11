@@ -1,3 +1,4 @@
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import type { Profile } from "@/types/profile";
 
 export function PortfolioFooter({ profile }: { profile: Profile | undefined }) {
@@ -5,7 +6,11 @@ export function PortfolioFooter({ profile }: { profile: Profile | undefined }) {
 
   return (
     <footer className="border-t border-border bg-card/50 py-8">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-6 font-mono text-xs text-muted-foreground md:flex-row">
+      <ScrollReveal
+        variant="fade-up"
+        duration={0.45}
+        className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-6 font-mono text-xs text-muted-foreground md:flex-row"
+      >
         <div>
           &copy; {new Date().getFullYear()} {ownerName}. All rights reserved.
         </div>
@@ -17,7 +22,7 @@ export function PortfolioFooter({ profile }: { profile: Profile | undefined }) {
           <a href="#blog" className="transition-colors hover:text-foreground">Insights</a>
           <a href="#contact" className="transition-colors hover:text-foreground">Contact</a>
         </nav>
-      </div>
+      </ScrollReveal>
     </footer>
   );
 }
