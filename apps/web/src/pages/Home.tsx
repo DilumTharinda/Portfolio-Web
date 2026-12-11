@@ -25,6 +25,24 @@ const IoTHero = lazy(() =>
 const FullStackHero = lazy(() =>
   import("@/components/heroes/FullStackHero").then(m => ({ default: m.FullStackHero }))
 );
+const IoTFirmwareLoader = lazy(() =>
+  import("@/components/loaders/IoTFirmwareLoader").then(m => ({ default: m.IoTFirmwareLoader }))
+);
+const FullStackBuildLoader = lazy(() =>
+  import("@/components/loaders/FullStackBuildLoader").then(m => ({
+    default: m.FullStackBuildLoader,
+  }))
+);
+const IoTMicrocontroller3D = lazy(() =>
+  import("@/components/backgrounds/IoTMicrocontroller3D").then(m => ({
+    default: m.IoTMicrocontroller3D,
+  }))
+);
+const FullStackParallaxBackground = lazy(() =>
+  import("@/components/backgrounds/FullStackParallaxBackground").then(m => ({
+    default: m.FullStackParallaxBackground,
+  }))
+);
 const ProjectDetailModal = lazy(() =>
   import("@/components/ProjectDetailModal").then(m => ({ default: m.ProjectDetailModal }))
 );
@@ -155,26 +173,34 @@ export default function Home() {
 
   const effectiveTheme = typedProfile?.activeTheme ?? cachedBootProfile?.activeTheme ?? "devops";
 
-  // Show full-screen DevOps Linux terminal boot on `/` when DevOps theme is active (skip on direct ?project= / ?blog= deep-links)
+  // Show theme-specific boot overlay on `/` (skip on direct ?project= / ?blog= deep-links)
   const [bootDismissed, setBootDismissed] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("project") || params.get("blog")) return true;
-    const cached = readBootProfileCache();
-    return Boolean(cached?.activeTheme && cached.activeTheme !== "devops");
+    return Boolean(params.get("project") || params.get("blog"));
   });
 
   const handleDismissBoot = useCallback(() => {
     setBootDismissed(true);
   }, []);
 
-  const showDevOpsBoot = !bootDismissed && effectiveTheme === "devops";
+  const showThemeBoot = !bootDismissed;
   const isAllDataReady =
     !profileLoading &&
     !projectsLoading &&
     !certificatesLoading &&
     !blogLoading &&
     !experiencesLoading;
+
+  const portfolioCounts = useMemo(
+    () => ({
+      projects: projects.length,
+      insights: blogPosts.length,
+      certificates: certificates.length,
+      milestones: experiences.length,
+    }),
+    [projects.length, blogPosts.length, certificates.length, experiences.length]
+  );
 
   // Update document title dynamically
   useEffect(() => {
@@ -240,60 +266,91 @@ export default function Home() {
       {/* Global Emerald Scroll Progress Rail */}
       <ScrollProgressBar />
 
-      {/* Full-Screen DevOps Linux Terminal Boot Overlay */}
+      {/* Theme-Specific Full-Screen Boot Overlay */}
       <AnimatePresence>
-        {showDevOpsBoot && (
+        {showThemeBoot && effectiveTheme === "devops" && (
           <DevOpsTerminalLoader
             profile={typedProfile ?? cachedBootProfile ?? undefined}
             isDataReady={isAllDataReady}
-            counts={{
-              projects: projects.length,
-              insights: blogPosts.length,
-              certificates: certificates.length,
-              milestones: experiences.length,
-            }}
+            counts={portfolioCounts}
             onComplete={handleDismissBoot}
           />
         )}
+        {showThemeBoot && effectiveTheme === "iot" && (
+          <Suspense fallback={null}>
+            <IoTFirmwareLoader
+              profile={typedProfile ?? cachedBootProfile ?? undefined}
+              isDataReady={isAllDataReady}
+              counts={portfolioCounts}
+              onComplete={handleDismissBoot}
+            />
+          </Suspense>
+        )}
+        {showThemeBoot && effectiveTheme === "fullstack" && (
+          <Suspense fallback={null}>
+            <FullStackBuildLoader
+              profile={typedProfile ?? cachedBootProfile ?? undefined}
+              isDataReady={isAllDataReady}
+              counts={portfolioCounts}
+              onComplete={handleDismissBoot}
+            />
+          </Suspense>
+        )}
       </AnimatePresence>
+
+      {/* Theme-Specific Scroll-Reactive 3D Background (Lazy-Loaded) */}
+      {activeTheme === "iot" && (
+        <Suspense fallback={null}>
+          <IoTMicrocontroller3D />
+        </Suspense>
+      )}
+      {activeTheme === "fullstack" && (
+        <Suspense fallback={null}>
+          <FullStackParallaxBackground />
+        </Suspense>
+      )}
 
       {/* Navbar */}
       <Navbar profile={typedProfile} isLoading={profileLoading} />
 
-      {/* --- HERO SECTION BASED ON ACTIVE THEME --- */}
-      {profileLoading ? (
-        <HeroSkeleton />
-      ) : (
-        <Suspense fallback={<HeroSkeleton />}>
-          {activeTheme === "devops" && <DevOpsHero profile={typedProfile} />}
-          {activeTheme === "iot" && <IoTHero profile={typedProfile} />}
-          {activeTheme === "fullstack" && <FullStackHero profile={typedProfile} />}
-        </Suspense>
-      )}
+      <div className="relative z-10">
+        {/* --- HERO SECTION BASED ON ACTIVE THEME --- */}
+        {profileLoading ? (
+          <HeroSkeleton />
+        ) : (
+          <Suspense fallback={<HeroSkeleton />}>
+            {activeTheme === "devops" && <DevOpsHero profile={typedProfile} />}
+            {activeTheme === "iot" && <IoTHero profile={typedProfile} counts={portfolioCounts} />}
+            {activeTheme === "fullstack" && (
+              <FullStackHero profile={typedProfile} counts={portfolioCounts} />
+            )}
+          </Suspense>
+        )}
 
-      <AboutSection />
-      <ExperienceSection experiences={experiences} />
-      <ProjectsSection
-        projects={projects}
-        onSelectProject={p => {
-          setSelectedProject(p);
-          if (typeof p.id === "number") {
-            recordContentOpenRef.current({ type: "project", id: p.id, title: p.title });
-          }
-        }}
-      />
-      <CertificatesSection certificates={certificates} />
-      <BlogSection
-        blogPosts={blogPosts}
-        onSelectPost={b => {
-          setSelectedBlogPost(b);
-          if (typeof b.id === "number") {
-            recordContentOpenRef.current({ type: "blog_post", id: b.id, title: b.title });
-          }
-        }}
-      />
-      <ContactSection profile={typedProfile} />
-      <PortfolioFooter profile={typedProfile} />
+        <AboutSection />
+        <ExperienceSection experiences={experiences} />
+        <ProjectsSection
+          projects={projects}
+          onSelectProject={p => {
+            setSelectedProject(p);
+            if (typeof p.id === "number") {
+              recordContentOpenRef.current({ type: "project", id: p.id, title: p.title });
+            }
+          }}
+        />
+        <CertificatesSection certificates={certificates} />
+        <BlogSection
+          blogPosts={blogPosts}
+          onSelectPost={b => {
+            setSelectedBlogPost(b);
+            if (typeof b.id === "number") {
+              recordContentOpenRef.current({ type: "blog_post", id: b.id, title: b.title });
+            }
+          }}
+        />
+        <ContactSection profile={typedProfile} />
+        <PortfolioFooter profile={typedProfile} />
+      </div>
 
       {/* Modals (lazy-loaded on demand with animated opening fallback) */}
       {activeProject && (

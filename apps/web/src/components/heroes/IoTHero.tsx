@@ -1,216 +1,393 @@
+import { useState, useEffect, useRef } from "react";
+import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import { getSafeHref } from "@/lib/safeUrl";
+import { useTheme } from "@/contexts/ThemeContext";
 import type { Profile } from "@/types/profile";
-import { ArrowRight, Cpu, Activity, Bot } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  Cpu,
+  Download,
+  Mail,
+  Radio,
+  Thermometer,
+  Zap,
+} from "lucide-react";
+
+type SignalMode = "PWM" | "I2C" | "MQTT";
 
 interface IoTHeroProps {
   profile: Profile | undefined;
+  counts?: {
+    projects: number;
+    insights: number;
+    certificates: number;
+    milestones: number;
+  };
 }
 
-export function IoTHero({ profile }: IoTHeroProps) {
+const INITIAL_PINS = [
+  { id: "GPIO2", label: "LED_TX", active: true },
+  { id: "GPIO12", label: "RELAY_01", active: false },
+  { id: "GPIO14", label: "SENSOR_BUS", active: true },
+  { id: "GPIO18", label: "PWM_OUT", active: true },
+];
+
+export function IoTHero({ profile, counts }: IoTHeroProps) {
+  const { theme } = useTheme();
+  const safeCvUrl = getSafeHref(profile?.cvUrl);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [signalMode, setSignalMode] = useState<SignalMode>("PWM");
+  const [pins, setPins] = useState(INITIAL_PINS);
+  const [telemetry, setTelemetry] = useState({
+    temp: 38.4,
+    voltage: 3.31,
+    latency: 12,
+  });
+
+  const activePinCount = pins.filter(p => p.active).length;
+
+  // Periodic realistic hardware sensor jitter
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setTelemetry(prev => ({
+        temp: Number((37.6 + activePinCount * 0.45 + (Math.random() - 0.5) * 0.6).toFixed(1)),
+        voltage: Number((3.29 + (Math.random() - 0.5) * 0.04).toFixed(2)),
+        latency: Math.max(7, Math.min(24, prev.latency + Math.round((Math.random() - 0.5) * 4))),
+      }));
+    }, 1800);
+    return () => window.clearInterval(id);
+  }, [activePinCount]);
+
+  // 60fps Live Oscilloscope Canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const prefersReducedMotion = Boolean(
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    );
+    const isDark = theme === "dark";
+
+    let rafId = 0;
+    let phase = 0;
+
+    const draw = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.max(rect.width, 280);
+      const height = Math.max(rect.height, 140);
+
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      // Subtle oscilloscope grid
+      ctx.strokeStyle = isDark ? "rgba(16, 185, 129, 0.1)" : "rgba(16, 185, 129, 0.16)";
+      ctx.lineWidth = 1;
+      const stepX = width / 10;
+      const stepY = height / 4;
+      for (let x = stepX; x < width; x += stepX) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = stepY; y < height; y += stepY) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+
+      // Center baseline
+      const midY = height / 2;
+      ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.18)" : "rgba(71, 85, 105, 0.18)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(width, midY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Signal waveform
+      const amplitude = height * (0.2 + activePinCount * 0.045);
+      const speed = signalMode === "PWM" ? 0.06 : signalMode === "I2C" ? 0.08 : 0.045;
+
+      ctx.beginPath();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = isDark ? "#34d399" : "#059669";
+      ctx.shadowColor = "rgba(16, 185, 129, 0.55)";
+      ctx.shadowBlur = isDark ? 10 : 4;
+
+      for (let x = 0; x <= width; x += 2) {
+        const t = (x / width) * Math.PI * 6 + phase;
+        let y: number;
+
+        if (signalMode === "PWM") {
+          const duty = 0.28 + activePinCount * 0.12;
+          const cycle = ((t / (Math.PI * 2)) % 1 + 1) % 1;
+          y = cycle < duty ? midY - amplitude : midY + amplitude * 0.72;
+        } else if (signalMode === "I2C") {
+          const clock = Math.sin(t * 2.2) > 0 ? 1 : -1;
+          const burst = Math.sin(t * 0.55) > -0.25 ? 1 : 0.15;
+          y = midY - clock * burst * amplitude * 0.85;
+        } else {
+          // Smooth MQTT telemetry sine + harmonic modulation
+          y =
+            midY -
+            Math.sin(t * 0.85) * amplitude * 0.75 -
+            Math.sin(t * 2.1 + 0.8) * amplitude * 0.25;
+        }
+
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      if (!prefersReducedMotion) {
+        phase += speed;
+        rafId = window.requestAnimationFrame(draw);
+      }
+    };
+
+    draw();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [signalMode, activePinCount, theme]);
+
+  const togglePin = (id: string) => {
+    setPins(prev => prev.map(p => (p.id === id ? { ...p, active: !p.active } : p)));
+  };
+
+  const totalNodes = (counts?.projects ?? 0) + (counts?.certificates ?? 0);
 
   return (
-    <section className="pt-32 pb-20 md:pt-44 md:pb-32 px-6 max-w-7xl mx-auto">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-        <div className="lg:col-span-6 space-y-6 md:space-y-8">
-          <div className="flex items-center gap-4 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-100 fill-mode-both">
-            {profile?.avatarUrl && (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.name || "Portfolio owner"}
-                fetchPriority="high"
-                decoding="async"
-                className="w-32 h-32 md:w-48 md:h-48 rounded-full object-cover border-[6px] border-emerald-500 shadow-2xl"
-              />
-            )}
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-sm font-mono shadow-sm">
-              <Cpu className="w-4 h-4 animate-pulse" />
-              {profile?.name || "System Architect"}
+    <section className="relative overflow-x-clip pb-10 pt-24 md:pb-12 md:pt-26 lg:pt-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-8 xl:gap-12">
+          {/* LEFT COLUMN: Square Portrait, Executive Headline, Bio, CTAs */}
+          <div className="flex lg:col-span-6">
+            <div className="flex w-full flex-col justify-between gap-6 text-center sm:text-left lg:min-h-[520px]">
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-5 lg:items-start xl:gap-6"
+              >
+                {profile?.avatarUrl && (
+                  <div className="relative shrink-0">
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.name || "Portfolio owner"}
+                      fetchPriority="high"
+                      decoding="async"
+                      className="h-40 w-40 rounded-2xl border-2 border-emerald-500/40 bg-white object-cover shadow-xl sm:h-44 sm:w-44 lg:h-36 lg:w-36 xl:h-48 xl:w-48"
+                    />
+                  </div>
+                )}
+
+                <h1 className="min-w-0 flex-1 text-2xl font-bold leading-[1.12] tracking-tight text-foreground sm:text-3xl md:text-4xl lg:text-[1.85rem] xl:text-[2.45rem] 2xl:text-[2.75rem]">
+                  {profile?.title || "Embedded Systems & IoT Architect"}
+                </h1>
+              </motion.div>
+
+              <motion.p
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className="mx-auto max-w-2xl text-[15px] leading-relaxed text-muted-foreground sm:mx-0 sm:max-w-none sm:text-base sm:leading-[1.72] lg:text-[15px] lg:leading-[1.68] xl:text-[1.06rem] xl:leading-[1.72]"
+              >
+                {profile?.bio}
+              </motion.p>
+
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-wrap items-center justify-center gap-3 sm:justify-start"
+              >
+                <Button
+                  size="lg"
+                  asChild
+                  className="h-11 gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-emerald-500"
+                >
+                  <a href="#projects">
+                    <span>Explore Projects</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </a>
+                </Button>
+
+                {safeCvUrl ? (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    asChild
+                    className="h-11 gap-2 rounded-lg border-emerald-500/35 bg-card/80 px-5 text-sm font-medium text-foreground transition-all hover:-translate-y-0.5 hover:border-emerald-500/60 hover:bg-emerald-500/10"
+                  >
+                    <a href={safeCvUrl} target="_blank" rel="noopener noreferrer">
+                      <Download className="h-4 w-4" />
+                      <span>Download CV</span>
+                    </a>
+                  </Button>
+                ) : (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    asChild
+                    className="h-11 gap-2 rounded-lg border-emerald-500/35 bg-card/80 px-5 text-sm font-medium text-foreground transition-all hover:-translate-y-0.5 hover:border-emerald-500/60 hover:bg-emerald-500/10"
+                  >
+                    <a href="#contact">
+                      <Mail className="h-4 w-4" />
+                      <span>Contact Me</span>
+                    </a>
+                  </Button>
+                )}
+              </motion.div>
             </div>
           </div>
 
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.1] capitalize animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300 fill-mode-both">
-            {profile?.title || "Lead Engineer"}
-          </h1>
-
-          <p className="text-base md:text-lg lg:text-xl text-muted-foreground max-w-xl leading-relaxed animate-in fade-in slide-in-from-bottom-4 duration-700 delay-500 fill-mode-both">
-            {profile?.bio || "Specializing in high-throughput MQTT broker architectures, Edge TPU machine learning inference, and real-time sensor stream anomaly detection."}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-4 pt-4 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-700 fill-mode-both">
-            <Button size="lg" asChild className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium gap-2 font-mono text-sm h-12 px-6">
-              <a href="#projects">
-                init_sequence() <ArrowRight className="w-4 h-4" />
-              </a>
-            </Button>
-            <Button size="lg" variant="outline" asChild className="border-emerald-500/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-medium font-mono text-sm h-12 px-6">
-              <a href="#contact">connect_peer()</a>
-            </Button>
-          </div>
-        </div>
-
-        {/* IoT Custom Robot Animation (Pure Graphical) */}
-        <div className="lg:col-span-6 relative flex items-center justify-center min-h-[400px] sm:min-h-[500px] lg:min-h-[600px] w-full overflow-hidden">
-          {/* Ambient Glow */}
-          <div className="absolute inset-0 bg-emerald-500/10 blur-[120px] rounded-full animate-pulse pointer-events-none" />
-
-          {/* Scale wrapper for responsiveness */}
-          <div className="relative w-[500px] h-[400px] transform scale-[0.65] sm:scale-90 lg:scale-110 xl:scale-[1.35] origin-center mt-8">
-
-            {/* 1. Microcontroller (Right Side) */}
-            <div className="absolute right-0 top-[180px] flex flex-col items-center z-10">
-              <div className="relative w-28 h-40 bg-card dark:bg-[#0a192f] border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-xl shadow-[0_0_30px_rgba(16,185,129,0.1)] dark:shadow-[0_0_30px_rgba(16,185,129,0.15)] flex flex-col items-center justify-center overflow-hidden">
-                <div className="absolute left-0 top-4 bottom-4 w-2 flex flex-col justify-between">
-                  {Array.from({ length: 8 }).map((_, i) => <div key={`l-${i}`} className="w-3 h-2 bg-emerald-500/40 dark:bg-emerald-500/50 rounded-r-sm -ml-1" />)}
+          {/* RIGHT COLUMN: Live Edge Sensor Telemetry & Oscilloscope Console */}
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            className="flex lg:col-span-6"
+          >
+            <div className="flex min-h-[480px] w-full flex-col overflow-hidden rounded-xl border border-emerald-500/25 bg-card/90 font-mono text-xs shadow-2xl backdrop-blur-md lg:min-h-[520px]">
+              {/* Console Header */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/70 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Cpu className="h-4 w-4 text-emerald-500" />
+                  <span className="font-semibold text-foreground">ESP32-S3 // EDGE_NODE_01</span>
                 </div>
-                <div className="absolute right-0 top-4 bottom-4 w-2 flex flex-col justify-between">
-                  {Array.from({ length: 8 }).map((_, i) => <div key={`r-${i}`} className="w-3 h-2 bg-emerald-500/40 dark:bg-emerald-500/50 rounded-l-sm -mr-1" />)}
-                </div>
-
-                <div className="w-14 h-14 border-2 border-emerald-400/40 dark:border-emerald-400/50 bg-muted dark:bg-[#112240] flex items-center justify-center shadow-[inset_0_0_15px_rgba(16,185,129,0.1)] dark:shadow-[inset_0_0_15px_rgba(16,185,129,0.2)]">
-                  <Cpu className="w-6 h-6 text-emerald-500 dark:text-emerald-400 animate-pulse" />
-                </div>
-                <div className="absolute bottom-4 flex gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping" />
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-                  <div className="w-1.5 h-1.5 rounded-full bg-red-500/50 dark:bg-red-400/50" />
-                </div>
-              </div>
-              <div className="mt-3 text-center">
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-500 font-mono tracking-widest block font-bold">STM32_MCU</span>
-                <span className="text-[9px] text-emerald-500/70 dark:text-emerald-400/70 font-mono animate-pulse">RX: RECEIVING</span>
-              </div>
-            </div>
-
-            {/* 2. Robot (Left Side) */}
-            <div className="absolute left-0 bottom-[40px] flex flex-col items-center z-20">
-              {/* Head */}
-              <div className="w-16 h-14 bg-card dark:bg-[#112240] border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.1)] dark:shadow-[0_0_20px_rgba(16,185,129,0.2)] relative z-20 animate-[bounce_4s_infinite_ease-in-out]">
-                <div className="w-12 h-4 bg-muted dark:bg-[#0a192f] rounded flex items-center overflow-hidden border border-emerald-500/20 shadow-[inset_0_0_10px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_0_10px_rgba(0,0,0,0.5)] relative">
-                  <div className="absolute left-0 w-4 h-full bg-emerald-400 blur-[2px]" style={{ animation: "iotScan 2s linear infinite" }} />
-                </div>
-                <div className="absolute -top-3 left-3 w-1 h-3 bg-emerald-500/30 dark:bg-emerald-500/50">
-                  <div className="absolute -top-2 -left-1 w-3 h-3 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_#34d399]" />
-                </div>
-                <div className="absolute -top-2 right-3 w-1 h-2 bg-emerald-500/30 dark:bg-emerald-500/50" />
-              </div>
-
-              {/* Neck */}
-              <div className="w-6 h-3 bg-muted dark:bg-[#0a192f] border-l-2 border-r-2 border-emerald-500/30 dark:border-emerald-500/40 z-10" />
-
-              {/* Torso */}
-              <div className="w-24 h-28 bg-card dark:bg-[#112240] border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-xl flex flex-col items-center pt-3 pb-2 gap-2 shadow-xl z-20 relative">
-                <div className="w-16 h-4 bg-muted dark:bg-[#0a192f] rounded flex items-center justify-around px-2 border border-emerald-500/20">
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                </div>
-                <div className="w-16 h-4 bg-muted dark:bg-[#0a192f] rounded border border-emerald-500/20 overflow-hidden relative">
-                  <div className="absolute left-0 top-0 bottom-0 bg-emerald-500/30 dark:bg-emerald-500/40 w-[70%]" />
-                </div>
-                <div className="w-16 h-4 bg-muted dark:bg-[#0a192f] rounded border border-emerald-500/20 overflow-hidden relative">
-                  <div className="absolute left-0 top-0 bottom-0 bg-emerald-500/30 dark:bg-emerald-500/40 w-[40%]" />
+                <div className="flex items-center gap-1">
+                  {(["PWM", "I2C", "MQTT"] as const).map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSignalMode(mode)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        signalMode === mode
+                          ? "bg-emerald-500 text-zinc-950"
+                          : "bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {/* Wheel / Base */}
-              <div className="w-28 h-6 bg-muted dark:bg-[#0a192f] border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-full -mt-3 shadow-lg z-10" />
-            </div>
-
-            {/* Robot Arm & Hand (Animated mechanical joint) */}
-            <div className="absolute left-[70px] bottom-[110px] z-10 origin-left" style={{ animation: 'moveArm 3s ease-in-out infinite' }}>
-              <style>{`
-                 @keyframes moveArm {
-                   0%, 100% { transform: rotate(0deg); }
-                   50% { transform: rotate(6deg) translateY(-5px); }
-                 }
-               `}</style>
-
-              {/* Solid Arm Vector */}
-              <div className="w-[120px] h-6 bg-card dark:bg-[#112240] border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-r-xl flex items-center justify-start px-2 shadow-lg relative">
-                <div className="w-full h-1 bg-muted dark:bg-[#0a192f] rounded-full opacity-50" />
-                {/* Arm joint circle */}
-                <div className="absolute -left-3 w-8 h-8 rounded-full bg-card dark:bg-[#112240] border-2 border-emerald-500/30 dark:border-emerald-500/40 z-20 flex items-center justify-center">
-                  <div className="w-3 h-3 rounded-full bg-emerald-500/30" />
-                </div>
-              </div>
-
-              {/* Robot Hand / Emitter attached to end of Arm */}
-              <div className="absolute right-[-15px] top-[-10px] w-10 h-10 bg-muted dark:bg-[#0a192f] border-2 border-emerald-500 dark:border-emerald-400 rotate-45 z-20 shadow-[0_0_20px_rgba(16,185,129,0.2)] dark:shadow-[0_0_20px_rgba(16,185,129,0.3)] flex items-center justify-center">
-                <div className="w-4 h-4 rounded-full bg-emerald-400 dark:bg-emerald-300 animate-pulse shadow-[0_0_10px_#6ee7b7]" />
-              </div>
-            </div>
-
-            {/* 3. Holographic Data Pad (Positioned firmly at top center, away from Robot and MCU) */}
-            <div className="absolute left-[110px] top-[40px] z-30 animate-[bounce_4s_infinite_ease-in-out_reverse]">
-              <div className="relative flex flex-col items-center">
-
-                {/* Data Pad Content */}
-                <div className="bg-background/90 dark:bg-[#0a192f]/95 border border-emerald-500/50 dark:border-emerald-400 p-3 rounded-lg backdrop-blur-xl shadow-[0_0_25px_rgba(16,185,129,0.15)] dark:shadow-[0_0_25px_rgba(16,185,129,0.3)] w-[240px] z-10 relative">
-                  <div className="flex items-center justify-between border-b border-emerald-500/20 dark:border-emerald-500/30 pb-2 mb-2">
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-bold tracking-widest flex items-center gap-1.5">
-                      <Bot className="w-3 h-3" /> PAYLOAD_DATA
+              {/* Console Body */}
+              <div className="flex flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
+                {/* Real-Time Oscilloscope */}
+                <div className="rounded-lg border border-emerald-500/20 bg-background/80 p-3">
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span className="flex items-center gap-1.5 font-semibold text-emerald-500">
+                      <Activity className="h-3.5 w-3.5" />
+                      CH1: {signalMode}_SIGNAL
                     </span>
-                    <Activity className="w-3 h-3 text-emerald-500 dark:text-emerald-400 animate-pulse" />
+                    <span>
+                      {signalMode === "PWM"
+                        ? `DUTY ${28 + activePinCount * 12}% · 1.2kHz`
+                        : signalMode === "I2C"
+                          ? "SCL 400kHz · ACK OK"
+                          : "BROKER TLS · 60Hz"}
+                    </span>
                   </div>
-
-                  <div className="space-y-2 font-mono">
-                    <div>
-                      <span className="text-[8px] text-emerald-600/70 dark:text-emerald-500/70 block uppercase">identity.name</span>
-                      <span className="text-[11px] text-emerald-950 dark:text-emerald-50 font-bold tracking-wide">{profile?.name || "System Architect"}</span>
-                    </div>
-                    <div>
-                      <span className="text-[8px] text-emerald-600/70 dark:text-emerald-500/70 block uppercase">identity.role</span>
-                      <span className="text-[11px] text-emerald-950 dark:text-emerald-50 font-bold tracking-wide">{profile?.title || "Lead Engineer"}</span>
-                    </div>
-                    <div>
-                      <span className="text-[8px] text-emerald-600/70 dark:text-emerald-500/70 block uppercase">bio_stream</span>
-                      <span className="text-[9px] text-emerald-800/80 dark:text-emerald-100/70 line-clamp-3 leading-relaxed mt-0.5">{profile?.bio}</span>
-                    </div>
+                  <div className="h-[145px] w-full overflow-hidden rounded bg-card/60">
+                    <canvas ref={canvasRef} className="h-full w-full" />
                   </div>
                 </div>
 
-                {/* Projection Beam (Straight down to hand) */}
-                <div className="w-[80px] h-[60px] bg-gradient-to-t from-emerald-400/40 via-emerald-400/10 to-transparent blur-sm -mt-2 opacity-60 clip-path-beam pointer-events-none" style={{ clipPath: 'polygon(0 0, 100% 0, 80% 100%, 20% 100%)' }} />
+                {/* Live Telemetry Metrics */}
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="rounded-lg border border-border/80 bg-background/70 p-2.5">
+                    <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <Thermometer className="h-3 w-3 text-emerald-500" />
+                      MCU Temp
+                    </div>
+                    <p className="mt-1 text-sm font-bold text-foreground">{telemetry.temp}°C</p>
+                  </div>
+                  <div className="rounded-lg border border-border/80 bg-background/70 p-2.5">
+                    <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <Zap className="h-3 w-3 text-amber-500" />
+                      VDD Rail
+                    </div>
+                    <p className="mt-1 text-sm font-bold text-foreground">{telemetry.voltage}V</p>
+                  </div>
+                  <div className="rounded-lg border border-border/80 bg-background/70 p-2.5">
+                    <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <Radio className="h-3 w-3 text-teal-500" />
+                      MQTT Ping
+                    </div>
+                    <p className="mt-1 text-sm font-bold text-foreground">{telemetry.latency}ms</p>
+                  </div>
+                  <div className="rounded-lg border border-border/80 bg-background/70 p-2.5">
+                    <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <Cpu className="h-3 w-3 text-emerald-500" />
+                      Nodes
+                    </div>
+                    <p className="mt-1 text-sm font-bold text-foreground">
+                      {totalNodes > 0 ? totalNodes : "ACTIVE"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Interactive GPIO Pin Controls */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>INTERACTIVE GPIO PINS (CLICK TO TOGGLE)</span>
+                    <span className="text-emerald-500">{activePinCount}/4 HIGH</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {pins.map(pin => (
+                      <button
+                        key={pin.id}
+                        type="button"
+                        onClick={() => togglePin(pin.id)}
+                        className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-all ${
+                          pin.active
+                            ? "border-emerald-500/60 bg-emerald-500/12 text-foreground shadow-[0_0_16px_-6px_rgba(16,185,129,0.5)]"
+                            : "border-border bg-background/60 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span className="text-[10px] font-bold">{pin.id}</span>
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              pin.active ? "bg-emerald-400 animate-pulse" : "bg-zinc-500/50"
+                            }`}
+                          />
+                        </div>
+                        <span className="mt-1 truncate text-[10px] opacity-80">{pin.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Console Footer */}
+                <div className="flex shrink-0 items-center justify-between border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
+                  <span>UART0 · 115200 baud · 3D PCB Active</span>
+                  <span className="flex items-center gap-1.5 text-emerald-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    STREAMING
+                  </span>
+                </div>
               </div>
             </div>
-
-            {/* 4. Animated Data Stream (Hand to Microcontroller) */}
-            <svg className="absolute left-[190px] right-[100px] top-[300px] h-[80px] w-[180px] z-20 overflow-visible">
-              {/* Base Line */}
-              <path
-                d="M 0 0 Q 90 -40, 180 0"
-                fill="none"
-                stroke="rgba(16,185,129,0.2)"
-                strokeWidth="2"
-              />
-              {/* Dashed flowing line */}
-              <path
-                d="M 0 0 Q 90 -40, 180 0"
-                fill="none"
-                stroke="rgba(16,185,129,0.8)"
-                strokeWidth="2.5"
-                strokeDasharray="8 24"
-                className="animate-[dataStream_1.5s_linear_infinite]"
-              />
-              <style>{`
-                 @keyframes dataStream {
-                   to { stroke-dashoffset: -32; }
-                 }
-               `}</style>
-
-              {/* Data Packets */}
-              <circle r="3" fill="#6ee7b7" className="shadow-[0_0_10px_#6ee7b7]">
-                <animateMotion dur="1.5s" repeatCount="indefinite" path="M 0 0 Q 90 -40, 180 0" />
-              </circle>
-              <circle r="2" fill="#34d399">
-                <animateMotion dur="2s" repeatCount="indefinite" path="M 0 0 Q 90 -40, 180 0" />
-              </circle>
-              <circle r="4" fill="#10b981" opacity="0.8">
-                <animateMotion dur="1.2s" repeatCount="indefinite" path="M 0 0 Q 90 -40, 180 0" />
-              </circle>
-            </svg>
-
-          </div>
+          </motion.div>
         </div>
       </div>
     </section>
