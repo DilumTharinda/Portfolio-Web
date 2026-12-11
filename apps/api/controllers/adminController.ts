@@ -9,12 +9,11 @@ import { messagesRouter } from "./admin/messages";
 import { notificationsRouter } from "./admin/notifications";
 import { profileRouter } from "./admin/profile";
 import { projectsRouter } from "./admin/projects";
-import { skillsRouter } from "./admin/skills";
 import { trafficRouter } from "./admin/traffic";
 
 // Domain routers are merged into one router so procedure names (portfolio.*) stay unchanged.
 // mergeRouters throws on duplicate procedure names.
 export const adminRouter = mergeRouters(
   auditRouter, backupRouter, blogRouter, certificatesRouter, experiencesRouter, mediaRouter,
-  messagesRouter, notificationsRouter, profileRouter, projectsRouter, skillsRouter, trafficRouter,
+  messagesRouter, notificationsRouter, profileRouter, projectsRouter, trafficRouter,
 );

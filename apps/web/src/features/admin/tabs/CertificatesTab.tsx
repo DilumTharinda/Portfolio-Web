@@ -619,9 +619,9 @@ export function CertificatesTab({
           </div>
 
           {/* 2-COLUMN SPLIT LAYOUT */}
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
             {/* LEFT: Certificates List Panel */}
-            <section className="backup-panel xl:col-span-7 2xl:col-span-8">
+            <section className="backup-panel flex flex-col overflow-hidden xl:col-span-7 2xl:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--backup-line)] px-4 py-3.5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
@@ -648,9 +648,9 @@ export function CertificatesTab({
               </div>
 
               {/* Search & Filters */}
-              <div className="flex flex-col gap-2 border-b border-[var(--backup-line)] bg-[var(--backup-soft)]/50 p-3 sm:flex-row sm:flex-wrap sm:items-center">
-                <div className="relative min-w-[180px] flex-1">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--backup-muted)]" />
+              <div className="flex flex-col gap-2.5 border-b border-[var(--backup-line)] bg-[var(--backup-soft)]/50 p-3 sm:flex-row sm:items-center">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--backup-muted)]" />
                   <Input
                     value={search}
                     onChange={e => {
@@ -658,10 +658,10 @@ export function CertificatesTab({
                       setCertPage(1);
                     }}
                     placeholder="Search certificates by title, issuer, or ID..."
-                    className="h-8 border-[var(--backup-line)] bg-[var(--backup-surface)] pl-8 text-[0.8125rem] text-[var(--backup-text)]"
+                    className="h-9 border-[var(--backup-line)] bg-[var(--backup-surface)] pl-8.5 text-[0.8125rem] text-[var(--backup-text)]"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 sm:flex sm:items-center">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
                   <Select
                     value={categoryFilter}
                     onValueChange={v => {
@@ -669,7 +669,7 @@ export function CertificatesTab({
                       setCertPage(1);
                     }}
                   >
-                    <SelectTrigger className="h-8 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-[0.78rem] sm:w-[165px]">
+                    <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-[0.78rem] sm:w-[165px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -684,7 +684,7 @@ export function CertificatesTab({
                     value={sortBy}
                     onValueChange={v => setSortBy(v as typeof sortBy)}
                   >
-                    <SelectTrigger className="h-8 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-[0.78rem] sm:w-[135px]">
+                    <SelectTrigger className="h-9 w-full border-[var(--backup-line)] bg-[var(--backup-surface)] text-[0.78rem] sm:w-[140px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -711,16 +711,16 @@ export function CertificatesTab({
                       <div
                         key={cert.id}
                         onClick={() => startEditingCert(cert)}
-                        className="flex cursor-pointer flex-col gap-3 p-3.5 transition-colors hover:bg-[var(--backup-soft)]/70 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex cursor-pointer flex-col gap-3 p-3.5 transition-colors hover:bg-[var(--backup-soft)]/70 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                        <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-3.5">
                           <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)]">
                             {renderFileThumb(cert.badgeUrl, cert.id, cert.title)}
                           </div>
 
                           <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="truncate text-[0.85rem] font-semibold text-[var(--backup-text)]">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <p className="min-w-0 max-w-full break-words text-[0.85rem] font-semibold leading-snug text-[var(--backup-text)] sm:truncate">
                                 {cert.title}
                               </p>
                               <span className="inline-flex shrink-0 items-center rounded border border-[var(--backup-line)] bg-[var(--backup-soft)] px-1.5 py-0.5 text-[0.72rem] font-medium text-[var(--backup-muted)]">
@@ -733,13 +733,13 @@ export function CertificatesTab({
                               )}
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.75rem] text-[var(--backup-muted)]">
-                              {cert.issuer && <span>{cert.issuer}</span>}
-                              {cert.issuer && <span>·</span>}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.75rem] text-[var(--backup-muted)]">
+                              {cert.issuer && <span className="truncate max-w-full">{cert.issuer}</span>}
+                              {cert.issuer && <span aria-hidden="true">·</span>}
                               <span>Issued: {formatDisplayDate(cert.issueDate)}</span>
                               {cert.expiryDate && (
                                 <>
-                                  <span>·</span>
+                                  <span aria-hidden="true">·</span>
                                   <span>Exp: {formatDisplayDate(cert.expiryDate)}</span>
                                 </>
                               )}
@@ -749,7 +749,7 @@ export function CertificatesTab({
 
                         {/* 3 Icon Action Buttons */}
                         <div
-                          className="flex shrink-0 items-center justify-end gap-1.5"
+                          className="flex shrink-0 items-center justify-end gap-1.5 border-t border-[var(--backup-line)]/60 pt-2.5 sm:border-t-0 sm:pt-0"
                           onClick={e => e.stopPropagation()}
                         >
                           <Button
@@ -845,7 +845,7 @@ export function CertificatesTab({
             </section>
 
             {/* RIGHT: Featured Certificate Preview Panel */}
-            <section className="backup-panel flex flex-col xl:col-span-5 2xl:col-span-4">
+            <section className="backup-panel flex flex-col overflow-hidden xl:col-span-5 2xl:col-span-4">
               <div className="flex items-center gap-2.5 border-b border-[var(--backup-line)] px-4 py-3.5">
                 <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--backup-line)] bg-[var(--backup-soft)] text-[var(--backup-text)]">
                   <Award className="h-4 w-4" />

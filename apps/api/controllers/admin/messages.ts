@@ -12,10 +12,18 @@ import { adminProcedure, router } from "../../middleware/auth";
 import { getDb } from "../../models/db";
 import { getPortfolioEmailConfig, sendPortfolioReplyEmail } from "../../services/email";
 import { syncInboundEmailReplies } from "../../services/inboundEmail";
+import { sanitizeEmailAttachmentUrl } from "../../middleware/security";
 
 const attachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
-  url: z.string().trim().min(1).max(1000),
+  url: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .refine(val => sanitizeEmailAttachmentUrl(val) !== null, {
+      message: "Attachment URL must be a valid uploaded media asset",
+    }),
   contentType: z.string().trim().max(128).optional(),
   size: z.number().int().nonnegative().optional(),
 });

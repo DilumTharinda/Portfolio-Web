@@ -55,7 +55,14 @@ export function generateOtpCode(): string {
 }
 
 function getOtpHmacSecret(): string {
-  return process.env.JWT_SECRET?.trim() || ENV.cookieSecret || "portfolio-dev-otp-secret";
+  const secret = process.env.JWT_SECRET?.trim() || ENV.cookieSecret?.trim();
+  if (!secret || (process.env.NODE_ENV === "production" && secret.length < 32)) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("[Auth] JWT_SECRET must be configured (at least 32 characters in production)");
+    }
+    return "portfolio-dev-only-otp-secret";
+  }
+  return secret;
 }
 
 /**

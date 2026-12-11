@@ -9,9 +9,9 @@ import {
   blogPosts,
   certificates,
   contactMessages,
+  experiences,
   profileSettings,
   projects,
-  skills,
   type User,
 } from "../../../drizzle/schema";
 import { getDb } from "../models/db";
@@ -346,12 +346,12 @@ function classifyAction(path: string, input: unknown, outcome: AuditOutcome, isR
   };
 }
 
-type SnapshotTable = typeof projects | typeof skills | typeof certificates | typeof blogPosts | typeof contactMessages | typeof blogComments;
+type SnapshotTable = typeof projects | typeof experiences | typeof certificates | typeof blogPosts | typeof contactMessages | typeof blogComments;
 
 function getSnapshotTable(path: string): SnapshotTable | undefined {
   const procedure = path.split(".").at(-1);
   if (procedure?.toLowerCase().includes("project")) return projects;
-  if (procedure?.toLowerCase().includes("skill")) return skills;
+  if (procedure?.toLowerCase().includes("experience")) return experiences;
   if (procedure?.toLowerCase().includes("certificate")) return certificates;
   if (procedure?.toLowerCase().includes("blogpost")) return blogPosts;
   if (procedure?.toLowerCase().includes("blogcomment")) return blogComments;

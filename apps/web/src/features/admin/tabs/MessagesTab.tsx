@@ -350,8 +350,8 @@ export function MessagesTab({
     // Run an initial background IMAP sync right away when opening Messages
     triggerImapSync();
 
-    const dbPollTimer = window.setInterval(triggerRefresh, 5_000);
-    const imapPollTimer = window.setInterval(triggerImapSync, 12_000);
+    const dbPollTimer = window.setInterval(triggerRefresh, 15_000);
+    const imapPollTimer = window.setInterval(triggerImapSync, 60_000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {

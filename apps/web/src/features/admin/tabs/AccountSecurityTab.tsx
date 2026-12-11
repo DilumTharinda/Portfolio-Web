@@ -34,7 +34,7 @@ export function AccountSecurityTab() {
 
   // Live auto-refresh every 5 seconds so active/inactive sessions update automatically
   const accountQuery = trpc.auth.getAccountSecurity.useQuery(undefined, {
-    refetchInterval: 5_000,
+    refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
   const data = accountQuery.data;
@@ -290,7 +290,7 @@ export function AccountSecurityTab() {
           <AdminLoadingState variant="table" label="account & security" rows={4} />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
           {/* LEFT COLUMN: Owner Account + 2FA Email OTP */}
           <div className="space-y-4 xl:col-span-6">
             {/* OWNER CREDENTIALS CARD */}

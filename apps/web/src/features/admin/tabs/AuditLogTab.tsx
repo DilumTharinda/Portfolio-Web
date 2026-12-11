@@ -171,7 +171,7 @@ export function AuditLogTab({
     {
       placeholderData: previous => previous,
       staleTime: 0,
-      refetchInterval: selectedId === null ? 5_000 : false,
+      refetchInterval: selectedId === null ? 15_000 : false,
       refetchIntervalInBackground: false,
     },
   );

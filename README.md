@@ -1,44 +1,82 @@
-# Executive Tech Portfolio
+# Dilum Tharinda — Executive Tech Portfolio & Admin CMS
 
-React (Vite) client + Express/tRPC API + Supabase PostgreSQL (Drizzle) + Cloudinary media. Deployed on Vercel.
+A full-stack engineering portfolio and single-owner Admin CMS built with **React 19**, **Vite**, **TailwindCSS v4**, **Framer Motion**, **Three.js**, **Express**, **tRPC v11**, **Drizzle ORM**, **Supabase PostgreSQL**, and **Cloudinary** — deployed on **Vercel Serverless**.
 
-## Structure
-- `apps/web/` – React SPA (pages, features, components, tRPC client)
-- `apps/api/` – Express + tRPC API (`controllers/` routers, `services/`, `models/`, `middleware/`)
-- `packages/shared/` – constants/types used by both
-- `drizzle/` – database schema (`schema.ts`)
-- `api/index.ts` – Vercel serverless entry (re-exports the built server)
-- `scripts/` – utilities (`hash-password.mjs`, `migrate-to-supabase.mjs`)
-- `docs/ARCHITECTURE.md` – design notes and refactor roadmap
+Live Site: **[https://dilumtharinda.tech/](https://dilumtharinda.tech/)**
 
-## Setup
+---
+
+## Key Features
+
+### Public Portfolio
+- **3 Dynamic Themes (switchable from Admin Panel):**
+  - **DevOps:** Real Linux TTY boot loader + interactive looping Zsh terminal Hero.
+  - **IoT:** UART0 (`115200 baud`) firmware bootloader + lazy-loaded **Three.js WebGL 3D ESP32-S3 Microcontroller** that showcases front-facing in the Hero and transitions into a scroll-choreographed 3D background.
+  - **Full-Stack:** Vite/TypeScript/PostgreSQL build boot loader + interactive multi-tab VS Code IDE Hero (`profile.ts`, `api.ts` with live query preview, `schema.sql`) + 3D parallax architecture layer background.
+- **Modern UX & Motion:** Dark/Light mode toggle (default Dark on public pages), bidirectional scroll-reveal choreography, emerald scroll progress bar, 3D depth card hover zoom, and full-screen animated modals for Projects, Certificates (always-visible image & PDF preview), and Articles & Notes.
+- **Engagement & Privacy:** Server-deduplicated Like/Dislike reactions, visitor Discussion comments with honeypot spam protection, direct contact form, and **zero public email exposure**.
+
+### Admin Panel (`/admin`)
+- **Hardened Owner Auth:** Salted `scrypt` password hashing + **6-Digit Email OTP 2FA**, 7-day trusted-device cookies, fail-closed `user_sessions` tracking with live remote session revocation, and OTP-verified password/email changes.
+- **Dashboard & Analytics:** Privacy-conscious UTC traffic attribution charts (no visitor IPs/UAs stored), scrollable Top Sources, and unified Latest Activity feed.
+- **Two-Way Messages Inbox:** Contact inquiries with auto-saved drafts, in-app formatted HTML+Markdown email replies with dynamic profile social links & Cloudinary attachments, and automated IMAP reply syncing.
+- **Notifications & Alerts:** Real-time notification bell with deep navigation to the exact item and optional personal alert email forwarding.
+- **Full Content CRUD:** Projects, Articles & Notes (with attachments & comment moderation), Certificates (Image/PDF), Milestones timeline, and Profile & Theme editor with built-in avatar cropper.
+- **Audit Log & Backup/Restore:** Append-only activity log with before/after diffs and GeoIP, plus dynamic JSON + Cloudinary media backup and batched transactional restore (protecting `users`, `user_sessions`, `rate_limits`, `content_reactions`, and `audit_logs`).
+
+---
+
+## Documentation
+
+| Document | Description |
+| :--- | :--- |
+| **[Software Requirements Specification (SRS)](docs/SRS.md)** | Complete functional & non-functional requirements, user personas, and 15-table data model. |
+| **[System Architecture](docs/ARCHITECTURE.md)** | High-level diagram, monorepo layout, Vercel serverless design, code-splitting, and media delivery. |
+| **[Security Architecture](docs/SECURITY.md)** | Auth & 2FA, fail-closed sessions, PostgreSQL rate limiting, SSRF/XSS protections, and enforced CSP. |
+| **[Setup & Deployment Guide](docs/DEPLOYMENT.md)** | Local setup, environment variables, Supabase migrations, Vercel Cron, and production checklist. |
+
+---
+
+## Repository Structure
+
+- `apps/web/` — React 19 + Vite SPA (`pages/`, `features/portfolio/`, `features/admin/`, `components/`)
+- `apps/api/` — Express + tRPC v11 API (`controllers/`, `services/`, `models/`, `middleware/`)
+- `packages/shared/` — Shared constants, categories, and error types
+- `drizzle/` — Single source of truth PostgreSQL schema (`schema.ts`) & migrations
+- `api/index.ts` — Vercel serverless entrypoint
+- `docs/` — Project SRS, Architecture, Security, and Deployment documentation
+- `scripts/` — Dev runner and database utility scripts
+
+---
+
+## Quick Start
+
 ```bash
-cp example.env .env        # fill in values (never commit .env)
+cp example.env .env        # fill in real values (NEVER commit .env)
 npm ci
-npm run dev                # starts API (:3001, auto-restart) + SPA (:3000, HMR)
-# Or run individually: npm run dev:server / npm run dev:client
+npm run db:push            # push Drizzle schema to Supabase PostgreSQL
+npm run dev                # starts API (:3001) + SPA (:3000, HMR)
 ```
 
-## Admin password
-```bash
-node scripts/hash-password.mjs '<password>'   # put output in ADMIN_PASSWORD_HASH
-```
+---
 
 ## Scripts
-`npm run typecheck` · `npm test` · `npm run build` · `npm run db:push`
 
-## Security notes
-Admin login is rate limited; sessions last 14 days; `/api/dev-login` requires
-`NODE_ENV=development` and `ENABLE_DEV_LOGIN=true`. Set `CORS_ORIGIN` in production.
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start both API (`:3001`) and Vite client (`:3000`) |
+| `npm run typecheck` | Run TypeScript strict check (`tsc --noEmit`) |
+| `npm run lint` | Run ESLint across `apps/` and `packages/` |
+| `npm test` | Run Vitest backend & frontend test suite |
+| `npm run build` | Build production client (`apps/web/dist`) and server (`apps/api/dist`) |
+| `npm run db:push` | Sync Drizzle schema to PostgreSQL |
 
-## Syncing after PR / Dependabot merges
-After merging a Pull Request or Dependabot updates into `main` on GitHub, pull the latest code and sync `node_modules` to match `package-lock.json`:
+---
+
+## Syncing After PR / Dependabot Merges
+
 ```bash
 git checkout main
 git pull origin main
 npm ci
-```
-Optional — delete a merged local feature branch:
-```bash
-git branch -d <branch-name>
 ```

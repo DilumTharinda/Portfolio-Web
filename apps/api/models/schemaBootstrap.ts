@@ -216,8 +216,8 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
     await db.execute(sql.raw(`
       CREATE TABLE IF NOT EXISTS profile_settings (
         id SERIAL PRIMARY KEY,
-        name VARCHAR(255) NOT NULL DEFAULT 'Alex Chen',
-        title VARCHAR(255) NOT NULL DEFAULT 'DevOps, IoT & Full Stack Principal Engineer',
+        name VARCHAR(255) NOT NULL DEFAULT 'Dilum Tharinda',
+        title VARCHAR(255) NOT NULL DEFAULT 'Aspiring DevOps Engineer | Full-Stack Developer & IoT Enthusiast',
         bio TEXT NOT NULL,
         avatar_url TEXT NOT NULL,
         github_url VARCHAR(255),
@@ -226,19 +226,6 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         email VARCHAR(320),
         cv_url TEXT,
         active_theme VARCHAR(16) NOT NULL DEFAULT 'devops',
-        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `));
-
-    await db.execute(sql.raw(`
-      CREATE TABLE IF NOT EXISTS skills (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(255) NOT NULL,
-        level VARCHAR(64) NOT NULL DEFAULT '',
-        description TEXT NOT NULL DEFAULT '',
-        category VARCHAR(32) NOT NULL,
-        order_index INT NOT NULL DEFAULT 0,
-        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
@@ -317,6 +304,25 @@ export async function autoCreateTables(db: ReturnType<typeof drizzle>) {
         key VARCHAR(64) PRIMARY KEY,
         value TEXT NOT NULL,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `));
+
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS rate_limits (
+        key VARCHAR(160) PRIMARY KEY,
+        count INT NOT NULL DEFAULT 1,
+        reset_at TIMESTAMPTZ NOT NULL
+      )
+    `));
+    await db.execute(sql.raw(
+      "CREATE INDEX IF NOT EXISTS rate_limits_reset_at_idx ON rate_limits (reset_at)"
+    ));
+
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS content_reactions (
+        key VARCHAR(160) PRIMARY KEY,
+        reaction VARCHAR(16) NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `));
 

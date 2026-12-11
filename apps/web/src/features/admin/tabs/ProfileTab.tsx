@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { writeBootProfileCache } from "@/lib/bootProfileCache";
 import { Activity, BriefcaseBusiness, Check, ChevronRight, FileText, Home as HomeIcon, Image as ImageIcon, Info, Layers, Link2, Mail, Palette, Pencil, Radio, Terminal, Upload, UserRound } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 
@@ -17,37 +18,46 @@ export function ProfileTab({
   profile: RouterOutputs["portfolio"]["getProfile"] | undefined;
   refetchProfile: () => unknown;
 }) {
-  // Profile form state
-  const [profileName, setProfileName] = useState("");
-  const [profileTitle, setProfileTitle] = useState("");
-  const [profileBio, setProfileBio] = useState("");
-  const [profileAvatarUrl, setProfileAvatarUrl] = useState("");
-  const [profileCvUrl, setProfileCvUrl] = useState("");
+  // Profile form state (initialized from profile when already loaded)
+  const [profileName, setProfileName] = useState(() => profile?.name ?? "");
+  const [profileTitle, setProfileTitle] = useState(() => profile?.title ?? "");
+  const [profileBio, setProfileBio] = useState(() => profile?.bio ?? "");
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState(() => profile?.avatarUrl ?? "");
+  const [profileCvUrl, setProfileCvUrl] = useState(() => profile?.cvUrl ?? "");
   const avatarUploadInputRef = useRef<HTMLInputElement | null>(null);
-  const [profileGithubUrl, setProfileGithubUrl] = useState("");
-  const [profileLinkedinUrl, setProfileLinkedinUrl] = useState("");
-  const [profileTwitterUrl, setProfileTwitterUrl] = useState("");
-  const [profileEmail, setProfileEmail] = useState("");
-  const [activeTheme, setActiveTheme] = useState<"devops" | "iot" | "fullstack">("devops");
+  const [profileGithubUrl, setProfileGithubUrl] = useState(() => profile?.githubUrl ?? "");
+  const [profileLinkedinUrl, setProfileLinkedinUrl] = useState(() => profile?.linkedinUrl ?? "");
+  const [profileTwitterUrl, setProfileTwitterUrl] = useState(() => profile?.twitterUrl ?? "");
+  const [profileEmail, setProfileEmail] = useState(() => profile?.email ?? "");
+  const [activeTheme, setActiveTheme] = useState<"devops" | "iot" | "fullstack">(
+    () => (profile?.activeTheme as "devops" | "iot" | "fullstack") ?? "devops"
+  );
   const [profileTab, setProfileTab] = useState<"personal" | "social" | "contact">("personal");
 
-  useEffect(() => {
-    if (profile) {
-      setProfileName(profile.name ?? "");
-      setProfileTitle(profile.title ?? "");
-      setProfileBio(profile.bio ?? "");
-      setProfileAvatarUrl(profile.avatarUrl ?? "");
-      setProfileCvUrl(profile.cvUrl ?? "");
-      setProfileGithubUrl(profile.githubUrl ?? "");
-      setProfileLinkedinUrl(profile.linkedinUrl ?? "");
-      setProfileTwitterUrl(profile.twitterUrl ?? "");
-      setProfileEmail(profile.email ?? "");
-      setActiveTheme((profile.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
-    }
-  }, [profile]);
+  const [syncedProfile, setSyncedProfile] = useState(profile);
+  if (profile && profile !== syncedProfile) {
+    setSyncedProfile(profile);
+    setProfileName(profile.name ?? "");
+    setProfileTitle(profile.title ?? "");
+    setProfileBio(profile.bio ?? "");
+    setProfileAvatarUrl(profile.avatarUrl ?? "");
+    setProfileCvUrl(profile.cvUrl ?? "");
+    setProfileGithubUrl(profile.githubUrl ?? "");
+    setProfileLinkedinUrl(profile.linkedinUrl ?? "");
+    setProfileTwitterUrl(profile.twitterUrl ?? "");
+    setProfileEmail(profile.email ?? "");
+    setActiveTheme((profile.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
+  }
 
   const updateProfile = trpc.portfolio.updateProfile.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      writeBootProfileCache({
+        name: variables.name,
+        title: variables.title,
+        email: variables.email,
+        githubUrl: variables.githubUrl,
+        activeTheme: variables.activeTheme,
+      });
       toast.success("Profile and active theme updated successfully!");
       refetchProfile();
     },

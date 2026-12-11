@@ -1,4 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -80,9 +81,11 @@ export default function Admin() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [focusTarget, setFocusTarget] = useState<{ section: string; resourceId: string; nonce: number } | null>(null);
+  const queryClient = useQueryClient();
   const utils = trpc.useUtils();
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
+      queryClient.clear();
       utils.auth.me.setData(undefined, null);
       setLocation("/login");
     },
@@ -103,7 +106,7 @@ export default function Admin() {
   const { data: messages = [], refetch: refetchMessages } = trpc.portfolio.getContactMessages.useQuery(undefined, { enabled: isAuthenticated });
   const { data: notificationsSummary } = trpc.portfolio.getNotifications.useQuery(
     { filter: "unread", type: "all", limit: 1 },
-    { enabled: isAuthenticated, refetchInterval: 30_000 }
+    { enabled: isAuthenticated, refetchInterval: 30_000, refetchIntervalInBackground: false }
   );
   const { data: experiences = [], refetch: refetchExperiences } = trpc.portfolio.getAdminExperiences.useQuery(undefined, { enabled: isAuthenticated });
   const { data: blogComments = [], refetch: refetchBlogComments } = trpc.portfolio.getAdminBlogComments.useQuery(undefined, { enabled: isAuthenticated });

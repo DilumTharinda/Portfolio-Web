@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Briefcase, ChevronLeft, ChevronRight, GraduationCap } from "lucide-react";
+import { MODERN_EASE, ScrollReveal } from "@/components/motion/ScrollReveal";
 import type { RouterOutputs } from "@/lib/trpc";
 
 function extractYear(value?: string | null): number | null {
@@ -24,7 +25,7 @@ export function ExperienceSection({
 }: {
   experiences: RouterOutputs["portfolio"]["getExperiences"];
 }) {
-  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
 
   // Sort chronologically (oldest -> newest) for a natural left-to-right roadmap
@@ -37,19 +38,18 @@ export function ExperienceSection({
     });
   }, [experiences]);
 
-  const safeActiveIndex = sorted.length > 0 ? Math.min(activeIndex, sorted.length - 1) : 0;
-
-  useEffect(() => {
-    if (sorted.length > 0) {
-      setActiveIndex(sorted.length - 1);
-    }
-  }, [sorted.length]);
+  const safeActiveIndex =
+    sorted.length > 0
+      ? activeIndex === null
+        ? sorted.length - 1
+        : Math.min(activeIndex, sorted.length - 1)
+      : 0;
 
   // Gentle live auto-spotlight cycling through milestones (pauses on hover/click)
   useEffect(() => {
     if (isPaused || sorted.length <= 1) return;
     const timer = window.setInterval(() => {
-      setActiveIndex(prev => (prev + 1) % sorted.length);
+      setActiveIndex(prev => ((prev === null ? sorted.length - 1 : prev) + 1) % sorted.length);
     }, 4500);
     return () => window.clearInterval(timer);
   }, [isPaused, sorted.length]);
@@ -71,38 +71,31 @@ export function ExperienceSection({
   const handleStep = (delta: number) => {
     if (sorted.length === 0) return;
     setIsPaused(true);
-    setActiveIndex(prev => (prev + delta + sorted.length) % sorted.length);
+    setActiveIndex(prev => ((prev === null ? sorted.length - 1 : prev) + delta + sorted.length) % sorted.length);
   };
 
   if (experiences.length === 0) return null;
 
   return (
-    <motion.section
+    <section
       id="experience"
-      className="border-t border-border py-20"
-      initial={{ opacity: 0, y: 32 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.65 }}
+      className="overflow-x-clip border-t border-border py-10 md:py-12"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      <div className="mx-auto max-w-7xl px-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* Header Row */}
-        <div className="mb-12 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-2">
-            <span className="text-xs font-mono uppercase tracking-[0.18em] text-muted-foreground">
-              Journey &amp; Milestones
-            </span>
-            <h2 className="text-3xl font-serif font-bold tracking-tight md:text-4xl">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <ScrollReveal variant="slide-left" className="space-y-1.5">
+            <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Milestones
             </h2>
-            <p className="max-w-xl text-sm text-muted-foreground">
+            <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
               A chronological interactive roadmap of professional experience and education.
             </p>
-          </div>
+          </ScrollReveal>
 
-          <div className="flex flex-row items-center justify-between gap-4 sm:flex-col sm:items-end">
+          <ScrollReveal variant="drop-down" delay={0.1} className="flex flex-row items-center justify-between gap-4 sm:flex-col sm:items-end">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -124,7 +117,7 @@ export function ExperienceSection({
             {yearRange && (
               <span className="font-mono text-xs text-muted-foreground">{yearRange}</span>
             )}
-          </div>
+          </ScrollReveal>
         </div>
 
         {/* DESKTOP HORIZONTAL ROADMAP (md+) */}
@@ -135,18 +128,24 @@ export function ExperienceSection({
               minWidth: `${Math.max(sorted.length * 290, 760)}px`,
             }}
           >
-            {/* Central Glowing Horizontal Axis */}
-            <div className="pointer-events-none absolute left-4 right-4 top-1/2 -translate-y-1/2">
+            {/* Central Glowing Horizontal Axis (Draws Left -> Right on Scroll) */}
+            <motion.div
+              initial={{ scaleX: 0, opacity: 0 }}
+              whileInView={{ scaleX: 1, opacity: 1 }}
+              viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
+              transition={{ duration: 1.15, ease: MODERN_EASE }}
+              className="pointer-events-none absolute left-4 right-4 top-1/2 origin-left -translate-y-1/2"
+            >
               <div className="relative h-[2px] w-full overflow-hidden rounded-full bg-border">
-                <div className="absolute inset-0 bg-gradient-to-r from-sky-500/20 via-sky-400/70 to-indigo-500/25 dark:from-sky-500/30 dark:via-cyan-400/80 dark:to-indigo-500/30" />
+                <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/20 via-emerald-500/75 to-emerald-500/20" />
                 <motion.div
-                  className="absolute top-0 h-full w-40 bg-gradient-to-r from-transparent via-sky-400 to-transparent dark:via-cyan-300"
+                  className="absolute top-0 h-full w-40 bg-gradient-to-r from-transparent via-emerald-400 to-transparent"
                   animate={{ x: ["-20%", "750%"] }}
                   transition={{ duration: 4.2, repeat: Infinity, ease: "linear" }}
                 />
               </div>
-              <div className="absolute -right-1 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-r-2 border-t-2 border-sky-500/70 dark:border-cyan-400/80" />
-            </div>
+              <div className="absolute -right-1 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-r-2 border-t-2 border-emerald-500/80" />
+            </motion.div>
 
             {/* Columns */}
             <div
@@ -169,17 +168,17 @@ export function ExperienceSection({
                 const card = (
                   <motion.button
                     type="button"
-                    initial={{ opacity: 0, y: placeTop ? -14 : 14 }}
+                    initial={{ opacity: 0, y: placeTop ? -44 : 44 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.35, delay: idx * 0.06 }}
+                    viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
+                    transition={{ duration: 0.85, delay: idx * 0.14, ease: MODERN_EASE }}
                     onClick={() => {
                       setIsPaused(true);
                       setActiveIndex(idx);
                     }}
                     className={`group relative w-full min-w-0 overflow-hidden rounded-xl border p-4 text-left transition-all duration-300 ${
                       isActive
-                        ? "border-sky-500/70 bg-card shadow-[0_0_26px_-6px_rgba(56,189,248,0.45)] dark:border-cyan-400/70 dark:bg-card/95"
+                        ? "border-emerald-500/60 bg-card shadow-[0_0_24px_-6px_rgba(16,185,129,0.4)]"
                         : "border-border/80 bg-card/80 hover:border-foreground/30 hover:bg-card"
                     }`}
                   >
@@ -187,7 +186,7 @@ export function ExperienceSection({
                       <span
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                           isActive
-                            ? "border-sky-500/40 bg-sky-500/10 text-sky-500 dark:border-cyan-400/40 dark:bg-cyan-400/10 dark:text-cyan-300"
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
                             : "border-border bg-muted/60 text-muted-foreground group-hover:text-foreground"
                         }`}
                       >
@@ -230,7 +229,7 @@ export function ExperienceSection({
                           {card}
                           <div
                             className={`mt-1 h-7 w-px border-l border-dashed transition-colors ${
-                              isActive ? "border-sky-500 dark:border-cyan-400" : "border-border"
+                              isActive ? "border-emerald-500" : "border-border"
                             }`}
                           />
                         </>
@@ -250,7 +249,7 @@ export function ExperienceSection({
                       >
                         {isActive && (
                           <motion.span
-                            className="absolute inset-0 rounded-full border border-sky-500/80 dark:border-cyan-400"
+                            className="absolute inset-0 rounded-full border border-emerald-500/80"
                             animate={{ scale: [1, 1.85], opacity: [0.85, 0] }}
                             transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
                           />
@@ -258,14 +257,14 @@ export function ExperienceSection({
                         <span
                           className={`relative z-10 rounded-full transition-all ${
                             isActive
-                              ? "h-3.5 w-3.5 border-2 border-sky-500 bg-background shadow-[0_0_12px_rgba(56,189,248,0.85)] dark:border-cyan-300"
-                              : "h-2.5 w-2.5 bg-sky-500/70 hover:scale-125 dark:bg-cyan-400/70"
+                              ? "h-3.5 w-3.5 border-2 border-emerald-500 bg-background shadow-[0_0_12px_rgba(16,185,129,0.85)]"
+                              : "h-2.5 w-2.5 bg-emerald-500/65 hover:scale-125"
                           }`}
                         />
                       </button>
                       <span
                         className={`mt-1.5 font-mono text-xs font-semibold transition-colors ${
-                          isActive ? "text-sky-500 dark:text-cyan-300" : "text-muted-foreground"
+                          isActive ? "text-emerald-500" : "text-muted-foreground"
                         }`}
                       >
                         {nodeYear}
@@ -278,7 +277,7 @@ export function ExperienceSection({
                         <>
                           <div
                             className={`mb-1 h-7 w-px border-l border-dashed transition-colors ${
-                              isActive ? "border-sky-500 dark:border-cyan-400" : "border-border"
+                              isActive ? "border-emerald-500" : "border-border"
                             }`}
                           />
                           {card}
@@ -293,7 +292,7 @@ export function ExperienceSection({
         </div>
 
         {/* MOBILE COMPACT VERTICAL ROADMAP (< md) */}
-        <div className="relative space-y-4 pl-8 before:absolute before:bottom-3 before:left-3 before:top-3 before:w-0.5 before:bg-gradient-to-b before:from-sky-500/30 before:via-sky-400/70 before:to-indigo-500/30 md:hidden">
+        <div className="relative space-y-4 pl-8 before:absolute before:bottom-3 before:left-3 before:top-3 before:w-0.5 before:bg-gradient-to-b before:from-emerald-500/25 before:via-emerald-500/75 before:to-emerald-500/25 md:hidden">
           {sorted.map((item, idx) => {
             const isEdu = item.type === "education";
             const isActive = idx === safeActiveIndex;
@@ -308,31 +307,31 @@ export function ExperienceSection({
               <motion.button
                 key={item.id}
                 type="button"
-                initial={{ opacity: 0, x: -12 }}
+                initial={{ opacity: 0, x: -56 }}
                 whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.35, delay: idx * 0.05 }}
+                viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
+                transition={{ duration: 0.85, delay: idx * 0.14, ease: MODERN_EASE }}
                 onClick={() => {
                   setIsPaused(true);
                   setActiveIndex(idx);
                 }}
                 className={`relative block w-full overflow-hidden rounded-xl border p-4 text-left transition-all ${
                   isActive
-                    ? "border-sky-500/70 bg-card shadow-[0_0_24px_-6px_rgba(56,189,248,0.4)] dark:border-cyan-400/70"
+                    ? "border-emerald-500/60 bg-card shadow-[0_0_22px_-6px_rgba(16,185,129,0.4)]"
                     : "border-border bg-card/80"
                 }`}
               >
                 <span className="absolute -left-[26px] top-5 flex h-4 w-4 items-center justify-center">
                   {isActive && (
                     <motion.span
-                      className="absolute inset-0 rounded-full border border-sky-500 dark:border-cyan-400"
+                      className="absolute inset-0 rounded-full border border-emerald-500"
                       animate={{ scale: [1, 1.9], opacity: [0.8, 0] }}
                       transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
                     />
                   )}
                   <span
                     className={`h-2.5 w-2.5 rounded-full ${
-                      isActive ? "bg-sky-500 dark:bg-cyan-300" : "bg-sky-500/60 dark:bg-cyan-400/60"
+                      isActive ? "bg-emerald-500" : "bg-emerald-500/55"
                     }`}
                   />
                 </span>
@@ -344,7 +343,7 @@ export function ExperienceSection({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="truncate text-sm font-semibold text-foreground">{item.role}</h3>
-                      <span className="shrink-0 font-mono text-[11px] font-semibold text-sky-500 dark:text-cyan-300">
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-emerald-500">
                         {nodeYear}
                       </span>
                     </div>
@@ -371,6 +370,6 @@ export function ExperienceSection({
           })}
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

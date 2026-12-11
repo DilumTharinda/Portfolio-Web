@@ -57,8 +57,12 @@ export async function getDb() {
       await db.execute(sql`SELECT 1`);
       console.log("[Database] PostgreSQL connected successfully.");
 
-      // Auto-create tables unless production has adopted Drizzle migrations
-      if (process.env.SKIP_SCHEMA_BOOTSTRAP !== "true") {
+      // Auto-create tables in local dev unless explicitly skipped; skip by default in production/Vercel
+      const shouldSkipBootstrap =
+        process.env.SKIP_SCHEMA_BOOTSTRAP === "true" ||
+        (process.env.SKIP_SCHEMA_BOOTSTRAP !== "false" &&
+          (process.env.VERCEL === "1" || process.env.NODE_ENV === "production"));
+      if (!shouldSkipBootstrap) {
         await autoCreateTables(db);
       }
 

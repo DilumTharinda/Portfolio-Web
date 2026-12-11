@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
@@ -25,10 +25,10 @@ export const AvatarCropDialog = ({
   title?: string;
   description?: string;
 }) => {
-  const [imageUrl, setImageUrl] = useState("");
+  const [prevFile, setPrevFile] = useState<File | null>(file);
   const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [outputSize, setOutputSize] = useState(512);
+  const [outputSize, setOutputSize] = useState(() => outputSizes[1] ?? outputSizes[0] ?? 512);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isProcessing, setIsProcessing] = useState(false);
   const [stageDimensions, setStageDimensions] = useState({ width: 320, height: 320 });
@@ -36,24 +36,20 @@ export const AvatarCropDialog = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null);
 
-  useEffect(() => {
-    if (!file) {
-      setImageUrl("");
-      setImageSize(null);
-      setZoom(1);
-      setOutputSize(outputSizes[1] ?? outputSizes[0] ?? 512);
-      setOffset({ x: 0, y: 0 });
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    setImageUrl(url);
+  if (file !== prevFile) {
+    setPrevFile(file);
     setImageSize(null);
     setZoom(1);
     setOutputSize(outputSizes[1] ?? outputSizes[0] ?? 512);
     setOffset({ x: 0, y: 0 });
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }
+
+  const imageUrl = useMemo(() => (file ? URL.createObjectURL(file) : ""), [file]);
+
+  useEffect(() => {
+    if (!imageUrl) return;
+    return () => URL.revokeObjectURL(imageUrl);
+  }, [imageUrl]);
 
   useEffect(() => {
     if (!file || !stageRef.current) return;
@@ -74,13 +70,10 @@ export const AvatarCropDialog = ({
   const renderedHeight = (imageSize?.height ?? stageDimensions.height) * baseScale * zoom;
   const maxOffsetX = Math.max(0, (renderedWidth - stageDimensions.width) / 2);
   const maxOffsetY = Math.max(0, (renderedHeight - stageDimensions.height) / 2);
-
-  useEffect(() => {
-    setOffset(current => ({
-      x: Math.max(-maxOffsetX, Math.min(maxOffsetX, current.x)),
-      y: Math.max(-maxOffsetY, Math.min(maxOffsetY, current.y)),
-    }));
-  }, [maxOffsetX, maxOffsetY]);
+  const clampedOffset = {
+    x: Math.max(-maxOffsetX, Math.min(maxOffsetX, offset.x)),
+    y: Math.max(-maxOffsetY, Math.min(maxOffsetY, offset.y)),
+  };
 
   const cropImage = async () => {
     if (!file || !imageRef.current || !imageSize) return;
@@ -89,8 +82,8 @@ export const AvatarCropDialog = ({
       const scale = baseScale * zoom;
       const cropWidth = stageDimensions.width / scale;
       const cropHeight = stageDimensions.height / scale;
-      const sourceX = Math.max(0, Math.min(imageSize.width - cropWidth, imageSize.width / 2 - offset.x / scale - cropWidth / 2));
-      const sourceY = Math.max(0, Math.min(imageSize.height - cropHeight, imageSize.height / 2 - offset.y / scale - cropHeight / 2));
+      const sourceX = Math.max(0, Math.min(imageSize.width - cropWidth, imageSize.width / 2 - clampedOffset.x / scale - cropWidth / 2));
+      const sourceY = Math.max(0, Math.min(imageSize.height - cropHeight, imageSize.height / 2 - clampedOffset.y / scale - cropHeight / 2));
       const canvas = document.createElement("canvas");
       canvas.width = outputSize;
       canvas.height = Math.round(outputSize / aspectRatio);
@@ -149,8 +142,8 @@ export const AvatarCropDialog = ({
             dragStartRef.current = {
               x: event.clientX,
               y: event.clientY,
-              offsetX: offset.x,
-              offsetY: offset.y,
+              offsetX: clampedOffset.x,
+              offsetY: clampedOffset.y,
             };
           }}
           onPointerMove={event => {
@@ -176,7 +169,7 @@ export const AvatarCropDialog = ({
               style={{
                 width: renderedWidth,
                 height: renderedHeight,
-                transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
+                transform: `translate(calc(-50% + ${clampedOffset.x}px), calc(-50% + ${clampedOffset.y}px))`,
               }}
             />
           )}

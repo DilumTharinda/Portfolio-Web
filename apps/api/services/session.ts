@@ -163,32 +163,35 @@ export async function authenticateRequest(req: Request): Promise<User> {
     throw ForbiddenError("Session revoked");
   }
 
-  // Enforce per-session revocation & throttled lastSeenAt update
+  // Enforce fail-closed per-session revocation & throttled lastSeenAt update
   if (session.sessionId) {
+    let row: typeof userSessions.$inferSelect | undefined;
     try {
       const db = await getDb();
-      const [row] = await db
+      const [found] = await db
         .select()
         .from(userSessions)
         .where(eq(userSessions.id, session.sessionId))
         .limit(1);
+      row = found;
 
-      if (row) {
-        if (row.status !== "active" || new Date(row.expiresAt).getTime() <= Date.now()) {
-          throw ForbiddenError("Session revoked");
-        }
-        const ageMs = Date.now() - new Date(row.lastSeenAt).getTime();
-        if (ageMs > 60_000) {
-          void db
-            .update(userSessions)
-            .set({ lastSeenAt: new Date().toISOString() })
-            .where(eq(userSessions.id, session.sessionId));
-        }
+      if (!row || row.status !== "active" || new Date(row.expiresAt).getTime() <= Date.now()) {
+        throw ForbiddenError("Session revoked");
+      }
+
+      const ageMs = Date.now() - new Date(row.lastSeenAt).getTime();
+      if (ageMs > 60_000) {
+        void db
+          .update(userSessions)
+          .set({ lastSeenAt: new Date().toISOString() })
+          .where(eq(userSessions.id, session.sessionId))
+          .catch(() => {});
       }
     } catch (err) {
       if (err instanceof Error && err.message === "Session revoked") {
         throw err;
       }
+      throw ForbiddenError("Session verification unavailable");
     }
   }
 

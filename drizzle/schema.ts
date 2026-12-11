@@ -43,8 +43,8 @@ export const userSessions = pgTable("user_sessions", {
 // Profile settings table
 export const profileSettings = pgTable("profile_settings", {
   id: serial("id").primaryKey(),
-  name: varchar("name", { length: 255 }).notNull().default("Alex Chen"),
-  title: varchar("title", { length: 255 }).notNull().default("DevOps, IoT & Full Stack Principal Engineer"),
+  name: varchar("name", { length: 255 }).notNull().default("Dilum Tharinda"),
+  title: varchar("title", { length: 255 }).notNull().default("Aspiring DevOps Engineer | Full-Stack Developer & IoT Enthusiast"),
   bio: text("bio").notNull(),
   avatarUrl: text("avatar_url").notNull(),
   githubUrl: varchar("github_url", { length: 255 }),
@@ -53,18 +53,6 @@ export const profileSettings = pgTable("profile_settings", {
   email: varchar("email", { length: 320 }),
   cvUrl: text("cv_url"),
   activeTheme: varchar("active_theme", { length: 16 }).notNull().default("devops"),
-  updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
-});
-
-// Skills table
-export const skills = pgTable("skills", {
-  id: serial("id").primaryKey(),
-  name: varchar("name", { length: 255 }).notNull(),
-  level: varchar("level", { length: 64 }).notNull().default(""),
-  description: text("description").notNull().default(""),
-  category: varchar("category", { length: 32 }).notNull(),
-  orderIndex: integer("order_index").notNull().default(0),
-  createdAt: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
 });
 
@@ -263,11 +251,26 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
 });
 
+// Distributed rate-limit buckets backed by PostgreSQL (safe across Vercel serverless instances)
+export const rateLimits = pgTable("rate_limits", {
+  key: varchar("key", { length: 160 }).primaryKey(),
+  count: integer("count").notNull().default(1),
+  resetAt: timestamp("reset_at", { mode: "string", withTimezone: true }).notNull(),
+}, table => [
+  index("rate_limits_reset_at_idx").on(table.resetAt),
+]);
+
+// Server-side visitor reaction deduplication (prevents client-controlled like/dislike inflation)
+export const contentReactions = pgTable("content_reactions", {
+  key: varchar("key", { length: 160 }).primaryKey(),
+  reaction: varchar("reaction", { length: 16 }).notNull(),
+  updatedAt: timestamp("updated_at", { mode: "string", withTimezone: true }).notNull().defaultNow(),
+});
+
 // Types
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type ProfileSettings = typeof profileSettings.$inferSelect;
-export type Skill = typeof skills.$inferSelect;
 export type Experience = typeof experiences.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Certificate = typeof certificates.$inferSelect;
