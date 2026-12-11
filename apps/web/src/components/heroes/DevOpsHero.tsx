@@ -5,29 +5,14 @@ import { getSafeHref } from "@/lib/safeUrl";
 import type { Profile } from "@/types/profile";
 import {
   ArrowRight,
-  Box,
-  Check,
-  Container,
   Download,
-  GitCommitHorizontal,
-  Hammer,
   Mail,
-  Rocket,
   Terminal,
 } from "lucide-react";
 
 interface DevOpsHeroProps {
   profile: Profile | undefined;
 }
-
-const TECH_TAGS = ["AWS", "Docker", "Kubernetes", "Linux", "TypeScript", "CI/CD"] as const;
-
-const PIPELINE_STAGES = [
-  { id: "commit", label: "Commit", icon: GitCommitHorizontal },
-  { id: "build", label: "Build", icon: Hammer },
-  { id: "docker", label: "Docker", icon: Container },
-  { id: "deploy", label: "Deploy", icon: Rocket },
-] as const;
 
 function getTerminalHandle(name?: string | null) {
   const first = (name ?? "").trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -38,17 +23,8 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
   const [commandIndex, setCommandIndex] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
   const [renderedHistory, setRenderedHistory] = useState<React.ReactNode[]>([]);
-  const [activeStage, setActiveStage] = useState(0);
 
   const safeCvUrl = getSafeHref(profile?.cvUrl);
-
-  // Gentle live CI/CD pipeline stage pulse
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setActiveStage(prev => (prev + 1) % PIPELINE_STAGES.length);
-    }, 2200);
-    return () => clearInterval(interval);
-  }, []);
 
   // Interactive terminal typing animation with 5 commands + 3s pause + live `clear` typing loop
   useEffect(() => {
@@ -263,34 +239,14 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 )}
               </motion.div>
             </div>
-
-            {/* Compact Tech Chips */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.45, delay: 0.32 }}
-              className="mt-5 flex flex-wrap items-center justify-center gap-2 sm:justify-start"
-            >
-              {TECH_TAGS.map((tag, idx) => (
-                <motion.span
-                  key={tag}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: 0.34 + idx * 0.04 }}
-                  className="rounded-md border border-zinc-200 bg-zinc-100/80 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-400"
-                >
-                  {tag}
-                </motion.span>
-              ))}
-            </motion.div>
           </div>
 
-          {/* RIGHT COLUMN: Animated DevOps Bento Dashboard */}
+          {/* RIGHT COLUMN: Interactive Terminal */}
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-3.5 lg:col-span-6"
+            className="lg:col-span-6"
           >
             {/* 1. Interactive Terminal Card (Full Fixed Height — No Scroll, Never Jumps) */}
             <div className="flex min-h-[500px] flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-[11.5px] shadow-2xl sm:text-xs lg:h-[520px]">
@@ -335,210 +291,6 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 </div>
               </div>
             </div>
-
-            {/* 2. Live Telemetry Mini-Cards (Matched to Terminal UI) */}
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {/* Containers & Clusters */}
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.22 }}
-                className="overflow-hidden rounded-xl border border-border bg-card shadow-lg font-mono text-xs"
-              >
-                <div className="flex items-center justify-between border-b border-border bg-muted/80 px-3.5 py-2 text-[10.5px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <span className="text-emerald-500">➜</span>
-                    <span className="font-semibold text-foreground/90">kubectl get pods</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-emerald-500">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    READY
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 p-3.5">
-                  <div className="min-w-0">
-                    <p className="text-[10.5px] text-muted-foreground">
-                      Containers &amp; Clusters
-                    </p>
-                    <p className="mt-1 flex items-center gap-2 text-[13px] font-bold text-foreground">
-                      <span>4/4 Pods Running</span>
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <div className="flex items-center gap-1" aria-hidden="true">
-                        {[0, 1, 2, 3].map(podIdx => (
-                          <motion.span
-                            key={podIdx}
-                            className="h-2 w-2 rounded-[2px] bg-emerald-500"
-                            animate={{ opacity: [0.35, 1, 0.35], scale: [0.9, 1.08, 0.9] }}
-                            transition={{
-                              duration: 1.8,
-                              delay: podIdx * 0.28,
-                              repeat: Infinity,
-                              ease: "easeInOut",
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <span className="text-[10px] text-muted-foreground">ReplicaSets: Healthy</span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                    <Container className="h-4 w-4 text-primary/80" />
-                    <motion.div
-                      animate={{ rotate: 360 }}
-                      transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
-                    >
-                      <Box className="h-4 w-4 text-emerald-500/80" />
-                    </motion.div>
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Infrastructure Uptime */}
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.3 }}
-                className="overflow-hidden rounded-xl border border-border bg-card shadow-lg font-mono text-xs"
-              >
-                <div className="flex items-center justify-between border-b border-border bg-muted/80 px-3.5 py-2 text-[10.5px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <span className="text-emerald-500">➜</span>
-                    <span className="font-semibold text-foreground/90">uptime --sla</span>
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">ap-south-1</span>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 p-3.5">
-                  <div className="min-w-0">
-                    <p className="text-[10.5px] text-muted-foreground">
-                      Infrastructure Uptime
-                    </p>
-                    <p className="mt-1 text-[13px] font-bold text-foreground">
-                      99.98% SLA
-                    </p>
-                    <p className="mt-1.5 text-[10px] text-muted-foreground">
-                      Region: AWS ap-south-1
-                    </p>
-                  </div>
-                  <svg
-                    viewBox="0 0 84 32"
-                    className="h-9 w-20 shrink-0 overflow-visible"
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <linearGradient id="uptimeSparkFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="rgb(16 185 129)" stopOpacity="0.28" />
-                        <stop offset="100%" stopColor="rgb(16 185 129)" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <motion.path
-                      d="M 2 24 C 12 22, 16 13, 26 15 C 36 17, 42 9, 52 16 C 62 23, 68 7, 82 7 L 82 30 L 2 30 Z"
-                      fill="url(#uptimeSparkFill)"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: [0.55, 0.9, 0.55] }}
-                      transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
-                    />
-                    <motion.path
-                      d="M 2 24 C 12 22, 16 13, 26 15 C 36 17, 42 9, 52 16 C 62 23, 68 7, 82 7"
-                      fill="none"
-                      stroke="rgb(16 185 129)"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      initial={{ pathLength: 0, opacity: 0.4 }}
-                      animate={{ pathLength: 1, opacity: 1 }}
-                      transition={{ duration: 1.5, ease: "easeInOut" }}
-                    />
-                    <motion.circle
-                      cx="82"
-                      cy="7"
-                      r="5"
-                      className="fill-emerald-500/25"
-                      animate={{ scale: [0.8, 1.5, 0.8], opacity: [0.7, 0.1, 0.7] }}
-                      transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                    />
-                    <circle cx="82" cy="7" r="2.5" className="fill-emerald-500" />
-                  </svg>
-                </div>
-              </motion.div>
-            </div>
-
-            {/* 3. Animated CI/CD Pipeline Strip (Matched to Terminal UI) */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.36 }}
-              className="overflow-hidden rounded-xl border border-border bg-card shadow-lg font-mono text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/80 px-3.5 py-2 text-[10.5px]">
-                <span className="flex items-center gap-1.5 text-muted-foreground">
-                  <span className="text-emerald-500">➜</span>
-                  <span className="font-semibold text-foreground/90">pipeline status --live</span>
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-border bg-background/80 px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                    v1.4.2
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Passed 100%
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5">
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between">
-                  {PIPELINE_STAGES.map((stage, idx) => {
-                    const Icon = stage.icon;
-                    const isHighlighted = activeStage === idx;
-                    const isPassed = idx <= activeStage;
-                    return (
-                      <div key={stage.id} className="flex min-w-0 flex-1 items-center">
-                        <motion.div
-                          animate={
-                            isHighlighted
-                              ? { scale: 1.03 }
-                              : { scale: 1 }
-                          }
-                          transition={{ duration: 0.28 }}
-                          className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all duration-300 ${
-                            isHighlighted
-                              ? "border-emerald-500/60 bg-emerald-500/10 text-foreground shadow-[0_0_16px_-4px_rgba(16,185,129,0.45)]"
-                              : "border-border bg-muted/40 text-muted-foreground"
-                          }`}
-                        >
-                          <Icon
-                            className={`h-3.5 w-3.5 shrink-0 transition-colors ${
-                              isHighlighted ? "text-emerald-500" : "text-muted-foreground"
-                            }`}
-                          />
-                          <span className="truncate">{stage.label}</span>
-                          <Check
-                            className={`h-3 w-3 shrink-0 transition-opacity ${
-                              isPassed ? "text-emerald-500 opacity-100" : "text-emerald-500/40 opacity-70"
-                            }`}
-                          />
-                        </motion.div>
-
-                        {idx < PIPELINE_STAGES.length - 1 && (
-                          <div className="relative mx-1.5 hidden h-[2px] w-5 shrink-0 overflow-hidden rounded-full bg-border sm:block">
-                            {isHighlighted && (
-                              <motion.span
-                                className="absolute inset-y-0 left-0 w-3 rounded-full bg-emerald-500"
-                                initial={{ x: "-100%" }}
-                                animate={{ x: "220%" }}
-                                transition={{ duration: 1.1, repeat: Infinity, ease: "linear" }}
-                              />
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </motion.div>
           </motion.div>
         </div>
       </div>
