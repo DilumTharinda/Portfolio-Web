@@ -13,20 +13,20 @@ interface Keyframe {
 }
 
 const DESKTOP_KEYFRAMES: Keyframe[] = [
-  { t: 0.0, x: 2.35, y: 0.25, z: 0.1, rotX: 0.42, rotY: -0.55, rotZ: 0.12 },
-  { t: 0.2, x: -2.45, y: 0.1, z: -0.2, rotX: 0.85, rotY: 0.65, rotZ: -0.18 },
-  { t: 0.4, x: 2.55, y: -0.15, z: 0.25, rotX: 0.3, rotY: -1.35, rotZ: 0.24 },
-  { t: 0.6, x: -2.15, y: 0.2, z: -0.55, rotX: 0.68, rotY: 1.45, rotZ: -0.15 },
-  { t: 0.8, x: 2.25, y: -0.05, z: -0.15, rotX: 0.45, rotY: 2.55, rotZ: 0.2 },
-  { t: 1.0, x: -2.1, y: -0.25, z: 0.05, rotX: 0.55, rotY: 3.45, rotZ: -0.12 },
+  { t: 0.0, x: 2.35, y: 0.2, z: 0.85, rotX: 1.38, rotY: -0.22, rotZ: -0.06 },
+  { t: 0.2, x: -2.45, y: 0.1, z: -0.2, rotX: 1.05, rotY: 0.55, rotZ: -0.18 },
+  { t: 0.4, x: 2.55, y: -0.15, z: 0.25, rotX: 0.75, rotY: -1.15, rotZ: 0.24 },
+  { t: 0.6, x: -2.15, y: 0.2, z: -0.55, rotX: 1.15, rotY: 1.35, rotZ: -0.15 },
+  { t: 0.8, x: 2.25, y: -0.05, z: -0.15, rotX: 0.9, rotY: 2.45, rotZ: 0.2 },
+  { t: 1.0, x: -2.1, y: -0.25, z: 0.05, rotX: 1.28, rotY: 3.14, rotZ: -0.1 },
 ];
 
 const MOBILE_KEYFRAMES: Keyframe[] = [
-  { t: 0.0, x: 0.9, y: 0.5, z: -1.4, rotX: 0.45, rotY: -0.45, rotZ: 0.1 },
-  { t: 0.25, x: -0.95, y: 0.15, z: -1.6, rotX: 0.8, rotY: 0.75, rotZ: -0.14 },
-  { t: 0.5, x: 0.95, y: -0.2, z: -1.5, rotX: 0.35, rotY: -1.25, rotZ: 0.18 },
-  { t: 0.75, x: -0.85, y: 0.1, z: -1.7, rotX: 0.7, rotY: 1.85, rotZ: -0.12 },
-  { t: 1.0, x: 0.75, y: -0.2, z: -1.5, rotX: 0.5, rotY: 3.1, rotZ: 0.1 },
+  { t: 0.0, x: 0, y: 0.25, z: -1.15, rotX: 1.38, rotY: 0, rotZ: 0 },
+  { t: 0.25, x: -0.9, y: 0.15, z: -1.55, rotX: 1.05, rotY: 0.65, rotZ: -0.14 },
+  { t: 0.5, x: 0.9, y: -0.2, z: -1.5, rotX: 0.8, rotY: -1.15, rotZ: 0.18 },
+  { t: 0.75, x: -0.85, y: 0.1, z: -1.65, rotX: 1.1, rotY: 1.75, rotZ: -0.12 },
+  { t: 1.0, x: 0.75, y: -0.2, z: -1.5, rotX: 1.2, rotY: 2.9, rotZ: 0.1 },
 ];
 
 function sampleKeyframes(frames: Keyframe[], progress: number): Keyframe {
@@ -412,20 +412,8 @@ export function IoTMicrocontroller3D() {
       buildMicrocontrollerBoard();
     scene.add(boardGroup);
 
-    // Subtle floating orbital ring around the MCU
-    const ringGeo = new THREE.TorusGeometry(2.45, 0.008, 8, 96);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x10b981,
-      transparent: true,
-      opacity: 0.24,
-    });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.rotation.x = Math.PI / 2.2;
-    boardGroup.add(ringMesh);
-    disposables.push(ringGeo, ringMat);
-
-    // Smooth state for scroll & pointer interpolation
-    const current = { x: 2.35, y: 0.25, z: 0.1, rotX: 0.42, rotY: -0.55, rotZ: 0.12 };
+    // Smooth state for scroll & pointer interpolation (start facing front upright)
+    const current = { x: 2.2, y: 0.15, z: 0.85, rotX: 1.38, rotY: -0.18, rotZ: -0.04 };
     const pointer = { x: 0, y: 0 };
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -444,6 +432,34 @@ export function IoTMicrocontroller3D() {
       return Math.max(0, Math.min(1, window.scrollY / maxScroll));
     };
 
+    const getHeroStageWorldPos = (isMobile: boolean) => {
+      if (isMobile) {
+        // On mobile, place 3D ESP32 cleanly behind the profile picture & description
+        return { x: 0, y: 0.25, z: -1.15 };
+      }
+      const stage = document.querySelector<HTMLElement>('[data-iot-hero-stage="true"]');
+      if (!stage) {
+        return { x: 2.2, y: 0.15, z: 0.85 };
+      }
+      const rect = stage.getBoundingClientRect();
+      const ndcX = ((rect.left + rect.width / 2) / Math.max(window.innerWidth, 1)) * 2 - 1;
+      const ndcY = -((rect.top + rect.height / 2) / Math.max(window.innerHeight, 1)) * 2 + 1;
+
+      const targetZ = 0.85;
+      const dist = camera.position.z - targetZ;
+      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist;
+      const halfW = halfH * camera.aspect;
+
+      return {
+        x: ndcX * halfW,
+        y: camera.position.y + ndcY * halfH,
+        z: targetZ,
+      };
+    };
+
+    let currentOpacity = window.innerWidth < 1024 ? (isDarkRef.current ? 0.36 : 0.26) : 1;
+    let currentScale = window.innerWidth < 1024 ? 0.82 : 1.18;
+
     const renderFrame = () => {
       if (isHidden) return;
       rafId = window.requestAnimationFrame(renderFrame);
@@ -451,34 +467,67 @@ export function IoTMicrocontroller3D() {
       const elapsed = clock.getElapsedTime();
       const isMobile = window.innerWidth < 1024;
       const frames = isMobile ? MOBILE_KEYFRAMES : DESKTOP_KEYFRAMES;
-      const target = sampleKeyframes(frames, getScrollProgress());
+      const bgTarget = sampleKeyframes(frames, getScrollProgress());
+
+      // Smoothly transition from 100% clear Hero showcase (top) -> ambient background as user scrolls down
+      const heroTransitionPx = isMobile ? 360 : 460;
+      const rawBlend = Math.max(0, Math.min(1, window.scrollY / heroTransitionPx));
+      const bgBlend = rawBlend * rawBlend * (3 - 2 * rawBlend);
+
+      const heroPos = getHeroStageWorldPos(isMobile);
+      const targetX = THREE.MathUtils.lerp(heroPos.x, bgTarget.x, bgBlend);
+      const targetY = THREE.MathUtils.lerp(heroPos.y, bgTarget.y, bgBlend);
+      const targetZ = THREE.MathUtils.lerp(heroPos.z, bgTarget.z, bgBlend);
+
+      const heroRotX = 1.38;
+      const heroRotY = isMobile ? 0 : -0.18;
+      const heroRotZ = isMobile ? 0 : -0.04;
+      const targetRotX = THREE.MathUtils.lerp(heroRotX, bgTarget.rotX, bgBlend);
+      const targetRotY = THREE.MathUtils.lerp(heroRotY, bgTarget.rotY, bgBlend);
+      const targetRotZ = THREE.MathUtils.lerp(heroRotZ, bgTarget.rotZ, bgBlend);
 
       // Adaptive dark/light lighting
-      ambientLight.intensity = isDarkRef.current ? 0.72 : 1.15;
+      ambientLight.intensity = isDarkRef.current ? 0.85 : 1.25;
       pcbMat.color.setHex(isDarkRef.current ? 0x0b2a22 : 0x0f3b2e);
 
-      const lerpFactor = prefersReducedMotion ? 1 : 0.065;
-      current.x = THREE.MathUtils.lerp(current.x, target.x, lerpFactor);
-      current.y = THREE.MathUtils.lerp(current.y, target.y, lerpFactor);
-      current.z = THREE.MathUtils.lerp(current.z, target.z, lerpFactor);
-      current.rotX = THREE.MathUtils.lerp(current.rotX, target.rotX, lerpFactor);
-      current.rotY = THREE.MathUtils.lerp(current.rotY, target.rotY, lerpFactor);
-      current.rotZ = THREE.MathUtils.lerp(current.rotZ, target.rotZ, lerpFactor);
+      const lerpFactor = prefersReducedMotion ? 1 : 0.075;
+      current.x = THREE.MathUtils.lerp(current.x, targetX, lerpFactor);
+      current.y = THREE.MathUtils.lerp(current.y, targetY, lerpFactor);
+      current.z = THREE.MathUtils.lerp(current.z, targetZ, lerpFactor);
+      current.rotX = THREE.MathUtils.lerp(current.rotX, targetRotX, lerpFactor);
+      current.rotY = THREE.MathUtils.lerp(current.rotY, targetRotY, lerpFactor);
+      current.rotZ = THREE.MathUtils.lerp(current.rotZ, targetRotZ, lerpFactor);
 
-      const floatY = prefersReducedMotion ? 0 : Math.sin(elapsed * 1.1) * 0.14;
-      const idleSpinY = prefersReducedMotion ? 0 : elapsed * 0.22;
+      const targetScale = THREE.MathUtils.lerp(
+        isMobile ? 0.82 : 1.18,
+        isMobile ? 0.68 : 0.88,
+        bgBlend
+      );
+      currentScale = THREE.MathUtils.lerp(currentScale, targetScale, lerpFactor);
+
+      const bgOpacity = isDarkRef.current ? 0.52 : 0.38;
+      const heroOpacity = isMobile ? (isDarkRef.current ? 0.36 : 0.26) : 1;
+      const targetOpacity = THREE.MathUtils.lerp(heroOpacity, bgOpacity, bgBlend);
+      currentOpacity = THREE.MathUtils.lerp(currentOpacity, targetOpacity, lerpFactor);
+      container.style.opacity = currentOpacity.toFixed(3);
+
+      const floatY = prefersReducedMotion ? 0 : Math.sin(elapsed * 1.15) * 0.1;
+      // Gentle front-facing sway in Hero -> full continuous 3D spin once scrolled into background
+      const heroSwayZ = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.75) * 0.16;
+      const bgSpinY = prefersReducedMotion ? 0 : elapsed * 0.3;
+      const dynamicRotZ = THREE.MathUtils.lerp(heroSwayZ, 0, bgBlend);
+      const dynamicRotY = THREE.MathUtils.lerp(0, bgSpinY, bgBlend);
+
       const pointerTiltX = prefersReducedMotion ? 0 : pointer.y * 0.14;
-      const pointerTiltY = prefersReducedMotion ? 0 : pointer.x * 0.18;
+      const pointerTiltY = prefersReducedMotion ? 0 : pointer.x * 0.2;
 
       boardGroup.position.set(current.x, current.y + floatY, current.z);
       boardGroup.rotation.set(
         current.rotX + pointerTiltX,
-        current.rotY + idleSpinY + pointerTiltY,
-        current.rotZ
+        current.rotY + dynamicRotY + pointerTiltY,
+        current.rotZ + dynamicRotZ
       );
-
-      const scale = isMobile ? 0.72 : 0.92;
-      boardGroup.scale.setScalar(scale);
+      boardGroup.scale.setScalar(currentScale);
 
       // Pulsing telemetry LEDs
       if (!prefersReducedMotion) {
@@ -487,7 +536,6 @@ export function IoTMicrocontroller3D() {
         txLedMat.emissiveIntensity = txPulse;
         rxLedMat.emissiveIntensity = rxPulse;
         ledLight.intensity = 0.9 + Math.abs(Math.sin(elapsed * 3.2)) * 1.1;
-        ringMesh.rotation.z = elapsed * 0.25;
       }
 
       renderer.render(scene, camera);
@@ -554,7 +602,7 @@ export function IoTMicrocontroller3D() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 opacity-40 transition-opacity duration-700 dark:opacity-55"
+      className="pointer-events-none fixed inset-0 z-0"
     />
   );
 }
