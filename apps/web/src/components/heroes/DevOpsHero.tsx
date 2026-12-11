@@ -50,7 +50,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
     return () => clearInterval(interval);
   }, []);
 
-  // Interactive terminal typing animation (restored previous terminal UI)
+  // Interactive terminal typing animation with 5 commands + 3s pause + live `clear` typing loop
   useEffect(() => {
     const safeGithub = getSafeHref(profile?.githubUrl);
     const safeLinkedin = getSafeHref(profile?.linkedinUrl);
@@ -74,7 +74,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
       {
         cmd: "cat ~/.profile",
         output: () => (
-          <div className="pl-4 text-muted-foreground space-y-1">
+          <div className="pl-4 text-muted-foreground space-y-0.5">
             <p><span className="text-foreground">NAME:</span> {profile?.name}</p>
             {profile?.email && <p><span className="text-foreground">EMAIL:</span> {profile.email}</p>}
             {safeGithub && (
@@ -101,10 +101,18 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         output: () => (
           <p className="pl-4 text-muted-foreground">
             ● active (running) since Mon 2026-01-01 00:00:00 UTC<br />
-            &nbsp;&nbsp;Memory: 42.8 MB / 512 MB<br />
-            &nbsp;&nbsp;CPU: 0.12% (16 vCPUs assigned)<br />
+            &nbsp;&nbsp;Memory: 42.8 MB / 512 MB · CPU: 0.12% (16 vCPUs)<br />
             &nbsp;&nbsp;Uptime: 99.999% SLA verified.
           </p>
+        ),
+      },
+      {
+        cmd: "kubectl get nodes",
+        output: () => (
+          <div className="pl-4 text-muted-foreground">
+            <p className="text-foreground/75">NAME &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; STATUS &nbsp; ROLES &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; VERSION</p>
+            <p>prod-node-1 &nbsp; <span className="text-emerald-500">Ready</span> &nbsp;&nbsp; control-plane &nbsp; v1.31.2</p>
+          </div>
         ),
       },
       {
@@ -118,47 +126,53 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         setRenderedHistory([]);
         setCommandIndex(0);
         setDisplayedText("");
-      }, 1500);
+      }, 600);
       return () => clearTimeout(timeout);
     }
 
     const currentCommand = commands[commandIndex];
-    if (currentCommand.cmd === "clear") {
-      const timeout = setTimeout(() => {
-        setRenderedHistory([]);
-        setCommandIndex(commandIndex + 1);
-      }, 3000);
-      return () => clearTimeout(timeout);
-    }
+    const isClear = currentCommand.cmd === "clear";
+    const startDelay = isClear ? 3000 : 0; // Hold full terminal output for 3 seconds before typing `clear`
 
-    let charIndex = 0;
-    const typingSpeed = 80;
+    let typingInterval: ReturnType<typeof setInterval> | undefined;
     let execTimeout: ReturnType<typeof setTimeout> | undefined;
 
-    const typingInterval = setInterval(() => {
-      if (charIndex <= currentCommand.cmd.length) {
-        setDisplayedText(currentCommand.cmd.slice(0, charIndex));
-        charIndex++;
-      } else {
-        clearInterval(typingInterval);
-        execTimeout = setTimeout(() => {
-          setRenderedHistory(prev => [
-            ...prev,
-            <div key={`${commandIndex}-${Date.now()}`} className="mb-2.5 space-y-1 animate-in fade-in duration-300">
-              <p className="flex items-center gap-2">
-                <span className="text-emerald-500">➜</span> <span className="text-primary font-bold">{currentCommand.cmd}</span>
-              </p>
-              {currentCommand.output()}
-            </div>,
-          ]);
-          setDisplayedText("");
-          setCommandIndex(prev => prev + 1);
-        }, 500);
-      }
-    }, typingSpeed);
+    const startTimeout = setTimeout(() => {
+      let charIndex = 0;
+      const typingSpeed = 75;
+
+      typingInterval = setInterval(() => {
+        if (charIndex <= currentCommand.cmd.length) {
+          setDisplayedText(currentCommand.cmd.slice(0, charIndex));
+          charIndex++;
+        } else {
+          if (typingInterval !== undefined) clearInterval(typingInterval);
+          execTimeout = setTimeout(() => {
+            if (isClear) {
+              setRenderedHistory([]);
+              setDisplayedText("");
+              setCommandIndex(0);
+              return;
+            }
+            setRenderedHistory(prev => [
+              ...prev,
+              <div key={`${commandIndex}-${Date.now()}`} className="mb-2 space-y-0.5 animate-in fade-in duration-300">
+                <p className="flex items-center gap-2">
+                  <span className="text-emerald-500">➜</span> <span className="text-primary font-bold">{currentCommand.cmd}</span>
+                </p>
+                {currentCommand.output()}
+              </div>,
+            ]);
+            setDisplayedText("");
+            setCommandIndex(prev => prev + 1);
+          }, isClear ? 450 : 420);
+        }
+      }, typingSpeed);
+    }, startDelay);
 
     return () => {
-      clearInterval(typingInterval);
+      clearTimeout(startTimeout);
+      if (typingInterval !== undefined) clearInterval(typingInterval);
       if (execTimeout !== undefined) clearTimeout(execTimeout);
     };
   }, [commandIndex, profile]);
@@ -169,13 +183,13 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
           {/* LEFT COLUMN: Identity, Headline, Bio, CTAs (height-matched to full Terminal) + Tech Stack */}
           <div className="lg:col-span-6">
-            <div className="flex flex-col justify-between gap-6 lg:h-[480px]">
-              {/* Square Profile Portrait (Left) + Executive Headline (Right, Same Row) */}
+            <div className="flex flex-col justify-between gap-6 text-center sm:text-left lg:h-[520px]">
+              {/* Square Profile Portrait (Centered on mobile, Left on desktop) + Executive Headline */}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col items-start gap-5 sm:flex-row sm:items-start sm:gap-6"
+                className="flex flex-col items-center gap-5 sm:flex-row sm:items-start sm:gap-6"
               >
                 {profile?.avatarUrl && (
                   <div className="relative shrink-0">
@@ -199,7 +213,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[1.1rem] sm:leading-[1.72]"
+                className="mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground sm:mx-0 sm:text-[1.1rem] sm:leading-[1.75]"
               >
                 {profile?.bio}
               </motion.p>
@@ -209,7 +223,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-wrap items-center gap-3"
+                className="flex flex-wrap items-center justify-center gap-3 sm:justify-start"
               >
                 <Button
                   size="lg"
@@ -255,7 +269,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.45, delay: 0.32 }}
-              className="mt-5 flex flex-wrap items-center gap-2"
+              className="mt-5 flex flex-wrap items-center justify-center gap-2 sm:justify-start"
             >
               {TECH_TAGS.map((tag, idx) => (
                 <motion.span
@@ -279,10 +293,10 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
             className="space-y-3.5 lg:col-span-6"
           >
             {/* 1. Interactive Terminal Card (Full Fixed Height — No Scroll, Never Jumps) */}
-            <div className="flex h-[480px] flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-xs shadow-2xl">
+            <div className="flex min-h-[500px] flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-[11.5px] shadow-2xl sm:text-xs lg:h-[520px]">
               {/* Terminal Header */}
               <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/80 px-4 py-3">
-                <div className="flex w-20 items-center gap-2">
+                <div className="flex w-16 items-center gap-2 sm:w-20">
                   <div className="h-3 w-3 rounded-full bg-red-500/80 transition-colors hover:bg-red-500" />
                   <div className="h-3 w-3 rounded-full bg-amber-500/80 transition-colors hover:bg-amber-500" />
                   <div className="h-3 w-3 rounded-full bg-emerald-500/80 transition-colors hover:bg-emerald-500" />
@@ -290,17 +304,17 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 <span className="flex-1 truncate text-center font-medium text-muted-foreground">
                   {getTerminalHandle(profile?.name)}@devops-cluster ~ zsh
                 </span>
-                <div className="w-20" />
+                <div className="w-16 sm:w-20" />
               </div>
 
               {/* Terminal Body */}
-              <div className="flex min-h-0 flex-1 flex-col justify-between p-5 text-foreground/90">
-                <div className="min-h-0 flex-1 overflow-hidden leading-[1.45]">
+              <div className="flex min-h-0 flex-1 flex-col justify-between p-4 text-foreground/90 sm:p-5">
+                <div className="min-h-0 flex-1 overflow-hidden leading-[1.42]">
                   <p className="mb-2.5 text-muted-foreground"># Terminal session initialized. Executing identity sequence...</p>
 
                   {renderedHistory}
 
-                  {commandIndex < 5 && commandIndex !== 4 && (
+                  {commandIndex < 6 && (
                     <p className="flex items-center gap-2">
                       <span className="text-emerald-500">➜</span>
                       <span className="font-bold text-primary">
