@@ -14,18 +14,18 @@ export type RevealVariant =
 function getHiddenState(variant: RevealVariant) {
   switch (variant) {
     case "drop-down":
-      return { opacity: 0, y: -18 };
+      return { opacity: 0, y: -48 };
     case "slide-left":
-      return { opacity: 0, x: -30 };
+      return { opacity: 0, x: -84 };
     case "slide-right":
-      return { opacity: 0, x: 30 };
+      return { opacity: 0, x: 84 };
     case "blur-left":
-      return { opacity: 0, x: -24, filter: "blur(4px)" };
+      return { opacity: 0, x: -72, filter: "blur(8px)" };
     case "scale-up":
-      return { opacity: 0, y: 24, scale: 0.96 };
+      return { opacity: 0, y: 60, scale: 0.9 };
     case "fade-up":
     default:
-      return { opacity: 0, y: 24 };
+      return { opacity: 0, y: 60 };
   }
 }
 
@@ -74,14 +74,14 @@ export function ScrollReveal({
   children,
   variant = "fade-up",
   delay = 0,
-  duration = 0.55,
+  duration = 0.95,
   className,
 }: ScrollRevealProps) {
   return (
     <motion.div
       initial={getHiddenState(variant)}
       whileInView={getVisibleState(variant)}
-      viewport={{ once: true, amount: 0.15 }}
+      viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
       transition={{ duration, delay, ease: MODERN_EASE }}
       className={className}
     >
@@ -99,8 +99,8 @@ interface StaggerContainerProps {
 
 export function StaggerContainer({
   children,
-  stagger = 0.08,
-  delayChildren = 0.05,
+  stagger = 0.14,
+  delayChildren = 0.12,
   className,
 }: StaggerContainerProps) {
   const containerVariants: Variants = {
@@ -118,7 +118,7 @@ export function StaggerContainer({
       variants={containerVariants}
       initial="hidden"
       whileInView="visible"
-      viewport={{ once: true, amount: 0.1 }}
+      viewport={{ once: false, amount: 0.08, margin: "-40px 0px -40px 0px" }}
       className={className}
     >
       {children}
@@ -136,7 +136,7 @@ interface StaggerItemProps {
 export function StaggerItem({
   children,
   variant = "fade-up",
-  duration = 0.5,
+  duration = 0.85,
   className,
 }: StaggerItemProps) {
   const itemVariants: Variants = {

@@ -29,9 +29,13 @@
   --color-ring: var(--ring);
 }
 
-html, body {
-  overflow-x: hidden;
-  max-width: 100vw;
+html {
+  overflow-x: clip;
+}
+
+body {
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 :root {

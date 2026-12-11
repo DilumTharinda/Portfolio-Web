@@ -133,8 +133,8 @@ export function ExperienceSection({
             <motion.div
               initial={{ scaleX: 0, opacity: 0 }}
               whileInView={{ scaleX: 1, opacity: 1 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.75, ease: MODERN_EASE }}
+              viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
+              transition={{ duration: 1.15, ease: MODERN_EASE }}
               className="pointer-events-none absolute left-4 right-4 top-1/2 origin-left -translate-y-1/2"
             >
               <div className="relative h-[2px] w-full overflow-hidden rounded-full bg-border">
@@ -169,10 +169,10 @@ export function ExperienceSection({
                 const card = (
                   <motion.button
                     type="button"
-                    initial={{ opacity: 0, y: placeTop ? -14 : 14 }}
+                    initial={{ opacity: 0, y: placeTop ? -44 : 44 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.35, delay: idx * 0.06 }}
+                    viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
+                    transition={{ duration: 0.85, delay: idx * 0.14, ease: MODERN_EASE }}
                     onClick={() => {
                       setIsPaused(true);
                       setActiveIndex(idx);
@@ -308,10 +308,10 @@ export function ExperienceSection({
               <motion.button
                 key={item.id}
                 type="button"
-                initial={{ opacity: 0, x: -12 }}
+                initial={{ opacity: 0, x: -56 }}
                 whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.35, delay: idx * 0.05 }}
+                viewport={{ once: false, amount: 0.15, margin: "-40px 0px -40px 0px" }}
+                transition={{ duration: 0.85, delay: idx * 0.14, ease: MODERN_EASE }}
                 onClick={() => {
                   setIsPaused(true);
                   setActiveIndex(idx);
