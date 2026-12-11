@@ -142,9 +142,9 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           : "border-border/40 bg-background/60 py-3.5 backdrop-blur-md"
       }`}
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         {/* Left: Clean Brand Title + Status Dot + Subtitle */}
-        <a href="/" className="group flex min-w-0 flex-col">
+        <a href="/" className="group flex min-w-0 shrink-0 flex-col">
           <div className="flex items-center gap-2">
             <span
               className={`truncate text-base font-bold tracking-tight text-foreground sm:text-[17px] ${
@@ -159,7 +159,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
             />
           </div>
           <span
-            className={`max-w-[200px] truncate font-mono text-xs text-muted-foreground sm:max-w-[260px] ${
+            className={`max-w-[155px] truncate font-mono text-xs text-muted-foreground sm:max-w-[200px] lg:max-w-[240px] ${
               isLoading ? "opacity-0" : "opacity-100 transition-opacity"
             }`}
           >
@@ -170,7 +170,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
         {/* Center: Clean Horizontal Navigation Links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex lg:gap-8 lg:text-[15px]"
+          className="hidden items-center gap-4 text-[13px] font-medium text-muted-foreground md:flex lg:gap-6 lg:text-sm xl:gap-8 xl:text-[15px]"
         >
           {NAV_LINKS.map(link => {
             const isActive = activeSection === link.href;
@@ -189,13 +189,13 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
         </nav>
 
         {/* Right: SYS_OK + Social Icons + Theme Toggle + Mobile Menu */}
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-          <span className="hidden font-mono text-xs tracking-wider text-muted-foreground/85 lg:inline-block">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
+          <span className="hidden font-mono text-xs tracking-wider text-muted-foreground/85 xl:inline-block">
             SYS_OK
           </span>
 
           {socialLinks.length > 0 && (
-            <div className="hidden items-center gap-1.5 lg:flex">
+            <div className="hidden items-center gap-0.5 md:flex lg:gap-1.5">
               {socialLinks.map(social => (
                 <a
                   key={social.key}

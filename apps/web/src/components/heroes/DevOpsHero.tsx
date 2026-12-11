@@ -153,18 +153,18 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
   }, [commandIndex, profile]);
 
   return (
-    <section className="relative overflow-hidden pb-10 pt-24 md:pb-12 md:pt-28">
+    <section className="relative overflow-x-clip pb-10 pt-24 md:pb-12 md:pt-26 lg:pt-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* LEFT COLUMN: Identity, Headline, Bio, CTAs (height-matched to full Terminal) + Tech Stack */}
-          <div className="lg:col-span-6">
-            <div className="flex flex-col justify-between gap-6 text-center sm:text-left lg:h-[520px]">
+        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-8 xl:gap-12">
+          {/* LEFT COLUMN: Identity, Headline, Bio, CTAs (height-matched to full Terminal) */}
+          <div className="flex lg:col-span-6">
+            <div className="flex w-full flex-col justify-between gap-6 text-center sm:text-left lg:min-h-[520px]">
               {/* Square Profile Portrait (Centered on mobile, Left on desktop) + Executive Headline */}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col items-center gap-5 sm:flex-row sm:items-start sm:gap-6"
+                className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-5 lg:items-start xl:gap-6"
               >
                 {profile?.avatarUrl && (
                   <div className="relative shrink-0">
@@ -173,12 +173,12 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                       alt={profile.name || "Portfolio owner"}
                       fetchPriority="high"
                       decoding="async"
-                      className="h-44 w-44 rounded-2xl border-2 border-border bg-white object-cover shadow-xl sm:h-48 sm:w-48 lg:h-52 lg:w-52"
+                      className="h-40 w-40 rounded-2xl border-2 border-border bg-white object-cover shadow-xl sm:h-44 sm:w-44 lg:h-36 lg:w-36 xl:h-48 xl:w-48"
                     />
                   </div>
                 )}
 
-                <h1 className="min-w-0 flex-1 text-3xl font-bold leading-[1.1] tracking-tight text-foreground sm:text-4xl xl:text-[2.85rem]">
+                <h1 className="min-w-0 flex-1 text-2xl font-bold leading-[1.12] tracking-tight text-foreground sm:text-3xl md:text-4xl lg:text-[1.85rem] xl:text-[2.45rem] 2xl:text-[2.75rem]">
                   {profile?.title || "DevOps Engineer & Full-Stack Developer"}
                 </h1>
               </motion.div>
@@ -188,7 +188,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground sm:mx-0 sm:text-[1.1rem] sm:leading-[1.75]"
+                className="mx-auto max-w-2xl text-[15px] leading-relaxed text-muted-foreground sm:mx-0 sm:max-w-none sm:text-base sm:leading-[1.72] lg:text-[15px] lg:leading-[1.68] xl:text-[1.06rem] xl:leading-[1.72]"
               >
                 {profile?.bio}
               </motion.p>
@@ -245,10 +245,10 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-6"
+            className="flex lg:col-span-6"
           >
-            {/* 1. Interactive Terminal Card (Full Fixed Height — No Scroll, Never Jumps) */}
-            <div className="flex min-h-[500px] flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-[11.5px] shadow-2xl sm:text-xs lg:h-[520px]">
+            {/* 1. Interactive Terminal Card (Full Height — Matches Left Column, No Scroll) */}
+            <div className="flex min-h-[480px] w-full flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-[11.5px] shadow-2xl sm:text-xs lg:min-h-[520px]">
               {/* Terminal Header */}
               <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/80 px-4 py-3">
                 <div className="flex w-16 items-center gap-2 sm:w-20">
