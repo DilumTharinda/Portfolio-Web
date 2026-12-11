@@ -6,13 +6,6 @@ import { Menu, X } from "lucide-react";
 import { ThemePillSwitch } from "./ThemePillSwitch";
 import type { Profile } from "@/types/profile";
 
-function getInitials(name?: string | null) {
-  if (!name?.trim()) return "PO";
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 function GitHubIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -66,14 +59,18 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
   const safeLinkedin = getSafeHref(typedProfile?.linkedinUrl);
   const safeYoutube = getSafeHref(typedProfile?.twitterUrl);
 
+  const shortSubtitle = typedProfile?.title
+    ? typedProfile.title.split("|")[0]?.trim() || typedProfile.title
+    : "DevOps & Full-Stack";
+
   const socialLinks = [
     safeGithub
       ? {
           key: "github",
           label: "GitHub",
           href: safeGithub,
-          icon: <GitHubIcon className="h-4 w-4" />,
-          colorClass: "text-zinc-900 dark:text-zinc-100 hover:border-zinc-400 dark:hover:border-zinc-500",
+          icon: <GitHubIcon className="h-[17px] w-[17px]" />,
+          hoverClass: "hover:text-foreground",
         }
       : null,
     safeLinkedin
@@ -81,8 +78,8 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           key: "linkedin",
           label: "LinkedIn",
           href: safeLinkedin,
-          icon: <LinkedInIcon className="h-4 w-4" />,
-          colorClass: "text-[#0A66C2] hover:border-[#0A66C2]/50",
+          icon: <LinkedInIcon className="h-[16px] w-[16px]" />,
+          hoverClass: "hover:text-[#0A66C2]",
         }
       : null,
     safeYoutube
@@ -90,15 +87,15 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
           key: "youtube",
           label: "YouTube",
           href: safeYoutube,
-          icon: <YouTubeIcon className="h-4 w-4" />,
-          colorClass: "text-[#FF0000] hover:border-[#FF0000]/50",
+          icon: <YouTubeIcon className="h-[18px] w-[18px]" />,
+          hoverClass: "hover:text-[#FF0000]",
         }
       : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
 
   useEffect(() => {
     const handleScroll = () => {
-      const next = window.scrollY > 20;
+      const next = window.scrollY > 12;
       setScrolled(prev => (prev === next ? prev : next));
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
@@ -116,69 +113,61 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
 
   return (
     <header
-      className={`fixed left-0 right-0 top-0 z-50 transition-all duration-300 ${
+      className={`fixed left-0 right-0 top-0 z-50 border-b transition-all duration-300 ${
         scrolled || mobileMenuOpen
-          ? "border-b border-border/80 bg-background/90 py-2.5 shadow-sm backdrop-blur-xl"
-          : "bg-transparent py-4"
+          ? "border-border/80 bg-background/90 py-3 shadow-sm backdrop-blur-xl"
+          : "border-border/40 bg-background/60 py-3.5 backdrop-blur-md"
       }`}
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-        {/* Brand / Profile Avatar & Name */}
-        <a href="/" className="group flex min-w-0 items-center gap-2.5 sm:gap-3">
-          {!isLoading &&
-            (typedProfile?.avatarUrl ? (
-              <img
-                src={typedProfile.avatarUrl}
-                alt={typedProfile.name || "Portfolio owner"}
-                width={38}
-                height={38}
-                decoding="async"
-                className="h-9 w-9 shrink-0 rounded-full border border-border object-cover shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10"
-              />
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10 sm:text-sm">
-                {getInitials(typedProfile?.name)}
-              </div>
-            ))}
-          <div className="flex min-w-0 flex-col">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Left: Clean Brand Title + Status Dot + Subtitle */}
+        <a href="/" className="group flex min-w-0 flex-col">
+          <div className="flex items-center gap-1.5">
             <span
-              className={`truncate font-serif text-base font-bold leading-tight tracking-tight sm:text-lg ${
+              className={`truncate text-sm font-semibold tracking-tight text-foreground sm:text-[15px] ${
                 isLoading ? "opacity-0" : "opacity-100 transition-opacity"
               }`}
             >
               {typedProfile?.name || "Portfolio"}
             </span>
             <span
-              className={`hidden max-w-[180px] truncate font-mono text-[11px] tracking-wider text-muted-foreground sm:block lg:max-w-[240px] ${
-                isLoading ? "opacity-0" : "opacity-100 transition-opacity"
-              }`}
-            >
-              {typedProfile?.title || "Software Engineer"}
-            </span>
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse"
+            />
           </div>
+          <span
+            className={`max-w-[180px] truncate font-mono text-[11px] text-muted-foreground sm:max-w-[220px] ${
+              isLoading ? "opacity-0" : "opacity-100 transition-opacity"
+            }`}
+          >
+            {shortSubtitle}
+          </span>
         </a>
 
-        {/* Desktop Centered Pill Navigation */}
+        {/* Center: Clean Horizontal Navigation Links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-1 rounded-full border border-border/70 bg-card/70 px-1.5 py-1 text-xs font-medium text-muted-foreground shadow-xs backdrop-blur-md md:flex lg:text-[13px]"
+          className="hidden items-center gap-7 text-[13px] font-medium text-muted-foreground md:flex"
         >
           {NAV_LINKS.map(link => (
             <a
               key={link.href}
               href={link.href}
-              className="rounded-full px-3 py-1.5 transition-colors hover:bg-muted/80 hover:text-foreground"
+              className="transition-colors hover:text-foreground"
             >
               {link.label}
             </a>
           ))}
         </nav>
 
-        {/* Right Side Actions */}
-        <div className="flex shrink-0 items-center gap-2">
-          {/* Desktop Social Icon Buttons */}
+        {/* Right: SYS_OK + Social Icons + Theme Toggle + Mobile Menu */}
+        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+          <span className="hidden font-mono text-[11px] tracking-wider text-muted-foreground/80 lg:inline-block">
+            SYS_OK
+          </span>
+
           {socialLinks.length > 0 && (
-            <div className="hidden items-center gap-1.5 lg:flex">
+            <div className="hidden items-center gap-1 lg:flex">
               {socialLinks.map(social => (
                 <a
                   key={social.key}
@@ -187,22 +176,20 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
                   rel="noopener noreferrer"
                   aria-label={social.label}
                   title={social.label}
-                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/70 bg-card/80 transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted ${social.colorClass}`}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted/70 ${social.hoverClass}`}
                 >
                   {social.icon}
                 </a>
               ))}
-              <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
             </div>
           )}
 
-          {/* Theme Toggle */}
           <ThemePillSwitch theme={theme} onToggle={toggleTheme} />
 
           {/* Mobile Menu Trigger */}
           <button
             type="button"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/80 bg-card/80 text-foreground transition-colors hover:bg-muted md:hidden"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/80 bg-card/80 text-foreground transition-colors hover:bg-muted md:hidden"
             aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(prev => !prev)}
@@ -212,7 +199,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
         </div>
       </div>
 
-      {/* Mobile Menu Dropdown */}
+      {/* Mobile Dropdown Menu with Navigation & Social Links */}
       {mobileMenuOpen && (
         <nav
           aria-label="Mobile navigation"
@@ -233,9 +220,15 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
 
           {socialLinks.length > 0 && (
             <div className="mt-4 border-t border-border/80 pt-3.5">
-              <p className="mb-2.5 px-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                Connect
-              </p>
+              <div className="mb-2.5 flex items-center justify-between px-1">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  Connect
+                </p>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-emerald-500">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  SYS_OK
+                </span>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {socialLinks.map(social => (
                   <a
@@ -244,7 +237,7 @@ export function Navbar({ profile: propProfile, isLoading: propLoading }: NavbarP
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`inline-flex flex-1 min-w-[96px] items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium shadow-xs transition-colors hover:bg-muted ${social.colorClass}`}
+                    className={`inline-flex min-w-[96px] flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:bg-muted ${social.hoverClass}`}
                   >
                     {social.icon}
                     <span className="text-foreground">{social.label}</span>
