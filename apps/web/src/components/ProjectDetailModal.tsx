@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion } from "framer-motion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,10 +47,23 @@ export function ProjectDetailModal({ project, isOpen, onClose }: ProjectDetailMo
     <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 text-foreground sm:h-[92vh] sm:max-h-[92vh] sm:w-[95vw] sm:max-w-6xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+        className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-transparent p-0 text-foreground shadow-none sm:h-[92vh] sm:max-h-[92vh] sm:w-[95vw] sm:max-w-6xl sm:rounded-2xl"
       >
+        <motion.div
+          initial={{ opacity: 0, y: 24, scale: 0.965 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+          className="flex h-full w-full flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+        >
         {/* Sticky Top Header Bar */}
-        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left backdrop-blur-md sm:px-6 sm:py-4">
+        <DialogHeader className="relative flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left backdrop-blur-md sm:px-6 sm:py-4">
+          <motion.div
+            aria-hidden="true"
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-x-0 top-0 h-[2px] origin-left bg-gradient-to-r from-emerald-500/80 via-emerald-400 to-transparent"
+          />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Badge
               variant="outline"
@@ -217,6 +231,7 @@ export function ProjectDetailModal({ project, isOpen, onClose }: ProjectDetailMo
             </div>
           </div>
         </div>
+        </motion.div>
       </DialogContent>
     </Dialog>
   );

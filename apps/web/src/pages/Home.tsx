@@ -67,6 +67,26 @@ function HeroSkeleton() {
   );
 }
 
+function ModalOpeningFallback() {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-background sm:h-[92vh] sm:w-[95vw] sm:max-w-6xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl">
+        <div className="admin-loading-rail" />
+        <div className="space-y-5 p-6 sm:p-8">
+          <div className="admin-shimmer h-6 w-32 rounded-full" />
+          <div className="admin-shimmer h-10 w-2/3 rounded-xl" />
+          <div className="admin-shimmer h-56 w-full rounded-xl" />
+          <div className="space-y-2.5">
+            <div className="admin-shimmer h-4 w-full rounded" />
+            <div className="admin-shimmer h-4 w-5/6 rounded" />
+            <div className="admin-shimmer h-4 w-4/6 rounded" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const lastTrackedLocation = useRef<string | null>(null);
   const recordTrafficVisit = trpc.portfolio.recordTrafficVisit.useMutation({
@@ -270,9 +290,9 @@ export default function Home() {
       <ContactSection profile={typedProfile} />
       <PortfolioFooter profile={typedProfile} />
 
-      {/* Modals (lazy-loaded on demand) */}
+      {/* Modals (lazy-loaded on demand with animated opening fallback) */}
       {activeProject && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalOpeningFallback />}>
           <ProjectDetailModal
             project={activeProject}
             isOpen={true}
@@ -285,7 +305,7 @@ export default function Home() {
       )}
 
       {activeBlogPost && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalOpeningFallback />}>
           <BlogPostModal
             key={activeBlogPost.id}
             post={activeBlogPost}

@@ -130,7 +130,7 @@ export function CertificatesSection({
             <p className="text-sm text-muted-foreground">No certificates available in this category yet.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="portfolio-depth-grid grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {filteredCertificates.map(c => {
               const safeBadgeUrl = getSafeHref(c.badgeUrl);
               const safeVerifyUrl = getSafeHref(c.verificationUrl);
@@ -156,9 +156,9 @@ export function CertificatesSection({
                       openPreview();
                     }
                   }}
-                  className={`group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-300 ${
+                  className={`portfolio-depth-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm ${
                     safeBadgeUrl
-                      ? "cursor-pointer hover:border-foreground/30 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       : ""
                   }`}
                 >
@@ -248,9 +248,22 @@ export function CertificatesSection({
       >
         <DialogContent
           showCloseButton={false}
-          className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 text-foreground sm:h-[92vh] sm:max-h-[92vh] sm:w-[94vw] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+          className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-transparent p-0 text-foreground shadow-none sm:h-[92vh] sm:max-h-[92vh] sm:w-[94vw] sm:max-w-5xl sm:rounded-2xl"
         >
-          <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left sm:px-6 sm:py-4">
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.965 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+            className="flex h-full w-full flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+          >
+          <DialogHeader className="relative flex shrink-0 flex-row items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-3.5 text-left sm:px-6 sm:py-4">
+            <motion.div
+              aria-hidden="true"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-x-0 top-0 h-[2px] origin-left bg-gradient-to-r from-emerald-500/80 via-emerald-400 to-transparent"
+            />
             <div className="min-w-0">
               <DialogTitle className="truncate text-lg font-bold tracking-tight text-foreground sm:text-xl">
                 {previewCert?.title}
@@ -342,6 +355,7 @@ export function CertificatesSection({
               )}
             </div>
           )}
+          </motion.div>
         </DialogContent>
       </Dialog>
     </motion.section>
