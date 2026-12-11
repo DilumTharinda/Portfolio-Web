@@ -127,7 +127,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
       const timeout = setTimeout(() => {
         setRenderedHistory([]);
         setCommandIndex(commandIndex + 1);
-      }, 2000);
+      }, 3000);
       return () => clearTimeout(timeout);
     }
 
@@ -144,7 +144,7 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         execTimeout = setTimeout(() => {
           setRenderedHistory(prev => [
             ...prev,
-            <div key={`${commandIndex}-${Date.now()}`} className="space-y-2 mb-4 animate-in fade-in duration-300">
+            <div key={`${commandIndex}-${Date.now()}`} className="mb-2.5 space-y-1 animate-in fade-in duration-300">
               <p className="flex items-center gap-2">
                 <span className="text-emerald-500">➜</span> <span className="text-primary font-bold">{currentCommand.cmd}</span>
               </p>
@@ -166,100 +166,96 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
   return (
     <section className="relative overflow-hidden pb-20 pt-28 md:pb-28 md:pt-36">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* LEFT COLUMN: Identity, Headline, Bio, CTAs, Tech Stack */}
-          <div className="space-y-6 lg:col-span-6">
-            {/* Centered Large Profile Portrait */}
-            {profile?.avatarUrl && (
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
+          {/* LEFT COLUMN: Identity, Headline, Bio, CTAs (height-matched to full Terminal) + Tech Stack */}
+          <div className="lg:col-span-6">
+            <div className="flex flex-col justify-between gap-6 lg:h-[480px]">
+              {/* Square Profile Portrait (Left) + Executive Headline (Right, Same Row) */}
               <motion.div
-                initial={{ opacity: 0, scale: 0.94, y: 14 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="flex justify-center"
+                className="flex flex-col items-start gap-5 sm:flex-row sm:items-start sm:gap-6"
               >
-                <div className="relative shrink-0">
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.name || "Portfolio owner"}
-                    fetchPriority="high"
-                    decoding="async"
-                    className="h-36 w-36 rounded-full border-4 border-border bg-card object-cover shadow-2xl sm:h-44 sm:w-44 md:h-48 md:w-48"
-                  />
-                </div>
+                {profile?.avatarUrl && (
+                  <div className="relative shrink-0">
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.name || "Portfolio owner"}
+                      fetchPriority="high"
+                      decoding="async"
+                      className="h-44 w-44 rounded-2xl border-2 border-border bg-white object-cover shadow-xl sm:h-48 sm:w-48 lg:h-52 lg:w-52"
+                    />
+                  </div>
+                )}
+
+                <h1 className="min-w-0 flex-1 text-3xl font-bold leading-[1.1] tracking-tight text-foreground sm:text-4xl xl:text-[2.85rem]">
+                  {profile?.title || "DevOps Engineer & Full-Stack Developer"}
+                </h1>
               </motion.div>
-            )}
 
-            {/* Bold Executive Headline */}
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="text-3xl font-bold leading-[1.1] tracking-tight text-foreground sm:text-5xl lg:text-[3.15rem]"
-            >
-              {profile?.title || "DevOps Engineer & Full-Stack Developer"}
-            </motion.h1>
-
-            {/* Bio */}
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]"
-            >
-              {profile?.bio}
-            </motion.p>
-
-            {/* Primary & Secondary Action Buttons */}
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-wrap items-center gap-3 pt-1"
-            >
-              <Button
-                size="lg"
-                asChild
-                className="h-11 gap-2 rounded-lg bg-zinc-950 px-5 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+              {/* Bio */}
+              <motion.p
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[1.1rem] sm:leading-[1.72]"
               >
-                <a href="#projects">
-                  <span>Explore Projects</span>
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-              </Button>
+                {profile?.bio}
+              </motion.p>
 
-              {safeCvUrl ? (
+              {/* Primary & Secondary Action Buttons (bottom aligned with Terminal bottom edge) */}
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-wrap items-center gap-3"
+              >
                 <Button
                   size="lg"
-                  variant="outline"
                   asChild
-                  className="h-11 gap-2 rounded-lg border-zinc-300 bg-card/80 px-5 text-sm font-medium text-foreground transition-all hover:-translate-y-0.5 hover:bg-muted dark:border-zinc-800 dark:bg-zinc-900/70"
+                  className="h-11 gap-2 rounded-lg bg-zinc-950 px-5 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
                 >
-                  <a href={safeCvUrl} target="_blank" rel="noopener noreferrer">
-                    <Download className="h-4 w-4" />
-                    <span>Download CV</span>
+                  <a href="#projects">
+                    <span>Explore Projects</span>
+                    <ArrowRight className="h-4 w-4" />
                   </a>
                 </Button>
-              ) : (
-                <Button
-                  size="lg"
-                  variant="outline"
-                  asChild
-                  className="h-11 gap-2 rounded-lg border-zinc-300 bg-card/80 px-5 text-sm font-medium text-foreground transition-all hover:-translate-y-0.5 hover:bg-muted dark:border-zinc-800 dark:bg-zinc-900/70"
-                >
-                  <a href="#contact">
-                    <Mail className="h-4 w-4" />
-                    <span>Contact Me</span>
-                  </a>
-                </Button>
-              )}
-            </motion.div>
+
+                {safeCvUrl ? (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    asChild
+                    className="h-11 gap-2 rounded-lg border-zinc-300 bg-card/80 px-5 text-sm font-medium text-foreground transition-all hover:-translate-y-0.5 hover:bg-muted dark:border-zinc-800 dark:bg-zinc-900/70"
+                  >
+                    <a href={safeCvUrl} target="_blank" rel="noopener noreferrer">
+                      <Download className="h-4 w-4" />
+                      <span>Download CV</span>
+                    </a>
+                  </Button>
+                ) : (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    asChild
+                    className="h-11 gap-2 rounded-lg border-zinc-300 bg-card/80 px-5 text-sm font-medium text-foreground transition-all hover:-translate-y-0.5 hover:bg-muted dark:border-zinc-800 dark:bg-zinc-900/70"
+                  >
+                    <a href="#contact">
+                      <Mail className="h-4 w-4" />
+                      <span>Contact Me</span>
+                    </a>
+                  </Button>
+                )}
+              </motion.div>
+            </div>
 
             {/* Compact Tech Chips */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.45, delay: 0.32 }}
-              className="flex flex-wrap items-center gap-2 pt-1"
+              className="mt-5 flex flex-wrap items-center gap-2"
             >
               {TECH_TAGS.map((tag, idx) => (
                 <motion.span
@@ -282,45 +278,45 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
             transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-3.5 lg:col-span-6"
           >
-            {/* 1. Interactive Terminal Card (Previous UI) */}
-            <div className="rounded-xl border border-border bg-card shadow-2xl overflow-hidden font-mono text-xs">
+            {/* 1. Interactive Terminal Card (Full Fixed Height — No Scroll, Never Jumps) */}
+            <div className="flex h-[480px] flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-xs shadow-2xl">
               {/* Terminal Header */}
-              <div className="bg-muted/80 px-4 py-3 border-b border-border flex items-center justify-between">
-                <div className="flex items-center gap-2 w-20">
-                  <div className="w-3 h-3 rounded-full bg-red-500/80 hover:bg-red-500 transition-colors" />
-                  <div className="w-3 h-3 rounded-full bg-amber-500/80 hover:bg-amber-500 transition-colors" />
-                  <div className="w-3 h-3 rounded-full bg-emerald-500/80 hover:bg-emerald-500 transition-colors" />
+              <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/80 px-4 py-3">
+                <div className="flex w-20 items-center gap-2">
+                  <div className="h-3 w-3 rounded-full bg-red-500/80 transition-colors hover:bg-red-500" />
+                  <div className="h-3 w-3 rounded-full bg-amber-500/80 transition-colors hover:bg-amber-500" />
+                  <div className="h-3 w-3 rounded-full bg-emerald-500/80 transition-colors hover:bg-emerald-500" />
                 </div>
-                <span className="text-muted-foreground flex-1 text-center font-medium truncate">
+                <span className="flex-1 truncate text-center font-medium text-muted-foreground">
                   {getTerminalHandle(profile?.name)}@devops-cluster ~ zsh
                 </span>
                 <div className="w-20" />
               </div>
 
               {/* Terminal Body */}
-              <div className="p-6 min-h-[380px] text-foreground/90 flex flex-col justify-between">
-                <div>
-                  <p className="text-muted-foreground mb-4"># Terminal session initialized. Executing identity sequence...</p>
+              <div className="flex min-h-0 flex-1 flex-col justify-between p-5 text-foreground/90">
+                <div className="min-h-0 flex-1 overflow-hidden leading-[1.45]">
+                  <p className="mb-2.5 text-muted-foreground"># Terminal session initialized. Executing identity sequence...</p>
 
                   {renderedHistory}
 
                   {commandIndex < 5 && commandIndex !== 4 && (
                     <p className="flex items-center gap-2">
                       <span className="text-emerald-500">➜</span>
-                      <span className="text-primary font-bold">
+                      <span className="font-bold text-primary">
                         {displayedText}
-                        <span className="animate-pulse bg-primary w-2 h-4 inline-block ml-1 align-middle" />
+                        <span className="ml-1 inline-block h-4 w-2 align-middle bg-primary animate-pulse" />
                       </span>
                     </p>
                   )}
                 </div>
 
-                <div className="pt-4 mt-8 border-t border-border/60 flex items-center justify-between text-muted-foreground text-[11px] shrink-0">
+                <div className="mt-3 flex shrink-0 items-center justify-between border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1.5">
-                    <Terminal className="w-3.5 h-3.5 text-emerald-500" /> Zsh Terminal Mode
+                    <Terminal className="h-3.5 w-3.5 text-emerald-500" /> Zsh Terminal Mode
                   </span>
-                  <span className="font-mono text-emerald-500 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" /> LIVE
+                  <span className="flex items-center gap-1 font-mono text-emerald-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> LIVE
                   </span>
                 </div>
               </div>
