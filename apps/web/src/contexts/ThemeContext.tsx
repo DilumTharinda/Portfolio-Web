@@ -41,22 +41,12 @@ export function ThemeProvider({
   const [location] = useLocation();
   const inAdmin = isAdminPath(location);
 
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (switchable && typeof window !== "undefined" && isAdminPath(window.location.pathname)) {
-      return readAdminStoredTheme(defaultTheme);
-    }
-    return defaultTheme;
-  });
+  const [adminTheme, setAdminTheme] = useState<Theme>(() =>
+    switchable && typeof window !== "undefined" ? readAdminStoredTheme(defaultTheme) : defaultTheme
+  );
+  const [publicTheme, setPublicTheme] = useState<Theme>(defaultTheme);
 
-  // Switch between remembered Admin Panel theme (in /admin) and default dark mode (public/login pages)
-  useEffect(() => {
-    if (!switchable) return;
-    if (inAdmin) {
-      setTheme(readAdminStoredTheme(defaultTheme));
-    } else {
-      setTheme(defaultTheme);
-    }
-  }, [inAdmin, defaultTheme, switchable]);
+  const theme: Theme = switchable ? (inAdmin ? adminTheme : publicTheme) : defaultTheme;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -69,17 +59,19 @@ export function ThemeProvider({
 
   const toggleTheme = switchable
     ? () => {
-        setTheme(prev => {
-          const next: Theme = prev === "light" ? "dark" : "light";
-          if (inAdmin) {
+        if (inAdmin) {
+          setAdminTheme(prev => {
+            const next: Theme = prev === "light" ? "dark" : "light";
             try {
               window.localStorage.setItem(ADMIN_THEME_STORAGE_KEY, next);
             } catch {
               // ignore storage errors
             }
-          }
-          return next;
-        });
+            return next;
+          });
+        } else {
+          setPublicTheme(prev => (prev === "light" ? "dark" : "light"));
+        }
       }
     : undefined;
 

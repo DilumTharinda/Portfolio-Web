@@ -111,6 +111,10 @@ export default function Home() {
   const recordTrafficVisit = trpc.portfolio.recordTrafficVisit.useMutation({
     onError: error => console.warn("[Analytics] Could not record portfolio visit:", error.message),
   });
+  const recordTrafficVisitRef = useRef(recordTrafficVisit.mutate);
+  useEffect(() => {
+    recordTrafficVisitRef.current = recordTrafficVisit.mutate;
+  }, [recordTrafficVisit.mutate]);
   const recordContentOpen = trpc.portfolio.recordContentOpen.useMutation({
     onError: () => {},
   });
@@ -139,7 +143,7 @@ export default function Home() {
       }
 
       const campaign = new URLSearchParams(window.location.search);
-      recordTrafficVisit.mutate({
+      recordTrafficVisitRef.current({
         requestKey: window.crypto.randomUUID(),
         landingPage,
         referrerHost,
@@ -152,7 +156,7 @@ export default function Home() {
     trackLocation();
     window.addEventListener("hashchange", trackLocation);
     return () => window.removeEventListener("hashchange", trackLocation);
-  }, [recordTrafficVisit.mutate]);
+  }, []);
 
   // Data queries
   const { data: profile, isLoading: profileLoading } = trpc.portfolio.getProfile.useQuery();
@@ -310,10 +314,18 @@ export default function Home() {
         </Suspense>
       )}
 
+      {/* Skip to main content link for keyboard accessibility */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-lg focus:bg-foreground focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-background focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Navbar */}
       <Navbar profile={typedProfile} isLoading={profileLoading} />
 
-      <div className="relative z-10">
+      <main id="main-content" className="relative z-10">
         {/* --- HERO SECTION BASED ON ACTIVE THEME --- */}
         {profileLoading ? (
           <HeroSkeleton />
@@ -350,7 +362,7 @@ export default function Home() {
         />
         <ContactSection profile={typedProfile} />
         <PortfolioFooter profile={typedProfile} />
-      </div>
+      </main>
 
       {/* Modals (lazy-loaded on demand with animated opening fallback) */}
       {activeProject && (

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { users, userSessions, type User } from "../../../drizzle/schema";
 import { getSessionCookieOptions } from "../middleware/cookies";
 import { adminProcedure, publicProcedure, router } from "../middleware/auth";
-import { assertRateLimit, resetRateLimit } from "../middleware/security";
+import { assertDbRateLimit, resetDbRateLimit } from "../middleware/security";
 import { getDb } from "../models/db";
 import { getPortfolioEmailConfig, sendLoginOtpEmail } from "../services/email";
 import { createNotification } from "../services/notifications";
@@ -157,7 +157,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, LOGIN_LIMIT.name, LOGIN_LIMIT.max, LOGIN_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, LOGIN_LIMIT.name, LOGIN_LIMIT.max, LOGIN_LIMIT.windowMs);
       const db = await getDb();
       const normalizedEmail = input.email.toLowerCase();
       const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
@@ -222,7 +222,7 @@ export const authRouter = router({
         });
       }
 
-      resetRateLimit(ctx.req, LOGIN_LIMIT.name);
+      await resetDbRateLimit(ctx.req, LOGIN_LIMIT.name);
 
       const emailConfigured = getPortfolioEmailConfig().configured;
       const isTrusted = await verifyTrustedDeviceCookie(ctx.req, admin.openId, admin.tokenVersion ?? 0);
@@ -310,7 +310,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, OTP_VERIFY_LIMIT.name, OTP_VERIFY_LIMIT.max, OTP_VERIFY_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, OTP_VERIFY_LIMIT.name, OTP_VERIFY_LIMIT.max, OTP_VERIFY_LIMIT.windowMs);
       const db = await getDb();
 
       const [admin] = await db
@@ -356,7 +356,7 @@ export const authRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid verification code." });
       }
 
-      resetRateLimit(ctx.req, OTP_VERIFY_LIMIT.name);
+      await resetDbRateLimit(ctx.req, OTP_VERIFY_LIMIT.name);
       const nowIso = new Date().toISOString();
       const [updatedAdmin] = await db
         .update(users)
@@ -406,7 +406,7 @@ export const authRouter = router({
   resendLoginOtp: publicProcedure
     .input(z.object({ challengeId: z.string().min(8).max(64) }))
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
       const db = await getDb();
 
       const [admin] = await db
@@ -425,13 +425,18 @@ export const authRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Verification session expired. Please sign in again." });
       }
 
+      if ((admin.pendingOtpAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many invalid attempts. Please sign in again." });
+      }
+
       const otpDestination = (admin.otpEmail?.trim() || admin.email || "").trim();
       if (!otpDestination) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Could not resend verification code." });
       }
 
+      const nextChallengeId = crypto.randomUUID();
       const code = generateOtpCode();
-      const otpHash = hashOtpCode(code, input.challengeId);
+      const otpHash = hashOtpCode(code, nextChallengeId);
       const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
 
       await db
@@ -439,7 +444,7 @@ export const authRouter = router({
         .set({
           pendingOtpHash: otpHash,
           pendingOtpExpiresAt: expiresAt,
-          pendingOtpAttempts: 0,
+          pendingOtpChallengeId: nextChallengeId,
           updatedAt: new Date().toISOString(),
         })
         .where(eq(users.id, admin.id));
@@ -467,6 +472,7 @@ export const authRouter = router({
 
       return {
         success: true,
+        challengeId: nextChallengeId,
         maskedEmail: maskEmailAddress(otpDestination),
       };
     }),
@@ -474,7 +480,7 @@ export const authRouter = router({
   requestPasswordReset: publicProcedure
     .input(z.object({ email: z.string().trim().email("Enter a valid email address").max(320) }))
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, RESET_LIMIT.name, RESET_LIMIT.max, RESET_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, RESET_LIMIT.name, RESET_LIMIT.max, RESET_LIMIT.windowMs);
       const db = await getDb();
       const normalizedEmail = input.email.toLowerCase();
 
@@ -534,7 +540,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, RESET_LIMIT.name, RESET_LIMIT.max, RESET_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, RESET_LIMIT.name, RESET_LIMIT.max, RESET_LIMIT.windowMs);
       const db = await getDb();
       const normalizedEmail = input.email.toLowerCase();
       const challengeId = `reset:${normalizedEmail}`;
@@ -664,7 +670,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
       const db = await getDb();
       const user = ctx.user!;
 
@@ -843,7 +849,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
+      await assertDbRateLimit(ctx.req, OTP_RESEND_LIMIT.name, OTP_RESEND_LIMIT.max, OTP_RESEND_LIMIT.windowMs);
       const db = await getDb();
       const user = ctx.user!;
 

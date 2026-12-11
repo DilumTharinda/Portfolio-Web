@@ -40,9 +40,11 @@ const auditMiddleware = t.middleware(async opts => {
   return result;
 });
 
-const cacheInvalidation = t.middleware(async ({ type, next }) => {
+const cacheInvalidation = t.middleware(async ({ ctx, type, next }) => {
   const result = await next();
-  if (type === "mutation" && result.ok) clearPublicCache();
+  if (type === "mutation" && result.ok && ctx.user?.role === "admin") {
+    clearPublicCache();
+  }
   return result;
 });
 

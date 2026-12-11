@@ -713,7 +713,7 @@ export function ProjectsTab({
           </div>
 
           {/* 2-COLUMN SPLIT LAYOUT (Recent Projects List + Featured Project Preview) */}
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
             {/* LEFT: Projects List Panel */}
             <section className="backup-panel xl:col-span-7 2xl:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--backup-line)] px-4 py-3.5">

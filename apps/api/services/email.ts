@@ -3,6 +3,7 @@ import dns from "node:dns";
 import nodemailer, { type Transporter } from "nodemailer";
 import type { ContactMessageAttachment } from "../../../drizzle/schema";
 import { resolveMediaDownloadUrl } from "./cloudinary";
+import { sanitizeEmailAttachmentUrl } from "../middleware/security";
 
 // Prefer IPv4 to avoid 5-10s IPv6 connection fallback stalls on Linux/ISP networks
 try {
@@ -452,11 +453,19 @@ export async function sendPortfolioReplyEmail(params: {
     </div>
   `;
 
-  const mailAttachments = (params.attachments ?? []).map(att => ({
-    filename: att.name,
-    path: resolveMediaDownloadUrl(att.url),
-    ...(att.contentType ? { contentType: att.contentType } : {}),
-  }));
+  const mailAttachments = (params.attachments ?? [])
+    .map(att => {
+      const safeUrl = sanitizeEmailAttachmentUrl(att.url);
+      if (!safeUrl) return null;
+      const resolvedPath = resolveMediaDownloadUrl(safeUrl);
+      if (!/^https:\/\//i.test(resolvedPath)) return null;
+      return {
+        filename: att.name,
+        path: resolvedPath,
+        ...(att.contentType ? { contentType: att.contentType } : {}),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   const result = await sendPortfolioEmail({
     to: params.toEmail,

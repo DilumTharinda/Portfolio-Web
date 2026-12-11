@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDb } from "./db";
 import { cached } from "../services/publicCache";
+import type { BlogPost, Certificate, Experience, Project } from "../../../drizzle/schema";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,19 +47,19 @@ export function getDefaultProfile() {
 }
 
 export function getDefaultProjects() {
-  return readJsonData<any[]>("projects.json", []);
+  return readJsonData<Project[]>("projects.json", []);
 }
 
 export function getDefaultCertificates() {
-  return readJsonData<any[]>("certificates.json", []);
+  return readJsonData<Certificate[]>("certificates.json", []);
 }
 
 export function getDefaultBlogPosts() {
-  return readJsonData<any[]>("blogPosts.json", []);
+  return readJsonData<BlogPost[]>("blogPosts.json", []);
 }
 
 export function getDefaultExperiences() {
-  return readJsonData<any[]>("experiences.json", []);
+  return readJsonData<Experience[]>("experiences.json", []);
 }
 
 function formatDbError(err: unknown): string {

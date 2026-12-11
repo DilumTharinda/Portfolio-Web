@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Bell, Settings } from "lucide-react";
+import { formatRelativeTime } from "../utils/formatters";
 import {
-  formatRelativeTime,
   getNotificationIcon,
   NotificationSettingsDialog,
-} from "../tabs/NotificationsTab";
+} from "./NotificationSettingsDialog";
 
 function getShortBucket(dateStr: string | Date): "TODAY" | "YESTERDAY" | "EARLIER" {
   const d = new Date(dateStr);
@@ -36,7 +36,7 @@ export function NotificationBellPopover({
       type: tab === "system" ? "system" : "all",
       limit: 25,
     },
-    { refetchInterval: 15_000 }
+    { refetchInterval: 30_000, refetchIntervalInBackground: false }
   );
 
   const markRead = trpc.portfolio.markNotificationsRead.useMutation({

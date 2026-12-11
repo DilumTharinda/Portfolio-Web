@@ -10,7 +10,8 @@ import {
 } from "../../services/cloudinary";
 import { createNotification } from "../../services/notifications";
 
-const PROTECTED_TABLES = new Set(["users", "user_sessions"]);
+const PROTECTED_TABLES = new Set(["users", "user_sessions", "rate_limits", "content_reactions"]);
+const RESTORE_PROTECTED_TABLES = new Set(["users", "user_sessions", "rate_limits", "content_reactions", "audit_logs"]);
 const HEAVY_LOG_TABLES = new Set(["audit_logs", "traffic_visits"]);
 const SAFE_IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const SAFE_FOLDER_REGEX = /^[a-z0-9_-]{1,64}$/i;
@@ -263,6 +264,7 @@ export const backupRouter = router({
       const normalizedEntries: Array<[string, Record<string, unknown>[]]> = [];
       for (const [rawName, rows] of Object.entries(tables)) {
         const tableName = LEGACY_TABLE_ALIASES[rawName] ?? rawName;
+        if (RESTORE_PROTECTED_TABLES.has(tableName)) continue;
         if (!isAllowedBackupTable(tableName, discoveredSet)) continue;
         normalizedEntries.push([tableName, rows]);
       }
@@ -281,7 +283,9 @@ export const backupRouter = router({
             await tx.execute(sql.raw(`DELETE FROM "public"."${tableName}"`));
           }
 
-          let restored = 0;
+          // Group rows by identical column signature and batch inserts (100 rows/query) for serverless speed
+          const RESTORE_BATCH_SIZE = 100;
+          const groups = new Map<string, { cols: string[]; rows: unknown[][] }>();
           for (const rawRow of rows) {
             const entries: Array<[string, unknown]> = [];
             for (const [rawCol, rawVal] of Object.entries(rawRow)) {
@@ -295,37 +299,51 @@ export const backupRouter = router({
               entries.push([colName, val]);
             }
             if (entries.length === 0) continue;
+            entries.sort((a, b) => a[0].localeCompare(b[0]));
+            const cols = entries.map(([c]) => c);
+            const sig = cols.join(",");
+            const group = groups.get(sig) ?? { cols, rows: [] };
+            group.rows.push(entries.map(([, v]) => v));
+            groups.set(sig, group);
+          }
 
-            const colList = entries.map(([c]) => `"${c}"`).join(", ");
-            const valueChunks = entries.map(([c, v]) => {
-              const dt = colTypeByName.get(c) ?? "";
-              if ((dt === "json" || dt === "jsonb") && typeof v === "string") {
-                return sql`${v}::jsonb`;
+          let restored = 0;
+          for (const { cols, rows: groupRows } of Array.from(groups.values())) {
+            const colList = cols.map(c => `"${c}"`).join(", ");
+            const hasAllPk = pkCols.length > 0 && pkCols.every(pk => cols.includes(pk));
+            const nonPkCols = cols.filter(c => !pkCols.includes(c));
+            const conflictTarget = pkCols.map(c => `"${c}"`).join(", ");
+            const updateSet = nonPkCols.map(c => `"${c}" = EXCLUDED."${c}"`).join(", ");
+
+            for (let offset = 0; offset < groupRows.length; offset += RESTORE_BATCH_SIZE) {
+              const batch = groupRows.slice(offset, offset + RESTORE_BATCH_SIZE);
+              const tupleSqls = batch.map(rowVals => {
+                const valueChunks = rowVals.map((v, idx) => {
+                  const dt = colTypeByName.get(cols[idx]) ?? "";
+                  if ((dt === "json" || dt === "jsonb") && typeof v === "string") {
+                    return sql`${v}::jsonb`;
+                  }
+                  return sql`${v}`;
+                });
+                return sql`(${sql.join(valueChunks, sql`, `)})`;
+              });
+              const valuesSql = sql.join(tupleSqls, sql`, `);
+
+              if (hasAllPk && nonPkCols.length > 0) {
+                await tx.execute(
+                  sql`INSERT INTO ${sql.raw(`"public"."${tableName}" (${colList})`)} VALUES ${valuesSql} ON CONFLICT (${sql.raw(conflictTarget)}) DO UPDATE SET ${sql.raw(updateSet)}`
+                );
+              } else if (hasAllPk) {
+                await tx.execute(
+                  sql`INSERT INTO ${sql.raw(`"public"."${tableName}" (${colList})`)} VALUES ${valuesSql} ON CONFLICT (${sql.raw(conflictTarget)}) DO NOTHING`
+                );
+              } else {
+                await tx.execute(
+                  sql`INSERT INTO ${sql.raw(`"public"."${tableName}" (${colList})`)} VALUES ${valuesSql} ON CONFLICT DO NOTHING`
+                );
               }
-              return sql`${v}`;
-            });
-            const valuesSql = sql.join(valueChunks, sql`, `);
-
-            const hasAllPk = pkCols.length > 0 && pkCols.every(pk => entries.some(([c]) => c === pk));
-            const nonPkCols = entries.map(([c]) => c).filter(c => !pkCols.includes(c));
-
-            if (hasAllPk && nonPkCols.length > 0) {
-              const conflictTarget = pkCols.map(c => `"${c}"`).join(", ");
-              const updateSet = nonPkCols.map(c => `"${c}" = EXCLUDED."${c}"`).join(", ");
-              await tx.execute(
-                sql`INSERT INTO ${sql.raw(`"public"."${tableName}" (${colList})`)} VALUES (${valuesSql}) ON CONFLICT (${sql.raw(conflictTarget)}) DO UPDATE SET ${sql.raw(updateSet)}`
-              );
-            } else if (hasAllPk) {
-              const conflictTarget = pkCols.map(c => `"${c}"`).join(", ");
-              await tx.execute(
-                sql`INSERT INTO ${sql.raw(`"public"."${tableName}" (${colList})`)} VALUES (${valuesSql}) ON CONFLICT (${sql.raw(conflictTarget)}) DO NOTHING`
-              );
-            } else {
-              await tx.execute(
-                sql`INSERT INTO ${sql.raw(`"public"."${tableName}" (${colList})`)} VALUES (${valuesSql}) ON CONFLICT DO NOTHING`
-              );
+              restored += batch.length;
             }
-            restored += 1;
           }
 
           // Resync serial sequence if table has an integer/bigint `id` column with a sequence

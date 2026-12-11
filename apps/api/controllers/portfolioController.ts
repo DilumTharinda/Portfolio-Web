@@ -1,9 +1,10 @@
+import crypto from "node:crypto";
 import { publicProcedure, router } from "../middleware/auth";
 import { z } from "zod";
 import { getDb } from "../models/db";
-import { projects, certificates, blogPosts, contactMessages, skills, blogComments, experiences } from "../../../drizzle/schema";
+import { projects, certificates, blogPosts, contactMessages, blogComments, experiences, contentReactions } from "../../../drizzle/schema";
 import { and, asc, eq, desc, sql } from "drizzle-orm";
-import { assertRateLimit } from "../middleware/security";
+import { assertDbRateLimit } from "../middleware/security";
 import { cached, clearPublicCache } from "../services/publicCache";
 import { shouldDeduplicateAuditEvent, writeAuditLog } from "../services/audit";
 import { TRPCError } from "@trpc/server";
@@ -19,6 +20,13 @@ import {
   withDbOrDefault,
   cachedWithDbOrDefault,
 } from "../models/defaultData";
+
+function buildReactionKey(req: { ip?: string; socket?: { remoteAddress?: string }; headers?: Record<string, unknown> }, kind: "blog" | "comment", id: number): string {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const ua = typeof req.headers?.["user-agent"] === "string" ? req.headers["user-agent"] : "";
+  const visitorHash = crypto.createHash("sha256").update(`${ip}|${ua}`).digest("hex").slice(0, 32);
+  return `${kind}:${id}:${visitorHash}`;
+}
 
 async function getDbOrUnavailable() {
   try {
@@ -55,7 +63,7 @@ export const portfolioRouter = router({
       title: z.string().trim().max(255).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, "content-open", 30, 60_000);
+      await assertDbRateLimit(ctx.req, "content-open", 30, 60_000);
       const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
       if (shouldDeduplicateAuditEvent(`open:${ip}:${input.type}:${input.id}`, 15_000)) {
         return { recorded: false };
@@ -153,7 +161,11 @@ export const portfolioRouter = router({
   getBlogPostBySlug: publicProcedure.input(z.object({ slug: z.string().max(255) })).query(async ({ input }) => {
     return withDbOrDefault(
       async (db) => {
-        const res = await db.select().from(blogPosts).where(and(eq(blogPosts.slug, input.slug), eq(blogPosts.published, true))).limit(1);
+        const res = await db
+          .select()
+          .from(blogPosts)
+          .where(and(eq(blogPosts.slug, input.slug), eq(blogPosts.published, true), eq(blogPosts.status, "Published")))
+          .limit(1);
         const post = res[0];
         if (!post) return null;
         return {
@@ -165,7 +177,9 @@ export const portfolioRouter = router({
         };
       },
       () => {
-        const post = getDefaultBlogPosts().find((p) => p.slug === input.slug && p.published !== false);
+        const post = getDefaultBlogPosts().find(
+          p => p.slug === input.slug && p.published !== false && (!p.status || p.status === "Published")
+        );
         if (!post) return null;
         return {
           ...post,
@@ -185,28 +199,54 @@ export const portfolioRouter = router({
       previous: z.enum(["like", "dislike"]).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, "blog-react", 40, 60 * 60 * 1000);
-      assertRateLimit(ctx.req, `blog-react:${input.id}`, 10, 60 * 60 * 1000);
-      const likeDelta = (input.action === "like" ? 1 : 0) - (input.previous === "like" ? 1 : 0);
-      const dislikeDelta = (input.action === "dislike" ? 1 : 0) - (input.previous === "dislike" ? 1 : 0);
+      await assertDbRateLimit(ctx.req, "blog-react", 40, 60 * 60 * 1000);
+      await assertDbRateLimit(ctx.req, `blog-react:${input.id}`, 10, 60 * 60 * 1000);
       const db = await getDbOrUnavailable();
+      const reactionKey = buildReactionKey(ctx.req, "blog", input.id);
+
+      const [existingReaction] = await db
+        .select({ reaction: contentReactions.reaction })
+        .from(contentReactions)
+        .where(eq(contentReactions.key, reactionKey))
+        .limit(1);
+
+      const prev = existingReaction?.reaction === "like" || existingReaction?.reaction === "dislike"
+        ? existingReaction.reaction
+        : null;
+      const likeDelta = (input.action === "like" ? 1 : 0) - (prev === "like" ? 1 : 0);
+      const dislikeDelta = (input.action === "dislike" ? 1 : 0) - (prev === "dislike" ? 1 : 0);
+
       if (likeDelta === 0 && dislikeDelta === 0) {
         const [existing] = await db
           .select({ likes: blogPosts.likes, dislikes: blogPosts.dislikes })
           .from(blogPosts)
-          .where(and(eq(blogPosts.id, input.id), eq(blogPosts.published, true)))
+          .where(and(eq(blogPosts.id, input.id), eq(blogPosts.published, true), eq(blogPosts.status, "Published")))
           .limit(1);
         if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Blog post not found" });
         return { success: true, likes: existing.likes, dislikes: existing.dislikes };
       }
+
       const [row] = await db.update(blogPosts)
         .set({
           likes: sql`GREATEST(0, ${blogPosts.likes} + ${likeDelta})`,
           dislikes: sql`GREATEST(0, ${blogPosts.dislikes} + ${dislikeDelta})`,
         })
-        .where(and(eq(blogPosts.id, input.id), eq(blogPosts.published, true)))
+        .where(and(eq(blogPosts.id, input.id), eq(blogPosts.published, true), eq(blogPosts.status, "Published")))
         .returning({ likes: blogPosts.likes, dislikes: blogPosts.dislikes });
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Blog post not found" });
+
+      if (input.action === "none") {
+        await db.delete(contentReactions).where(eq(contentReactions.key, reactionKey));
+      } else {
+        await db
+          .insert(contentReactions)
+          .values({ key: reactionKey, reaction: input.action, updatedAt: new Date().toISOString() })
+          .onConflictDoUpdate({
+            target: contentReactions.key,
+            set: { reaction: input.action, updatedAt: new Date().toISOString() },
+          });
+      }
+
       clearPublicCache();
       return { success: true, likes: row.likes, dislikes: row.dislikes };
     }),
@@ -230,7 +270,7 @@ export const portfolioRouter = router({
       if (input.website?.trim()) {
         return { success: true };
       }
-      assertRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
+      await assertDbRateLimit(ctx.req, "blog-comment", 5, 10 * 60 * 1000);
       const db = await getDbOrUnavailable();
       const [post] = await db
         .select({ id: blogPosts.id, title: blogPosts.title })
@@ -263,11 +303,23 @@ export const portfolioRouter = router({
       previous: z.enum(["like", "dislike"]).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      assertRateLimit(ctx.req, "comment-react", 40, 60 * 60 * 1000);
-      assertRateLimit(ctx.req, `comment-react:${input.commentId}`, 10, 60 * 60 * 1000);
-      const likeDelta = (input.action === "like" ? 1 : 0) - (input.previous === "like" ? 1 : 0);
-      const dislikeDelta = (input.action === "dislike" ? 1 : 0) - (input.previous === "dislike" ? 1 : 0);
+      await assertDbRateLimit(ctx.req, "comment-react", 40, 60 * 60 * 1000);
+      await assertDbRateLimit(ctx.req, `comment-react:${input.commentId}`, 10, 60 * 60 * 1000);
       const db = await getDbOrUnavailable();
+      const reactionKey = buildReactionKey(ctx.req, "comment", input.commentId);
+
+      const [existingReaction] = await db
+        .select({ reaction: contentReactions.reaction })
+        .from(contentReactions)
+        .where(eq(contentReactions.key, reactionKey))
+        .limit(1);
+
+      const prev = existingReaction?.reaction === "like" || existingReaction?.reaction === "dislike"
+        ? existingReaction.reaction
+        : null;
+      const likeDelta = (input.action === "like" ? 1 : 0) - (prev === "like" ? 1 : 0);
+      const dislikeDelta = (input.action === "dislike" ? 1 : 0) - (prev === "dislike" ? 1 : 0);
+
       if (likeDelta === 0 && dislikeDelta === 0) {
         const [existing] = await db
           .select({ likes: blogComments.likes, dislikes: blogComments.dislikes })
@@ -277,6 +329,7 @@ export const portfolioRouter = router({
         if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Comment not found" });
         return { success: true, likes: existing.likes, dislikes: existing.dislikes };
       }
+
       const [row] = await db.update(blogComments)
         .set({
           likes: sql`GREATEST(0, ${blogComments.likes} + ${likeDelta})`,
@@ -285,19 +338,21 @@ export const portfolioRouter = router({
         .where(eq(blogComments.id, input.commentId))
         .returning({ likes: blogComments.likes, dislikes: blogComments.dislikes });
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Comment not found" });
+
+      if (input.action === "none") {
+        await db.delete(contentReactions).where(eq(contentReactions.key, reactionKey));
+      } else {
+        await db
+          .insert(contentReactions)
+          .values({ key: reactionKey, reaction: input.action, updatedAt: new Date().toISOString() })
+          .onConflictDoUpdate({
+            target: contentReactions.key,
+            set: { reaction: input.action, updatedAt: new Date().toISOString() },
+          });
+      }
+
       return { success: true, likes: row.likes, dislikes: row.dislikes };
     }),
-
-  getSkills: publicProcedure.query(async () => {
-    return cachedWithDbOrDefault(
-      "skills",
-      async (db) => {
-        const rows = await db.select().from(skills).orderBy(skills.orderIndex);
-        return rows.map(s => ({ ...s, category: normalizeBlogCategory(s.category) }));
-      },
-      () => []
-    );
-  }),
 
   getExperiences: publicProcedure.query(async () => {
     return cachedWithDbOrDefault(
@@ -329,7 +384,7 @@ export const portfolioRouter = router({
       if (input.website?.trim()) {
         return { success: true };
       }
-      assertRateLimit(ctx.req, "contact", 5, 60 * 60 * 1000);
+      await assertDbRateLimit(ctx.req, "contact", 5, 60 * 60 * 1000);
       const db = await getDbOrUnavailable();
       const [inserted] = await db
         .insert(contactMessages)

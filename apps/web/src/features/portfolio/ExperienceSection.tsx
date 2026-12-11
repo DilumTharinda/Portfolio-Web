@@ -25,7 +25,7 @@ export function ExperienceSection({
 }: {
   experiences: RouterOutputs["portfolio"]["getExperiences"];
 }) {
-  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
 
   // Sort chronologically (oldest -> newest) for a natural left-to-right roadmap
@@ -38,19 +38,18 @@ export function ExperienceSection({
     });
   }, [experiences]);
 
-  const safeActiveIndex = sorted.length > 0 ? Math.min(activeIndex, sorted.length - 1) : 0;
-
-  useEffect(() => {
-    if (sorted.length > 0) {
-      setActiveIndex(sorted.length - 1);
-    }
-  }, [sorted.length]);
+  const safeActiveIndex =
+    sorted.length > 0
+      ? activeIndex === null
+        ? sorted.length - 1
+        : Math.min(activeIndex, sorted.length - 1)
+      : 0;
 
   // Gentle live auto-spotlight cycling through milestones (pauses on hover/click)
   useEffect(() => {
     if (isPaused || sorted.length <= 1) return;
     const timer = window.setInterval(() => {
-      setActiveIndex(prev => (prev + 1) % sorted.length);
+      setActiveIndex(prev => ((prev === null ? sorted.length - 1 : prev) + 1) % sorted.length);
     }, 4500);
     return () => window.clearInterval(timer);
   }, [isPaused, sorted.length]);
@@ -72,7 +71,7 @@ export function ExperienceSection({
   const handleStep = (delta: number) => {
     if (sorted.length === 0) return;
     setIsPaused(true);
-    setActiveIndex(prev => (prev + delta + sorted.length) % sorted.length);
+    setActiveIndex(prev => ((prev === null ? sorted.length - 1 : prev) + delta + sorted.length) % sorted.length);
   };
 
   if (experiences.length === 0) return null;

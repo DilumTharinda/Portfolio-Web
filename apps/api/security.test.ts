@@ -1,4 +1,3 @@
-import { randomBytes, scryptSync } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response } from "express";
 import { appRouter } from "./routes";
@@ -7,8 +6,8 @@ import {
   assertRateLimit,
   getAllowedOrigins,
   resetRateLimit,
+  sanitizeEmailAttachmentUrl,
   securityHeaders,
-  verifyAdminPassword,
   verifyBearerSecret,
 } from "./middleware/security";
 import { safeUrl } from "./controllers/admin/common";
@@ -58,34 +57,29 @@ describe("security middleware", () => {
     process.env = { ...origEnv };
   });
 
-  it("verifies scrypt ADMIN_PASSWORD_HASH and rejects wrong passwords", () => {
-    const salt = randomBytes(16);
-    const hash = scryptSync("s3cr3t-pass!", salt, 64);
-    process.env.ADMIN_PASSWORD_HASH = `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
-    delete process.env.ADMIN_PASSWORD;
+  it("sanitizes email attachment URLs and blocks SSRF and local file reads", () => {
+    process.env.CLOUDINARY_CLOUD_NAME = "my-cloud";
+    expect(sanitizeEmailAttachmentUrl("/media/message_attachments/resume.pdf")).toBe(
+      "/media/message_attachments/resume.pdf"
+    );
+    expect(sanitizeEmailAttachmentUrl("/media/cv/resume.pdf?rt=raw")).toBe(
+      "/media/cv/resume.pdf?rt=raw"
+    );
+    expect(
+      sanitizeEmailAttachmentUrl("https://res.cloudinary.com/my-cloud/raw/upload/v1/doc.pdf")
+    ).toBe("https://res.cloudinary.com/my-cloud/raw/upload/v1/doc.pdf");
 
-    expect(verifyAdminPassword("s3cr3t-pass!")).toBe(true);
-    expect(verifyAdminPassword("wrong-pass")).toBe(false);
-    expect(verifyAdminPassword("")).toBe(false);
-  });
-
-  it("rejects malformed ADMIN_PASSWORD_HASH", () => {
-    process.env.ADMIN_PASSWORD_HASH = "not-a-valid-hash";
-    expect(verifyAdminPassword("anything")).toBe(false);
-  });
-
-  it("supports legacy plain ADMIN_PASSWORD fallback", () => {
-    delete process.env.ADMIN_PASSWORD_HASH;
-    process.env.ADMIN_PASSWORD = "legacy-password";
-
-    expect(verifyAdminPassword("legacy-password")).toBe(true);
-    expect(verifyAdminPassword("legacy-passwor")).toBe(false);
-  });
-
-  it("returns false when neither password env var is configured", () => {
-    delete process.env.ADMIN_PASSWORD_HASH;
-    delete process.env.ADMIN_PASSWORD;
-    expect(verifyAdminPassword("anything")).toBe(false);
+    // Reject local paths, path traversal, file://, metadata IPs, and external hosts
+    expect(sanitizeEmailAttachmentUrl("/etc/passwd")).toBeNull();
+    expect(sanitizeEmailAttachmentUrl(".env")).toBeNull();
+    expect(sanitizeEmailAttachmentUrl("file:///etc/passwd")).toBeNull();
+    expect(sanitizeEmailAttachmentUrl("/media/cv/../../etc/passwd")).toBeNull();
+    expect(sanitizeEmailAttachmentUrl("/media/cv/%2e%2e/secret")).toBeNull();
+    expect(sanitizeEmailAttachmentUrl("http://169.254.169.254/latest/meta-data/")).toBeNull();
+    expect(sanitizeEmailAttachmentUrl("https://evil.example.com/payload.pdf")).toBeNull();
+    expect(
+      sanitizeEmailAttachmentUrl("https://res.cloudinary.com/other-cloud/image/upload/x.png")
+    ).toBeNull();
   });
 
   it("parses and trims CORS_ORIGIN and fails closed in production", () => {
@@ -114,7 +108,7 @@ describe("security middleware", () => {
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
     expect(headers["X-Frame-Options"]).toBe("SAMEORIGIN");
     expect(headers["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
-    expect(headers["Content-Security-Policy-Report-Only"]).toContain("default-src 'self'");
+    expect(headers["Content-Security-Policy"]).toContain("default-src 'self'");
     expect(headers["Strict-Transport-Security"]).toBeUndefined();
     expect(removed).toContain("X-Powered-By");
     expect(next).toHaveBeenCalledTimes(1);

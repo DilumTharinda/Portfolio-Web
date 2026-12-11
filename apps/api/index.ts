@@ -15,7 +15,13 @@ import {
 } from "./services/audit";
 import cors from "cors";
 import { Readable } from "node:stream";
-import { consumeRateLimit, getAllowedOrigins, securityHeaders, verifyBearerSecret } from "./middleware/security";
+import {
+  cleanupExpiredRateLimits,
+  consumeRateLimit,
+  getAllowedOrigins,
+  securityHeaders,
+  verifyBearerSecret,
+} from "./middleware/security";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -63,6 +69,7 @@ app.get("/api/cron/cleanup", async (req, res) => {
     const { cleanupExpiredTrafficVisits } = await import("./services/trafficAnalytics");
     const db = await getDb();
     await cleanupExpiredTrafficVisits(db);
+    await cleanupExpiredRateLimits(db);
     const auditCleanup = await cleanupExpiredAuditLogs(db);
     return res.status(200).json({ ok: true, auditCleanup });
   } catch (err) {
@@ -79,10 +86,29 @@ app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
 // Clean media route: /media/<folder>/<file> -> stream from media storage under app domain
 app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!consumeRateLimit(`media:${ip}`, 120, 60_000)) {
+    return res.status(429).send("Too many requests");
+  }
+
   const folder = req.params[0];
   const filePath = req.params[1];
 
-  if (!isValidMediaFolder(folder) || !filePath || filePath.includes("..")) {
+  let decodedFilePath: string;
+  try {
+    decodedFilePath = decodeURIComponent(filePath);
+  } catch {
+    return res.status(400).send("Invalid media path");
+  }
+
+  if (
+    !isValidMediaFolder(folder) ||
+    !filePath ||
+    filePath.includes("..") ||
+    decodedFilePath.includes("..") ||
+    decodedFilePath.includes("\\") ||
+    decodedFilePath.includes("\0")
+  ) {
     return res.status(404).send("Media not found");
   }
 
@@ -93,7 +119,7 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
 
   try {
     const targetUrl = buildCloudinaryDeliveryUrl(folder, filePath, resourceType, wantsPreview);
-    const upstream = await fetch(targetUrl);
+    const upstream = await fetch(targetUrl, { signal: AbortSignal.timeout(10_000) });
     if (!upstream.ok) {
       return res.status(upstream.status).send("Media not found");
     }

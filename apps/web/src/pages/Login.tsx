@@ -100,7 +100,10 @@ export default function Login() {
   });
 
   const resendOtpMutation = trpc.auth.resendLoginOtp.useMutation({
-    onSuccess: () => {
+    onSuccess: data => {
+      if (data.challengeId) {
+        setChallengeId(data.challengeId);
+      }
       setResendCooldown(30);
       toast.success("A new verification code has been sent.");
     },
