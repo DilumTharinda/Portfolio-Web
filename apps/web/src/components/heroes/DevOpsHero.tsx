@@ -169,32 +169,25 @@ export function DevOpsHero({ profile }: DevOpsHeroProps) {
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* LEFT COLUMN: Identity, Headline, Bio, CTAs, Tech Stack */}
           <div className="space-y-6 lg:col-span-6">
-            {/* Rounded-square Portrait + SYS.STATUS Badge */}
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-wrap items-center gap-4"
-            >
-              {profile?.avatarUrl && (
+            {/* Centered Large Profile Portrait */}
+            {profile?.avatarUrl && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="flex justify-center"
+              >
                 <div className="relative shrink-0">
                   <img
                     src={profile.avatarUrl}
                     alt={profile.name || "Portfolio owner"}
                     fetchPriority="high"
                     decoding="async"
-                    className="h-24 w-24 rounded-2xl border border-zinc-200 bg-white object-cover shadow-lg dark:border-zinc-800 sm:h-28 sm:w-28"
+                    className="h-36 w-36 rounded-full border-4 border-border bg-card object-cover shadow-2xl sm:h-44 sm:w-44 md:h-48 md:w-48"
                   />
                 </div>
-              )}
-              <div className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-100/90 px-3.5 py-2 font-mono text-[11px] font-medium tracking-wider text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-                <span>SYS.STATUS: ONLINE</span>
-              </div>
-            </motion.div>
+              </motion.div>
+            )}
 
             {/* Bold Executive Headline */}
             <motion.h1
