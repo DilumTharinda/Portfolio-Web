@@ -5,9 +5,15 @@ import { Suspense, lazy } from "react";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import useDynamicFavicon from "./hooks/useDynamicFavicon";
 import Home from "./pages/Home";
 const Admin = lazy(() => import("./pages/Admin"));
 const Login = lazy(() => import("./pages/Login"));
+
+function SiteIdentitySync() {
+  useDynamicFavicon();
+  return null;
+}
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
@@ -38,6 +44,7 @@ function App() {
         defaultTheme="dark"
         switchable
       >
+        <SiteIdentitySync />
         <TooltipProvider>
           <Toaster />
           <Router />

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .background { fill: #fff; }
+    .border { stroke: #d4d4d8; }
+    .letter { fill: #09090b; }
+    @media (prefers-color-scheme: dark) {
+      .background { fill: #09090b; }
+      .border { stroke: #27272a; }
+      .letter { fill: #fff; }
+    }
+  </style>
+  <rect class="background" x="2" y="2" width="60" height="60" rx="14" />
+  <rect class="border" x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" />
+  <text class="letter" x="32" y="45" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700">D</text>
+  <circle cx="51" cy="13" r="4" fill="#10b981" />
+</svg>

@@ -206,13 +206,6 @@ export default function Home() {
     [projects.length, blogPosts.length, certificates.length, experiences.length]
   );
 
-  // Update document title dynamically
-  useEffect(() => {
-    if (typedProfile?.name) {
-      document.title = `${typedProfile.name} | ${typedProfile.title || "Software & Cloud Engineer Portfolio"}`;
-    }
-  }, [typedProfile]);
-
   // Deep-link params read once on mount
   const [deepLinkProjectSlug, setDeepLinkProjectSlug] = useState<string | null>(() =>
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("project") : null
