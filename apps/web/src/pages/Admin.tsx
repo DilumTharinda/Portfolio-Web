@@ -8,6 +8,7 @@ import { ShieldCheck } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { DashboardOverview } from "@/features/admin/components/DashboardOverview";
 import { AdminLoadingState } from "@/features/admin/components/AdminLoadingState";
+import { AdminResilienceBanner } from "@/features/admin/components/AdminResilienceBanner";
 import { AdminLayout } from "@/features/admin/layout/AdminLayout";
 import {
   adminNavigationItems,
@@ -195,6 +196,7 @@ export default function Admin() {
       ownerAvatarUrl={profile?.avatarUrl}
       onSignOut={() => logoutMutation.mutate()}
     >
+      <AdminResilienceBanner isAuthenticated={isAuthenticated} />
       <Tabs
         value={activeSection}
         onValueChange={setActiveSection}

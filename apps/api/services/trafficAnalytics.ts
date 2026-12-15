@@ -201,8 +201,10 @@ export async function cleanupExpiredTrafficVisits(
   lastRetentionCleanupAt = now;
 }
 
+import { getClientIp } from "../middleware/clientIp";
+
 export function getTrafficRateLimitKey(req: Request) {
-  return req.ip ?? req.socket.remoteAddress ?? "unknown";
+  return getClientIp(req);
 }
 
 export function assertTrafficRateLimit(req: Request) {

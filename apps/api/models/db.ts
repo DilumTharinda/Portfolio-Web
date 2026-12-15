@@ -9,6 +9,17 @@ let _lastFailAt = 0;
 let _lastFailError: Error | null = null;
 const DB_RETRY_COOLDOWN_MS = 15_000;
 
+function isTransientConnectionError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string; cause?: { code?: string; message?: string } };
+  const code = e.code || e.cause?.code || "";
+  const msg = `${e.message || ""} ${e.cause?.message || ""}`;
+  if (["ECONNRESET", "EPIPE", "ETIMEDOUT", "57P01", "57P02", "57P03", "08006", "08003", "08000"].includes(code)) {
+    return true;
+  }
+  return /Connection terminated|connection error|socket hang up|read ECONNRESET|terminating connection/i.test(msg);
+}
+
 export async function getDb() {
   if (_db) return _db;
   if (_dbPromise) return _dbPromise;
@@ -27,32 +38,46 @@ export async function getDb() {
     try {
       console.log("[Database] Attempting PostgreSQL connection...");
 
-      // PostgreSQL connection (Supabase) - Works on local & Vercel
-      // Supabase requires SSL - rejectUnauthorized: false needed for Vercel serverless
-      // to work with Supabase's self-signed certificates in the free tier
-      // Pool configuration optimized for both local and serverless environments
-      pool = new Pool({
+      const activePool = new Pool({
         connectionString: process.env.DATABASE_URL,
         ssl: {
           rejectUnauthorized: false,
-          // Important: On Vercel, connection strings may need this setting
-          // to handle self-signed Supabase certificates
         },
         keepAlive: true,
-        // Give Supabase pooler enough time on cold start without freezing forever
-        connectionTimeoutMillis: 15000,
-        // Maximum number of connections
-        // Use smaller pool on Vercel serverless to avoid resource exhaustion
+        keepAliveInitialDelayMillis: 10_000,
+        connectionTimeoutMillis: 15_000,
         max: process.env.VERCEL === "1" ? 3 : 10,
-        // Idle timeout - release connections after they've been unused
-        idleTimeoutMillis: 20000,
+        // Release idle sockets before Supabase pooler closes them across serverless freezes
+        idleTimeoutMillis: process.env.VERCEL === "1" ? 8_000 : 20_000,
+        allowExitOnIdle: process.env.VERCEL === "1",
       });
+      pool = activePool;
 
-      pool.on("error", (poolErr) => {
+      activePool.on("error", (poolErr) => {
         console.warn("[Database] Idle pool client error:", poolErr.message);
       });
 
-      const db = drizzle(pool);
+      // Transparently retry once if Supabase closed an idle socket while a form was left open
+      const rawQuery = activePool.query.bind(activePool) as (...args: unknown[]) => Promise<unknown>;
+      (activePool as unknown as { query: (...args: unknown[]) => Promise<unknown> }).query = async (
+        ...args: unknown[]
+      ) => {
+        // Callback-style calls pass a function as last arg; let pg handle them directly
+        if (typeof args[args.length - 1] === "function") {
+          return rawQuery(...args);
+        }
+        try {
+          return await rawQuery(...args);
+        } catch (err) {
+          if (isTransientConnectionError(err)) {
+            console.warn("[Database] Stale idle socket detected; retrying query once...");
+            return await rawQuery(...args);
+          }
+          throw err;
+        }
+      };
+
+      const db = drizzle(activePool);
       // Test the connection
       await db.execute(sql`SELECT 1`);
       console.log("[Database] PostgreSQL connected successfully.");

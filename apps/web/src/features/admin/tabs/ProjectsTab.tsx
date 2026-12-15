@@ -16,6 +16,7 @@ import {
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { clearFormDraft, readFormDraft, useFormDraftAutosave } from "../hooks/useFormDraft";
 import {
   Archive,
   ArrowLeft,
@@ -56,7 +57,30 @@ export function ProjectsTab({
   refetchProjects: () => unknown;
   isActive?: boolean;
 }) {
-  const [projectView, setProjectView] = useState<"list" | "form">("list");
+  const [savedDraft] = useState(() =>
+    readFormDraft<{
+      projectId?: number;
+      projectTitle: string;
+      projectSlug: string;
+      projectSummary: string;
+      projectCategory: ProjectCategory;
+      projectStatus: ProjectStatus;
+      projectImageUrl: string;
+      projectOriginalImageUrl: string;
+      projectTech: string;
+      projectLiveUrl: string;
+      projectGithubUrl: string;
+      projectFeatured: boolean;
+      projectOrderIndex: number;
+      projectProblem: string;
+      projectArch: string;
+      projectImpact: string;
+    }>("project-form")
+  );
+
+  const [projectView, setProjectView] = useState<"list" | "form">(() =>
+    savedDraft ? "form" : "list"
+  );
   const [projectSearch, setProjectSearch] = useState("");
   const [projectStatusFilter, setProjectStatusFilter] = useState<"All Status" | ProjectStatus>("All Status");
   const [projectCategoryFilter, setProjectCategoryFilter] = useState<string>("All Categories");
@@ -66,23 +90,53 @@ export function ProjectsTab({
   const [coverPreviewError, setCoverPreviewError] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminProject | null>(null);
 
-  // Project form state
-  const [projectId, setProjectId] = useState<number | undefined>();
-  const [projectTitle, setProjectTitle] = useState("");
-  const [projectSlug, setProjectSlug] = useState("");
-  const [projectSummary, setProjectSummary] = useState("");
-  const [projectCategory, setProjectCategory] = useState<ProjectCategory>("DevOps");
-  const [projectStatus, setProjectStatus] = useState<ProjectStatus>("Published");
-  const [projectImageUrl, setProjectImageUrl] = useState("");
-  const [projectOriginalImageUrl, setProjectOriginalImageUrl] = useState("");
-  const [projectTech, setProjectTech] = useState("");
-  const [projectLiveUrl, setProjectLiveUrl] = useState("");
-  const [projectGithubUrl, setProjectGithubUrl] = useState("");
-  const [projectFeatured, setProjectFeatured] = useState(false);
-  const [projectOrderIndex, setProjectOrderIndex] = useState(0);
-  const [projectProblem, setProjectProblem] = useState("");
-  const [projectArch, setProjectArch] = useState("");
-  const [projectImpact, setProjectImpact] = useState("");
+  // Project form state (auto-restores unsaved draft on refresh)
+  const [projectId, setProjectId] = useState<number | undefined>(() => savedDraft?.projectId);
+  const [projectTitle, setProjectTitle] = useState(() => savedDraft?.projectTitle ?? "");
+  const [projectSlug, setProjectSlug] = useState(() => savedDraft?.projectSlug ?? "");
+  const [projectSummary, setProjectSummary] = useState(() => savedDraft?.projectSummary ?? "");
+  const [projectCategory, setProjectCategory] = useState<ProjectCategory>(
+    () => savedDraft?.projectCategory ?? "DevOps"
+  );
+  const [projectStatus, setProjectStatus] = useState<ProjectStatus>(
+    () => savedDraft?.projectStatus ?? "Published"
+  );
+  const [projectImageUrl, setProjectImageUrl] = useState(() => savedDraft?.projectImageUrl ?? "");
+  const [projectOriginalImageUrl, setProjectOriginalImageUrl] = useState(
+    () => savedDraft?.projectOriginalImageUrl ?? ""
+  );
+  const [projectTech, setProjectTech] = useState(() => savedDraft?.projectTech ?? "");
+  const [projectLiveUrl, setProjectLiveUrl] = useState(() => savedDraft?.projectLiveUrl ?? "");
+  const [projectGithubUrl, setProjectGithubUrl] = useState(() => savedDraft?.projectGithubUrl ?? "");
+  const [projectFeatured, setProjectFeatured] = useState(() => savedDraft?.projectFeatured ?? false);
+  const [projectOrderIndex, setProjectOrderIndex] = useState(() => savedDraft?.projectOrderIndex ?? 0);
+  const [projectProblem, setProjectProblem] = useState(() => savedDraft?.projectProblem ?? "");
+  const [projectArch, setProjectArch] = useState(() => savedDraft?.projectArch ?? "");
+  const [projectImpact, setProjectImpact] = useState(() => savedDraft?.projectImpact ?? "");
+
+  useFormDraftAutosave({
+    key: "project-form",
+    enabled: projectView === "form",
+    hasContent: Boolean(projectTitle.trim() || projectSummary.trim() || projectImageUrl.trim()),
+    data: {
+      projectId,
+      projectTitle,
+      projectSlug,
+      projectSummary,
+      projectCategory,
+      projectStatus,
+      projectImageUrl,
+      projectOriginalImageUrl,
+      projectTech,
+      projectLiveUrl,
+      projectGithubUrl,
+      projectFeatured,
+      projectOrderIndex,
+      projectProblem,
+      projectArch,
+      projectImpact,
+    },
+  });
 
   const projectCounts = useMemo(
     () => ({
@@ -138,6 +192,7 @@ export function ProjectsTab({
   }, [projectTech]);
 
   const resetProjectForm = () => {
+    clearFormDraft("project-form");
     setProjectId(undefined);
     setProjectTitle("");
     setProjectSlug("");

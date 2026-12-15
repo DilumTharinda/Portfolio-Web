@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { lt, eq, sql } from "drizzle-orm";
 import { rateLimits } from "../../../drizzle/schema";
 import { getDb } from "../models/db";
+import { getClientIp } from "./clientIp";
 
 const CSP_POLICY = [
   "default-src 'self'",
@@ -88,7 +89,7 @@ type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
 
 function clientIp(req: Request): string {
-  return req.ip || req.socket?.remoteAddress || "unknown";
+  return getClientIp(req);
 }
 
 export function consumeRateLimit(key: string, limit: number, windowMs: number): boolean {

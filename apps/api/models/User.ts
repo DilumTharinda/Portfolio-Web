@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { InsertUser, users } from "../../../drizzle/schema";
 import { getDb } from "./db";
 import { ENV } from "../middleware/env";
+import { clearSessionCache } from "../services/session";
 
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) {
@@ -71,4 +72,5 @@ export async function incrementUserTokenVersion(openId: string): Promise<void> {
     .update(users)
     .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
     .where(eq(users.openId, openId));
+  clearSessionCache();
 }

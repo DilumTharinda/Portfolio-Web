@@ -8,6 +8,7 @@ import { assertDbRateLimit } from "../middleware/security";
 import { cached, clearPublicCache } from "../services/publicCache";
 import { shouldDeduplicateAuditEvent, writeAuditLog } from "../services/audit";
 import { TRPCError } from "@trpc/server";
+import type { Request } from "express";
 import { getProfileSettings } from "../models/ProfileSetting";
 import { assertTrafficRateLimit, recordTrafficVisit } from "../services/trafficAnalytics";
 import { createNotification } from "../services/notifications";
@@ -21,8 +22,10 @@ import {
   cachedWithDbOrDefault,
 } from "../models/defaultData";
 
-function buildReactionKey(req: { ip?: string; socket?: { remoteAddress?: string }; headers?: Record<string, unknown> }, kind: "blog" | "comment", id: number): string {
-  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+import { getClientIp } from "../middleware/clientIp";
+
+function buildReactionKey(req: Request, kind: "blog" | "comment", id: number): string {
+  const ip = getClientIp(req);
   const ua = typeof req.headers?.["user-agent"] === "string" ? req.headers["user-agent"] : "";
   const visitorHash = crypto.createHash("sha256").update(`${ip}|${ua}`).digest("hex").slice(0, 32);
   return `${kind}:${id}:${visitorHash}`;
@@ -64,7 +67,7 @@ export const portfolioRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       await assertDbRateLimit(ctx.req, "content-open", 30, 60_000);
-      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+      const ip = getClientIp(ctx.req);
       if (shouldDeduplicateAuditEvent(`open:${ip}:${input.type}:${input.id}`, 15_000)) {
         return { recorded: false };
       }

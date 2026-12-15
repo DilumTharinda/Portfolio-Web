@@ -132,6 +132,22 @@ export async function verifyTrustedDeviceCookie(
   }
 }
 
+/** Thrown when the session cannot be verified because of a temporary backend/database error. */
+export class SessionUnavailableError extends Error {
+  constructor(message = "Session verification temporarily unavailable") {
+    super(message);
+    this.name = "SessionUnavailableError";
+  }
+}
+
+const SESSION_CACHE_TTL_MS = 10_000;
+const sessionCache = new Map<string, { user: User; expiresAt: number }>();
+
+/** Clears cached session lookups (call after revoking sessions on this instance). */
+export function clearSessionCache() {
+  sessionCache.clear();
+}
+
 export async function authenticateRequest(req: Request): Promise<User> {
   const cookies = parseCookies(req.headers.cookie);
   const sessionToken = cookies.get(COOKIE_NAME);
@@ -141,18 +157,45 @@ export async function authenticateRequest(req: Request): Promise<User> {
     throw ForbiddenError("Invalid session cookie");
   }
 
-  let user = await getUserByOpenId(session.openId);
+  const cacheKey = `${session.sessionId ?? session.openId}:${session.tokenVersion}`;
+  const cachedEntry = sessionCache.get(cacheKey);
+  if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+    return cachedEntry.user;
+  }
+  sessionCache.delete(cacheKey);
+  if (sessionCache.size > 500) sessionCache.clear();
 
-  if (!user && process.env.NODE_ENV === "development" && session.openId === "dev-admin-local") {
-    await upsertUser({
-      openId: session.openId,
-      name: session.name,
-      email: "admin@localhost",
-      loginMethod: "dev",
-      role: "admin",
-      lastSignedIn: new Date().toISOString(),
-    });
+  let user: User | undefined;
+  let sessionRow: typeof userSessions.$inferSelect | undefined;
+  let db: Awaited<ReturnType<typeof getDb>> | null = null;
+
+  try {
     user = await getUserByOpenId(session.openId);
+
+    if (!user && process.env.NODE_ENV === "development" && session.openId === "dev-admin-local") {
+      await upsertUser({
+        openId: session.openId,
+        name: session.name,
+        email: "admin@localhost",
+        loginMethod: "dev",
+        role: "admin",
+        lastSignedIn: new Date().toISOString(),
+      });
+      user = await getUserByOpenId(session.openId);
+    }
+
+    if (session.sessionId) {
+      db = await getDb();
+      const [found] = await db
+        .select()
+        .from(userSessions)
+        .where(eq(userSessions.id, session.sessionId))
+        .limit(1);
+      sessionRow = found;
+    }
+  } catch {
+    // Temporary database/network failure: never treat this as "logged out"
+    throw new SessionUnavailableError();
   }
 
   if (!user) {
@@ -163,37 +206,26 @@ export async function authenticateRequest(req: Request): Promise<User> {
     throw ForbiddenError("Session revoked");
   }
 
-  // Enforce fail-closed per-session revocation & throttled lastSeenAt update
+  // Fail-closed per-session revocation
   if (session.sessionId) {
-    let row: typeof userSessions.$inferSelect | undefined;
-    try {
-      const db = await getDb();
-      const [found] = await db
-        .select()
-        .from(userSessions)
+    if (
+      !sessionRow ||
+      sessionRow.status !== "active" ||
+      new Date(sessionRow.expiresAt).getTime() <= Date.now()
+    ) {
+      throw ForbiddenError("Session revoked");
+    }
+
+    const ageMs = Date.now() - new Date(sessionRow.lastSeenAt).getTime();
+    if (ageMs > 60_000 && db) {
+      void db
+        .update(userSessions)
+        .set({ lastSeenAt: new Date().toISOString() })
         .where(eq(userSessions.id, session.sessionId))
-        .limit(1);
-      row = found;
-
-      if (!row || row.status !== "active" || new Date(row.expiresAt).getTime() <= Date.now()) {
-        throw ForbiddenError("Session revoked");
-      }
-
-      const ageMs = Date.now() - new Date(row.lastSeenAt).getTime();
-      if (ageMs > 60_000) {
-        void db
-          .update(userSessions)
-          .set({ lastSeenAt: new Date().toISOString() })
-          .where(eq(userSessions.id, session.sessionId))
-          .catch(() => {});
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message === "Session revoked") {
-        throw err;
-      }
-      throw ForbiddenError("Session verification unavailable");
+        .catch(() => {});
     }
   }
 
+  sessionCache.set(cacheKey, { user, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
   return user;
 }

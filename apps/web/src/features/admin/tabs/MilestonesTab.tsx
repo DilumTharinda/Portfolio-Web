@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { clearFormDraft, readFormDraft, useFormDraftAutosave } from "../hooks/useFormDraft";
 import { AdminLoadingState } from "../components/AdminLoadingState";
 import {
   ArrowLeft,
@@ -52,21 +53,52 @@ function formatYear(value?: string | null): string {
 }
 
 export function MilestonesTab() {
-  const [expView, setExpView] = useState<"list" | "form">("list");
+  const [savedDraft] = useState(() =>
+    readFormDraft<{
+      expId?: number;
+      expType: ExperienceType;
+      expRole: string;
+      expOrg: string;
+      expStartDate: string;
+      expEndDate: string;
+      expIsCurrent: boolean;
+      expTech: string;
+    }>("milestone-form")
+  );
+
+  const [expView, setExpView] = useState<"list" | "form">(() =>
+    savedDraft ? "form" : "list"
+  );
 
   const [expSearch, setExpSearch] = useState("");
   const [expTypeFilter, setExpTypeFilter] = useState<"all" | ExperienceType>("all");
   const [deleteExpTarget, setDeleteExpTarget] = useState<AdminExperience | null>(null);
 
-  // Minimal Milestone form state
-  const [expId, setExpId] = useState<number | undefined>();
-  const [expType, setExpType] = useState<ExperienceType>("work");
-  const [expRole, setExpRole] = useState("");
-  const [expOrg, setExpOrg] = useState("");
-  const [expStartDate, setExpStartDate] = useState("");
-  const [expEndDate, setExpEndDate] = useState("");
-  const [expIsCurrent, setExpIsCurrent] = useState(false);
-  const [expTech, setExpTech] = useState("");
+  // Minimal Milestone form state (auto-restores unsaved draft on refresh)
+  const [expId, setExpId] = useState<number | undefined>(() => savedDraft?.expId);
+  const [expType, setExpType] = useState<ExperienceType>(() => savedDraft?.expType ?? "work");
+  const [expRole, setExpRole] = useState(() => savedDraft?.expRole ?? "");
+  const [expOrg, setExpOrg] = useState(() => savedDraft?.expOrg ?? "");
+  const [expStartDate, setExpStartDate] = useState(() => savedDraft?.expStartDate ?? "");
+  const [expEndDate, setExpEndDate] = useState(() => savedDraft?.expEndDate ?? "");
+  const [expIsCurrent, setExpIsCurrent] = useState(() => savedDraft?.expIsCurrent ?? false);
+  const [expTech, setExpTech] = useState(() => savedDraft?.expTech ?? "");
+
+  useFormDraftAutosave({
+    key: "milestone-form",
+    enabled: expView === "form",
+    hasContent: Boolean(expRole.trim() || expOrg.trim() || expTech.trim()),
+    data: {
+      expId,
+      expType,
+      expRole,
+      expOrg,
+      expStartDate,
+      expEndDate,
+      expIsCurrent,
+      expTech,
+    },
+  });
 
   const experiencesQuery = trpc.portfolio.getAdminExperiences.useQuery();
   const experiences = useMemo(() => experiencesQuery.data ?? [], [experiencesQuery.data]);
@@ -91,6 +123,7 @@ export function MilestonesTab() {
   });
 
   const resetExpForm = () => {
+    clearFormDraft("milestone-form");
     setExpId(undefined);
     setExpType("work");
     setExpRole("");
