@@ -15,6 +15,7 @@ import {
   type User,
 } from "../../../drizzle/schema";
 import { getDb } from "../models/db";
+import { getClientIp } from "../middleware/clientIp";
 
 export const AUDIT_CATEGORIES = [
   "authentication",
@@ -248,8 +249,8 @@ function buildEnrichedUserAgent(req?: Request): string | null {
 }
 
 export function getAuditRequestMetadata(req?: Request) {
-  const rawIp = req?.ip ?? req?.socket?.remoteAddress;
-  const ipAddress = rawIp?.replace(/^::ffff:/, "").slice(0, 64) ?? null;
+  const rawIp = req ? getClientIp(req) : undefined;
+  const ipAddress = rawIp && rawIp !== "unknown" ? rawIp.replace(/^::ffff:/, "").slice(0, 64) : null;
   const geo = ipAddress ? geoip.lookup(ipAddress) : null;
 
   return {

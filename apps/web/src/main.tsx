@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { startLogin } from "./const";
+import { notifySecurityInterruption, resilientTrpcFetch } from "./lib/resilientFetch";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -16,13 +17,22 @@ const queryClient = new QueryClient({
   },
 });
 
-const redirectToLoginIfUnauthorized = (error: unknown) => {
+const handleUnauthorizedError = (error: unknown, isMutation: boolean) => {
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
 
-  const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
+  const isUnauthorized =
+    error.message === UNAUTHED_ERR_MSG || error.data?.code === "UNAUTHORIZED";
 
   if (!isUnauthorized) return;
+
+  // Never hard-redirect away from /admin during a save/upload mutation — preserve open form state!
+  const inAdmin =
+    window.location.pathname === "/admin" || window.location.pathname.startsWith("/admin/");
+  if (inAdmin && isMutation) {
+    notifySecurityInterruption("session_expired");
+    return;
+  }
 
   startLogin();
 };
@@ -30,7 +40,7 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 queryClient.getQueryCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.query.state.error;
-    redirectToLoginIfUnauthorized(error);
+    handleUnauthorizedError(error, false);
     console.error("[API Query Error]", error);
   }
 });
@@ -38,7 +48,7 @@ queryClient.getQueryCache().subscribe(event => {
 queryClient.getMutationCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.mutation.state.error;
-    redirectToLoginIfUnauthorized(error);
+    handleUnauthorizedError(error, true);
     console.error("[API Mutation Error]", error);
   }
 });
@@ -48,12 +58,7 @@ const trpcClient = trpc.createClient({
     httpBatchLink({
       url: "/api/trpc",
       transformer: superjson,
-      fetch(input, init) {
-        return globalThis.fetch(input, {
-          ...(init ?? {}),
-          credentials: "include",
-        });
-      },
+      fetch: resilientTrpcFetch,
     }),
   ],
 });

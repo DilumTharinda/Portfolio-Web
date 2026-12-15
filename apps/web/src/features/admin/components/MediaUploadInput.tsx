@@ -56,30 +56,53 @@ export const MediaUploadInput = ({
   const deleteMedia = trpc.portfolio.deleteMediaByUrl.useMutation();
 
   const uploadFile = async (file: File) => {
+    const maxBytes = 25 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      toast.error("File is too large (max 25 MB). Please compress or resize it first.");
+      return;
+    }
+
     setIsUploading(true);
     try {
-      const sig = await getSignature.mutateAsync({ folder });
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("api_key", sig.apiKey);
-      formData.append("timestamp", String(sig.timestamp));
-      formData.append("signature", sig.signature);
-      formData.append("folder", sig.folder);
+      const attemptUpload = async () => {
+        const sig = await getSignature.mutateAsync({ folder });
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("api_key", sig.apiKey);
+        formData.append("timestamp", String(sig.timestamp));
+        formData.append("signature", sig.signature);
+        formData.append("folder", sig.folder);
 
-      const res = await fetch(
-        `https://api.cloudinary.com/v1_1/${sig.cloudName}/auto/upload`,
-        {
-          method: "POST",
-          body: formData,
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
+        try {
+          const res = await fetch(
+            `https://api.cloudinary.com/v1_1/${sig.cloudName}/auto/upload`,
+            {
+              method: "POST",
+              body: formData,
+              signal: controller.signal,
+            }
+          );
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody?.error?.message || "Cloudinary upload failed");
+          }
+          return { data: await res.json(), sig };
+        } finally {
+          window.clearTimeout(timeoutId);
         }
-      );
+      };
 
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody?.error?.message || "Cloudinary upload failed");
+      let result: Awaited<ReturnType<typeof attemptUpload>>;
+      try {
+        result = await attemptUpload();
+      } catch {
+        // Retry once with a freshly signed timestamp in case of transient network glitch
+        result = await attemptUpload();
       }
 
-      const data = await res.json();
+      const { data, sig } = result;
       const prefix = `${sig.folder}/`;
       const rawId = typeof data.public_id === "string" && data.public_id.startsWith(prefix)
         ? data.public_id.slice(prefix.length)
@@ -93,7 +116,7 @@ export const MediaUploadInput = ({
       const cleanUrl = filename ? `/media/${folder}/${filename}${rtQuery}` : data.secure_url;
       onChange(cleanUrl);
       toast.success(cropImage ? `${circleCrop ? "Profile picture" : "Project image"} cropped and uploaded` : "File uploaded to Cloudinary");
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(getFriendlyErrorMessage(error, "Could not upload file. Please try again."));
     } finally {
       setIsUploading(false);
@@ -139,7 +162,7 @@ export const MediaUploadInput = ({
       }
       onChange("");
       toast.success(dropzone ? "Project image removed" : "Media removed");
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(getFriendlyErrorMessage(error, "Could not remove media."));
     } finally {
       setIsDeleting(false);

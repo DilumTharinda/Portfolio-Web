@@ -10,6 +10,7 @@ import { getFriendlyErrorMessage } from "@/lib/friendlyError";
 import { writeBootProfileCache } from "@/lib/bootProfileCache";
 import { Activity, BriefcaseBusiness, Check, ChevronRight, FileText, Home as HomeIcon, Image as ImageIcon, Info, Layers, Link2, Mail, Palette, Pencil, Radio, Terminal, Upload, UserRound } from "lucide-react";
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
+import { clearFormDraft, readFormDraft, useFormDraftAutosave } from "../hooks/useFormDraft";
 
 export function ProfileTab({
   profile,
@@ -18,39 +19,67 @@ export function ProfileTab({
   profile: RouterOutputs["portfolio"]["getProfile"] | undefined;
   refetchProfile: () => unknown;
 }) {
-  // Profile form state (initialized from profile when already loaded)
-  const [profileName, setProfileName] = useState(() => profile?.name ?? "");
-  const [profileTitle, setProfileTitle] = useState(() => profile?.title ?? "");
-  const [profileBio, setProfileBio] = useState(() => profile?.bio ?? "");
-  const [profileAvatarUrl, setProfileAvatarUrl] = useState(() => profile?.avatarUrl ?? "");
-  const [profileCvUrl, setProfileCvUrl] = useState(() => profile?.cvUrl ?? "");
+  const [savedDraft] = useState(() =>
+    readFormDraft<{
+      profileName: string;
+      profileTitle: string;
+      profileBio: string;
+      profileAvatarUrl: string;
+      profileCvUrl: string;
+      profileGithubUrl: string;
+      profileLinkedinUrl: string;
+      profileTwitterUrl: string;
+      profileEmail: string;
+      activeTheme: "devops" | "iot" | "fullstack";
+    }>("profile-form")
+  );
+  const [hasActiveDraft, setHasActiveDraft] = useState(() => Boolean(savedDraft));
+
+  // Profile form state (restores unsaved draft first, else loaded profile)
+  const [profileName, setProfileName] = useState(() => savedDraft?.profileName ?? profile?.name ?? "");
+  const [profileTitle, setProfileTitle] = useState(() => savedDraft?.profileTitle ?? profile?.title ?? "");
+  const [profileBio, setProfileBio] = useState(() => savedDraft?.profileBio ?? profile?.bio ?? "");
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState(
+    () => savedDraft?.profileAvatarUrl ?? profile?.avatarUrl ?? ""
+  );
+  const [profileCvUrl, setProfileCvUrl] = useState(() => savedDraft?.profileCvUrl ?? profile?.cvUrl ?? "");
   const avatarUploadInputRef = useRef<HTMLInputElement | null>(null);
-  const [profileGithubUrl, setProfileGithubUrl] = useState(() => profile?.githubUrl ?? "");
-  const [profileLinkedinUrl, setProfileLinkedinUrl] = useState(() => profile?.linkedinUrl ?? "");
-  const [profileTwitterUrl, setProfileTwitterUrl] = useState(() => profile?.twitterUrl ?? "");
-  const [profileEmail, setProfileEmail] = useState(() => profile?.email ?? "");
+  const [profileGithubUrl, setProfileGithubUrl] = useState(
+    () => savedDraft?.profileGithubUrl ?? profile?.githubUrl ?? ""
+  );
+  const [profileLinkedinUrl, setProfileLinkedinUrl] = useState(
+    () => savedDraft?.profileLinkedinUrl ?? profile?.linkedinUrl ?? ""
+  );
+  const [profileTwitterUrl, setProfileTwitterUrl] = useState(
+    () => savedDraft?.profileTwitterUrl ?? profile?.twitterUrl ?? ""
+  );
+  const [profileEmail, setProfileEmail] = useState(() => savedDraft?.profileEmail ?? profile?.email ?? "");
   const [activeTheme, setActiveTheme] = useState<"devops" | "iot" | "fullstack">(
-    () => (profile?.activeTheme as "devops" | "iot" | "fullstack") ?? "devops"
+    () => savedDraft?.activeTheme ?? ((profile?.activeTheme as "devops" | "iot" | "fullstack") ?? "devops")
   );
   const [profileTab, setProfileTab] = useState<"personal" | "social" | "contact">("personal");
 
   const [syncedProfile, setSyncedProfile] = useState(profile);
   if (profile && profile !== syncedProfile) {
     setSyncedProfile(profile);
-    setProfileName(profile.name ?? "");
-    setProfileTitle(profile.title ?? "");
-    setProfileBio(profile.bio ?? "");
-    setProfileAvatarUrl(profile.avatarUrl ?? "");
-    setProfileCvUrl(profile.cvUrl ?? "");
-    setProfileGithubUrl(profile.githubUrl ?? "");
-    setProfileLinkedinUrl(profile.linkedinUrl ?? "");
-    setProfileTwitterUrl(profile.twitterUrl ?? "");
-    setProfileEmail(profile.email ?? "");
-    setActiveTheme((profile.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
+    if (!hasActiveDraft) {
+      setProfileName(profile.name ?? "");
+      setProfileTitle(profile.title ?? "");
+      setProfileBio(profile.bio ?? "");
+      setProfileAvatarUrl(profile.avatarUrl ?? "");
+      setProfileCvUrl(profile.cvUrl ?? "");
+      setProfileGithubUrl(profile.githubUrl ?? "");
+      setProfileLinkedinUrl(profile.linkedinUrl ?? "");
+      setProfileTwitterUrl(profile.twitterUrl ?? "");
+      setProfileEmail(profile.email ?? "");
+      setActiveTheme((profile.activeTheme as "devops" | "iot" | "fullstack") ?? "devops");
+    }
   }
 
   const updateProfile = trpc.portfolio.updateProfile.useMutation({
     onSuccess: (_data, variables) => {
+      clearFormDraft("profile-form");
+      setHasActiveDraft(false);
       writeBootProfileCache({
         name: variables.name,
         title: variables.title,
@@ -76,7 +105,27 @@ export function ProfileTab({
     profileEmail !== (savedProfile.email ?? "") ||
     activeTheme !== (savedProfile.activeTheme ?? "devops")
   );
+  useFormDraftAutosave({
+    key: "profile-form",
+    enabled: profileIsDirty,
+    hasContent: profileIsDirty,
+    data: {
+      profileName,
+      profileTitle,
+      profileBio,
+      profileAvatarUrl,
+      profileCvUrl,
+      profileGithubUrl,
+      profileLinkedinUrl,
+      profileTwitterUrl,
+      profileEmail,
+      activeTheme,
+    },
+  });
+
   const discardProfileChanges = () => {
+    clearFormDraft("profile-form");
+    setHasActiveDraft(false);
     if (!savedProfile) return;
     setProfileName(savedProfile.name ?? "");
     setProfileTitle(savedProfile.title ?? "");

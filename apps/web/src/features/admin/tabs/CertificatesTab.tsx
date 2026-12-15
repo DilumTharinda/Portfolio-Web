@@ -16,6 +16,7 @@ import {
 import { MediaUploadInput } from "@/features/admin/components/MediaUploadInput";
 import { toast } from "sonner";
 import { getFriendlyErrorMessage } from "@/lib/friendlyError";
+import { clearFormDraft, readFormDraft, useFormDraftAutosave } from "../hooks/useFormDraft";
 import {
   ArrowLeft,
   ArrowRight,
@@ -92,7 +93,25 @@ export function CertificatesTab({
   certificates: RouterOutputs["portfolio"]["getCertificates"];
   refetchCertificates: () => unknown;
 }) {
-  const [certView, setCertView] = useState<"list" | "form">("list");
+  const [savedDraft] = useState(() =>
+    readFormDraft<{
+      certId?: number;
+      certTitle: string;
+      certIssuer: string;
+      certIssueDate: string;
+      certExpiryDate: string;
+      certCredentialId: string;
+      certVerificationUrl: string;
+      certBadgeUrl: string;
+      certOriginalBadgeUrl: string;
+      certCategory: BlogCategory;
+      certOrderIndex: number;
+    }>("certificate-form")
+  );
+
+  const [certView, setCertView] = useState<"list" | "form">(() =>
+    savedDraft ? "form" : "list"
+  );
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("All Categories");
   const [sortBy, setSortBy] = useState<"Latest Issued" | "Oldest Issued" | "Title A-Z">("Latest Issued");
@@ -101,18 +120,39 @@ export function CertificatesTab({
   const [previewError, setPreviewError] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminCertificate | null>(null);
 
-  // Form state
-  const [certId, setCertId] = useState<number | undefined>();
-  const [certTitle, setCertTitle] = useState("");
-  const [certIssuer, setCertIssuer] = useState("");
-  const [certIssueDate, setCertIssueDate] = useState("");
-  const [certExpiryDate, setCertExpiryDate] = useState("");
-  const [certCredentialId, setCertCredentialId] = useState("");
-  const [certVerificationUrl, setCertVerificationUrl] = useState("");
-  const [certBadgeUrl, setCertBadgeUrl] = useState("");
-  const [certOriginalBadgeUrl, setCertOriginalBadgeUrl] = useState("");
-  const [certCategory, setCertCategory] = useState<BlogCategory>("DevOps & Cloud");
-  const [certOrderIndex, setCertOrderIndex] = useState(0);
+  // Form state (auto-restores unsaved draft on refresh)
+  const [certId, setCertId] = useState<number | undefined>(() => savedDraft?.certId);
+  const [certTitle, setCertTitle] = useState(() => savedDraft?.certTitle ?? "");
+  const [certIssuer, setCertIssuer] = useState(() => savedDraft?.certIssuer ?? "");
+  const [certIssueDate, setCertIssueDate] = useState(() => savedDraft?.certIssueDate ?? "");
+  const [certExpiryDate, setCertExpiryDate] = useState(() => savedDraft?.certExpiryDate ?? "");
+  const [certCredentialId, setCertCredentialId] = useState(() => savedDraft?.certCredentialId ?? "");
+  const [certVerificationUrl, setCertVerificationUrl] = useState(() => savedDraft?.certVerificationUrl ?? "");
+  const [certBadgeUrl, setCertBadgeUrl] = useState(() => savedDraft?.certBadgeUrl ?? "");
+  const [certOriginalBadgeUrl, setCertOriginalBadgeUrl] = useState(() => savedDraft?.certOriginalBadgeUrl ?? "");
+  const [certCategory, setCertCategory] = useState<BlogCategory>(
+    () => savedDraft?.certCategory ?? "DevOps & Cloud"
+  );
+  const [certOrderIndex, setCertOrderIndex] = useState(() => savedDraft?.certOrderIndex ?? 0);
+
+  useFormDraftAutosave({
+    key: "certificate-form",
+    enabled: certView === "form",
+    hasContent: Boolean(certTitle.trim() || certIssuer.trim() || certBadgeUrl.trim()),
+    data: {
+      certId,
+      certTitle,
+      certIssuer,
+      certIssueDate,
+      certExpiryDate,
+      certCredentialId,
+      certVerificationUrl,
+      certBadgeUrl,
+      certOriginalBadgeUrl,
+      certCategory,
+      certOrderIndex,
+    },
+  });
 
   const stats = useMemo(() => {
     const active = certificates.filter(c => !isExpired(c.expiryDate)).length;
@@ -150,6 +190,7 @@ export function CertificatesTab({
   }, [filteredCerts, certificates]);
 
   const resetCertForm = () => {
+    clearFormDraft("certificate-form");
     setCertId(undefined);
     setCertTitle("");
     setCertIssuer("");

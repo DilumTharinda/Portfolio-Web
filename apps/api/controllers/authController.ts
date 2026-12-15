@@ -9,6 +9,7 @@ import { getSessionCookieOptions } from "../middleware/cookies";
 import { adminProcedure, publicProcedure, router } from "../middleware/auth";
 import { assertDbRateLimit, resetDbRateLimit } from "../middleware/security";
 import { getDb } from "../models/db";
+import { getClientIp } from "../middleware/clientIp";
 import { getPortfolioEmailConfig, sendLoginOtpEmail } from "../services/email";
 import { createNotification } from "../services/notifications";
 import {
@@ -20,6 +21,7 @@ import {
   verifyPassword,
 } from "../services/password";
 import {
+  clearSessionCache,
   createSessionToken,
   createTrustedDeviceToken,
   getSessionIdFromRequest,
@@ -99,7 +101,7 @@ async function createAndIssueSession(params: {
   const sessionId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const expiresAtIso = new Date(Date.now() + ADMIN_SESSION_MS).toISOString();
-  const ip = cleanIpAddress(params.req.ip || params.req.socket?.remoteAddress);
+  const ip = cleanIpAddress(getClientIp(params.req));
   const deviceLabel = summarizeUserAgent(
     params.req.headers["user-agent"] ? String(params.req.headers["user-agent"]) : undefined
   );
@@ -140,6 +142,7 @@ export const authRouter = router({
           .update(userSessions)
           .set({ status: "revoked", revokedAt: new Date().toISOString() })
           .where(eq(userSessions.id, sessionId));
+        clearSessionCache();
       } catch {
         // Never block logout on DB errors
       }
@@ -160,7 +163,7 @@ export const authRouter = router({
       await assertDbRateLimit(ctx.req, LOGIN_LIMIT.name, LOGIN_LIMIT.max, LOGIN_LIMIT.windowMs);
       const db = await getDb();
       const normalizedEmail = input.email.toLowerCase();
-      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+      const ip = cleanIpAddress(getClientIp(ctx.req));
       const uaSummary = summarizeUserAgent(
         ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
       );
@@ -449,7 +452,7 @@ export const authRouter = router({
         })
         .where(eq(users.id, admin.id));
 
-      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+      const ip = cleanIpAddress(getClientIp(ctx.req));
       const uaSummary = summarizeUserAgent(
         ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
       );
@@ -510,7 +513,7 @@ export const authRouter = router({
             })
             .where(eq(users.id, admin.id));
 
-          const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+          const ip = cleanIpAddress(getClientIp(ctx.req));
           const uaSummary = summarizeUserAgent(
             ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
           );
@@ -603,6 +606,8 @@ export const authRouter = router({
           .set({ status: "revoked", revokedAt: nowIso })
           .where(and(eq(userSessions.userId, admin.id), eq(userSessions.status, "active"))),
       ]);
+
+      clearSessionCache();
 
       void createNotification({
         type: "security",
@@ -707,7 +712,7 @@ export const authRouter = router({
         })
         .where(eq(users.id, user.id));
 
-      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+      const ip = cleanIpAddress(getClientIp(ctx.req));
       const uaSummary = summarizeUserAgent(
         ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
       );
@@ -885,7 +890,7 @@ export const authRouter = router({
         })
         .where(eq(users.id, user.id));
 
-      const ip = cleanIpAddress(ctx.req.ip || ctx.req.socket?.remoteAddress);
+      const ip = cleanIpAddress(getClientIp(ctx.req));
       const uaSummary = summarizeUserAgent(
         ctx.req.headers["user-agent"] ? String(ctx.req.headers["user-agent"]) : undefined
       );
@@ -982,6 +987,8 @@ export const authRouter = router({
           .where(and(eq(userSessions.userId, user.id), eq(userSessions.status, "active"))),
       ]);
 
+      clearSessionCache();
+
       await createAndIssueSession({
         db,
         user,
@@ -1044,6 +1051,7 @@ export const authRouter = router({
         .update(userSessions)
         .set({ status: "revoked", revokedAt: new Date().toISOString() })
         .where(and(eq(userSessions.id, input.sessionId), eq(userSessions.userId, user.id)));
+      clearSessionCache();
 
       if (currentSessionId && currentSessionId === input.sessionId) {
         const cookieOptions = getSessionCookieOptions(ctx.req);
@@ -1114,6 +1122,7 @@ export const authRouter = router({
         ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       }
 
+      clearSessionCache();
       return { success: true };
     }),
 });

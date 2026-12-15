@@ -67,7 +67,29 @@ The repository is preconfigured via `vercel.json`:
 
 ---
 
-## 4. Verification Commands
+## 4. Cloudflare Proxy + Vercel Setup (Zero-405 & Stale-Form Safe)
+
+When proxying `dilumtharinda.tech` through **Cloudflare** (Orange Cloud) in front of **Vercel**:
+
+1. **SSL/TLS Mode:** Set **Cloudflare → SSL/TLS → Overview** to **Full (Strict)** (never *Flexible*).
+2. **WAF Human Verification Rule (Critical — prevents `405` & Save/Upload blocks):**
+   Challenge **only page navigations**, never background `/api/*` or `/media/*` requests:
+   ```text
+   (http.host eq "dilumtharinda.tech"
+     and http.request.method eq "GET"
+     and not starts_with(http.request.uri.path, "/api/")
+     and not starts_with(http.request.uri.path, "/media/")
+     and not starts_with(http.request.uri.path, "/assets/")
+     and not starts_with(http.request.uri.path, "/.well-known/"))
+   ```
+   - **Action:** `Managed Challenge` (recommended) or `Interactive Challenge`.
+   - **Challenge Passage (`Security → Settings`):** Set to **4–8 hours** so active Admin editing sessions outlive the clearance cookie.
+3. **Cache Rule:** Ensure `/api/*` is never cached by Cloudflare (`Cache Level: Bypass`), while `/media/*` respects origin `Cache-Control`.
+4. **Block Direct `*.vercel.app` Bypass (Optional):** Set `ENFORCE_CUSTOM_DOMAIN=true` in Vercel Environment Variables so API requests must arrive via `dilumtharinda.tech` (health & cron routes remain accessible).
+
+---
+
+## 5. Verification Commands
 
 Run before every commit or pull request:
 ```bash

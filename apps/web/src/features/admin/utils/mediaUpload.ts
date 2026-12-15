@@ -26,6 +26,10 @@ export async function uploadSignedCloudinaryFile(params: {
   signature: CloudinaryUploadSignature;
 }): Promise<UploadedMediaFile> {
   const { file, folder, signature } = params;
+  const maxBytes = 25 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error("File is too large (max 25 MB).");
+  }
   const isImage = file.type.startsWith("image/");
   const resourceType: "image" | "raw" = isImage ? "image" : "raw";
 
@@ -36,10 +40,17 @@ export async function uploadSignedCloudinaryFile(params: {
   formData.append("signature", signature.signature);
   formData.append("folder", signature.folder);
 
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${signature.cloudName}/${resourceType}/upload`,
-    { method: "POST", body: formData }
-  );
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), 45_000);
+  let res: Response;
+  try {
+    res = await fetch(
+      `https://api.cloudinary.com/v1_1/${signature.cloudName}/${resourceType}/upload`,
+      { method: "POST", body: formData, signal: controller.signal }
+    );
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
 
   if (!res.ok) {
     throw new Error(`Failed to upload ${file.name}`);

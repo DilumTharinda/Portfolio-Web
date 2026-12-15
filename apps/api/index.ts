@@ -22,12 +22,16 @@ import {
   securityHeaders,
   verifyBearerSecret,
 } from "./middleware/security";
+import { getClientIp } from "./middleware/clientIp";
+import { enforceCustomDomain, log405Responses } from "./middleware/hostGuard";
 
 const app = express();
 app.set("trust proxy", 1);
 
 app.disable("x-powered-by");
 app.use(securityHeaders);
+app.use(enforceCustomDomain);
+app.use(log405Responses);
 
 // Enable CORS for client (same-origin requests are unaffected)
 app.use(cors({
@@ -35,13 +39,20 @@ app.use(cors({
   credentials: true,
 }));
 
-// Health check (liveness) for Nginx/monitoring
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
+// Health check (liveness) for Nginx/monitoring/Cloudflare re-verify
+app.get("/api/health", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  return res.json({ ok: true });
+});
+app.all("/api/health", (_req, res) => {
+  res.setHeader("Allow", "GET");
+  return res.status(405).json({ ok: false, error: "Method Not Allowed" });
+});
 
 // Readiness check (verifies PostgreSQL connectivity)
 app.get("/api/health/ready", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const ip = getClientIp(req);
   if (!consumeRateLimit(`health-ready:${ip}`, 30, 60_000)) {
     return res.status(429).json({ ok: false, error: "Too many requests" });
   }
@@ -86,7 +97,7 @@ app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
 // Clean media route: /media/<folder>/<file> -> stream from media storage under app domain
 app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
-  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const ip = getClientIp(req);
   if (!consumeRateLimit(`media:${ip}`, 120, 60_000)) {
     return res.status(429).send("Too many requests");
   }
@@ -144,7 +155,7 @@ app.get(/^\/media\/([^/]+)\/(.+)$/, async (req, res) => {
     if (folder === "cv") {
       const rangeHeader = req.headers.range;
       const isInitialRequest = !rangeHeader || rangeHeader.startsWith("bytes=0-");
-      const ip = req.ip || req.socket?.remoteAddress || "unknown";
+      const ip = getClientIp(req);
       if (isInitialRequest && !shouldDeduplicateAuditEvent(`cv:${ip}:${filePath}`, 15_000)) {
         void writeAuditLog({
           req,

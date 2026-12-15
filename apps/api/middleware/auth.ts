@@ -54,6 +54,12 @@ const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;
 
   if (!ctx.user) {
+    if (ctx.authUnavailable) {
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: "Service temporarily unavailable. Please retry.",
+      });
+    }
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
 
