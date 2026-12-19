@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Suspense } from "react";
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import { trpc } from "@/lib/trpc";
+import { lazyWithRetry } from "@/lib/chunkRecovery";
 import { Navbar } from "@/components/Navbar";
 import { DevOpsTerminalLoader } from "@/components/loaders/DevOpsTerminalLoader";
 import { ScrollProgressBar } from "@/components/motion/ScrollReveal";
@@ -16,37 +17,37 @@ import { BlogSection } from "@/features/portfolio/BlogSection";
 import { ContactSection } from "@/features/portfolio/ContactSection";
 import { PortfolioFooter } from "@/features/portfolio/PortfolioFooter";
 
-const DevOpsHero = lazy(() =>
+const DevOpsHero = lazyWithRetry(() =>
   import("@/components/heroes/DevOpsHero").then(m => ({ default: m.DevOpsHero }))
 );
-const IoTHero = lazy(() =>
+const IoTHero = lazyWithRetry(() =>
   import("@/components/heroes/IoTHero").then(m => ({ default: m.IoTHero }))
 );
-const FullStackHero = lazy(() =>
+const FullStackHero = lazyWithRetry(() =>
   import("@/components/heroes/FullStackHero").then(m => ({ default: m.FullStackHero }))
 );
-const IoTFirmwareLoader = lazy(() =>
+const IoTFirmwareLoader = lazyWithRetry(() =>
   import("@/components/loaders/IoTFirmwareLoader").then(m => ({ default: m.IoTFirmwareLoader }))
 );
-const FullStackBuildLoader = lazy(() =>
+const FullStackBuildLoader = lazyWithRetry(() =>
   import("@/components/loaders/FullStackBuildLoader").then(m => ({
     default: m.FullStackBuildLoader,
   }))
 );
-const IoTMicrocontroller3D = lazy(() =>
+const IoTMicrocontroller3D = lazyWithRetry(() =>
   import("@/components/backgrounds/IoTMicrocontroller3D").then(m => ({
     default: m.IoTMicrocontroller3D,
   }))
 );
-const FullStackParallaxBackground = lazy(() =>
+const FullStackParallaxBackground = lazyWithRetry(() =>
   import("@/components/backgrounds/FullStackParallaxBackground").then(m => ({
     default: m.FullStackParallaxBackground,
   }))
 );
-const ProjectDetailModal = lazy(() =>
+const ProjectDetailModal = lazyWithRetry(() =>
   import("@/components/ProjectDetailModal").then(m => ({ default: m.ProjectDetailModal }))
 );
-const BlogPostModal = lazy(() =>
+const BlogPostModal = lazyWithRetry(() =>
   import("@/components/BlogPostModal").then(m => ({ default: m.BlogPostModal }))
 );
 

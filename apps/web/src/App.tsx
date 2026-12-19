@@ -1,14 +1,15 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { lazyWithRetry } from "@/lib/chunkRecovery";
 import NotFound from "@/pages/NotFound";
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import useDynamicFavicon from "./hooks/useDynamicFavicon";
 import Home from "./pages/Home";
-const Admin = lazy(() => import("./pages/Admin"));
-const Login = lazy(() => import("./pages/Login"));
+const Admin = lazyWithRetry(() => import("./pages/Admin"));
+const Login = lazyWithRetry(() => import("./pages/Login"));
 
 function SiteIdentitySync() {
   useDynamicFavicon();
