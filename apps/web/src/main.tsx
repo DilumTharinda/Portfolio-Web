@@ -6,8 +6,11 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { startLogin } from "./const";
+import { installVitePreloadErrorHandler } from "./lib/chunkRecovery";
 import { notifySecurityInterruption, resilientTrpcFetch } from "./lib/resilientFetch";
 import "./index.css";
+
+installVitePreloadErrorHandler();
 
 const queryClient = new QueryClient({
   defaultOptions: {

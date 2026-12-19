@@ -1,7 +1,8 @@
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { lazyWithRetry } from "@/lib/chunkRecovery";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ShieldCheck } from "lucide-react";
@@ -18,34 +19,34 @@ import {
 } from "@/features/admin/layout/adminRoutes";
 
 // Lazy-load admin tabs so each section loads on demand and keeps the main Admin bundle lean
-const AccountSecurityTab = lazy(() =>
+const AccountSecurityTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/AccountSecurityTab").then(m => ({ default: m.AccountSecurityTab }))
 );
-const AuditLogTab = lazy(() =>
+const AuditLogTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/AuditLogTab").then(m => ({ default: m.AuditLogTab }))
 );
-const BlogTab = lazy(() =>
+const BlogTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/BlogTab").then(m => ({ default: m.BlogTab }))
 );
-const CertificatesTab = lazy(() =>
+const CertificatesTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/CertificatesTab").then(m => ({ default: m.CertificatesTab }))
 );
-const DatabaseTab = lazy(() =>
+const DatabaseTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/DatabaseTab").then(m => ({ default: m.DatabaseTab }))
 );
-const MessagesTab = lazy(() =>
+const MessagesTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/MessagesTab").then(m => ({ default: m.MessagesTab }))
 );
-const MilestonesTab = lazy(() =>
+const MilestonesTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/MilestonesTab").then(m => ({ default: m.MilestonesTab }))
 );
-const NotificationsTab = lazy(() =>
+const NotificationsTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/NotificationsTab").then(m => ({ default: m.NotificationsTab }))
 );
-const ProfileTab = lazy(() =>
+const ProfileTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/ProfileTab").then(m => ({ default: m.ProfileTab }))
 );
-const ProjectsTab = lazy(() =>
+const ProjectsTab = lazyWithRetry(() =>
   import("@/features/admin/tabs/ProjectsTab").then(m => ({ default: m.ProjectsTab }))
 );
 
